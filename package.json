@@ -12,6 +12,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
+    "fix": "npm run lint:fix && npm run format",
     "tauri": "node scripts/tauri.mjs",
     "tauri:dev": "node scripts/tauri.mjs dev",
     "tauri:build": "node scripts/tauri.mjs build",
@@ -20,7 +25,8 @@
     "release:windows": "node scripts/release-windows.mjs",
     "gumroad:build": "node scripts/gumroad.mjs build",
     "gumroad:preview": "node scripts/gumroad.mjs preview",
-    "gumroad:publish": "node scripts/gumroad.mjs publish"
+    "gumroad:publish": "node scripts/gumroad.mjs publish",
+    "prepare": "lefthook install || exit 0"
   },
   "dependencies": {
     "@crabnebula/tauri-plugin-drag": "^2.1.0",
@@ -46,13 +52,22 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tailwindcss/vite": "^4.3.0",
     "@tauri-apps/cli": "^2.11.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.1.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.4.26",
+    "lefthook": "^1.13.6",
+    "prettier": "^3.9.10",
     "tailwindcss": "^4.3.0",
     "typescript": "~5.9.3",
+    "typescript-eslint": "^8.71.1",
     "vite": "^8.3.0"
   }
 }

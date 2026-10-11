@@ -25,12 +25,41 @@ outside Tauri. The screenshots in the README are taken from it. Commands that re
 case there too.
 
 `npm run typecheck` checks the frontend (`npm run build` runs it first as well). There's no
-frontend test runner, linter or formatter yet.
+frontend test runner yet. Linting and formatting are covered under "Lint and format" below.
 
 On macOS, `npm run tauri` puts `scripts/macos/actool` first on the PATH. Tauri's bundler runs
 `actool` with stdin closed, which breaks compiling the Icon Composer icon
 (`src-tauri/icons/Source/Saga.icon`); the wrapper gives it an empty stdin. Bundling that icon
 needs Xcode 26.
+
+## Lint and format
+
+The frontend uses ESLint 9 (flat config, `eslint.config.js`), Prettier (`.prettierrc`) and
+[Lefthook](https://github.com/evilmartians/lefthook) for git hooks. `npm install` installs the
+hooks through the `prepare` script.
+
+| Command | What it does |
+| --- | --- |
+| `npm run lint` | ESLint over the frontend. Errors fail it, warnings don't. |
+| `npm run lint:fix` | The same, applying the safe fixes. |
+| `npm run format:check` | Lists the files under `src` that Prettier would change. |
+| `npm run format` | Rewrites `src/**/*.{ts,tsx,css}` with Prettier. |
+| `npm run fix` | `lint:fix`, then `format`. |
+
+The Prettier settings match how the code is already written (semicolons, double quotes, trailing
+commas, 140 columns). The existing files were wrapped by hand and not run through Prettier, so
+`format:check` lists most of them today. Running `npm run format` is a one-time, repository-wide
+change, so do it in a commit of its own. When you do, delete the `files:` line in `lefthook.yml`
+and use `{staged_files}` in that command's `run`, so the hook checks every staged file instead of
+only new ones.
+
+The pre-commit hook (`lefthook.yml`) runs ESLint on staged `.ts`/`.tsx` files and Prettier's check
+on newly added `.ts`/`.tsx`/`.css` files. Skip it for one commit with `LEFTHOOK=0 git commit`.
+
+ESLint leaves style to Prettier (`eslint-config-prettier` switches the overlapping rules off).
+Three of `react-hooks` 7's React Compiler checks (`refs`, `set-state-in-effect`, `immutability`) and
+`react-refresh/only-export-components` are warnings, not errors, because Saga doesn't use the
+compiler and the baseline has deliberate cases of each.
 
 ## Tests
 

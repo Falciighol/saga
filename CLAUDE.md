@@ -11,18 +11,23 @@ the files they cover. [wiring.md](.claude/rules/wiring.md) maps how the parts co
 | What | Command |
 | --- | --- |
 | Typecheck the frontend | `npm run typecheck` |
+| Lint the frontend (errors fail, warnings don't) | `npm run lint` (`npm run lint:fix` fixes what it can) |
+| Check or apply Prettier on `src` | `npm run format:check` / `npm run format` (see below before running the second) |
 | Frontend only, mock backend, http://localhost:1420 | `npm run dev` (browser-pane launch config `saga-ui`) |
 | The whole app | `npm run tauri:dev` |
 | Rust tests | `cd src-tauri && cargo test --lib` |
 | Accuracy reports on a real library (read-only, slow) | see "Tests" in docs/DEVELOPMENT.md (`#[ignore]`d, need `SAGA_SCAN_DIR`) |
 | Set the version everywhere | `npm run set-version -- x.y.z` (never edit versions by hand) |
 
-There is no frontend test runner, linter or formatter yet. Don't add one, or reformat whole files,
-unless asked.
+There is no frontend test runner yet. Don't add one unless asked. ESLint, Prettier and Lefthook are
+set up (see "Lint and format" in docs/DEVELOPMENT.md), but the existing code was never run through
+Prettier, so `npm run format` would rewrite about two thirds of `src`. Don't run it, or reformat
+whole files, unless asked. Format new files with `npx prettier --write <file>`. The pre-commit hook
+checks new files only.
 
 ## Before you call a change done
 
-1. `npm run typecheck` passes.
+1. `npm run typecheck` passes, and `npm run lint` reports no errors. Don't add new warnings.
 2. Touched Rust: `cargo test --lib` passes. If you added or changed a command, also update
    `ipc_tests` in `src-tauri/src/lib.rs`.
 3. Touched UI: check it in the browser pane on the `saga-ui` dev server (mock backend), in dark

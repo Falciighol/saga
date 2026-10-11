@@ -42,7 +42,8 @@ export const DEFAULT_PATTERN: RenamePattern = {
   numberEach: "selection",
 };
 
-/** Characters macOS or Windows won't take in a file name. */
+/** Characters macOS or Windows won't take in a file name, control characters included on purpose. */
+// eslint-disable-next-line no-control-regex
 const BAD_CHARS = /[/\\:*?"<>|\u0000-\u001f]/;
 const SEPARATORS = /^[\s_\-.,]+$/;
 

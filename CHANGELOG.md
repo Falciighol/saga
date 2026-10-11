@@ -16,6 +16,10 @@ Write for producers, not developers: say what changed for them, not which file c
 
 # Changelog
 
+## Unreleased
+### Fixed
+- A take you saved or dragged into your DAW right after recording now gets its tempo, key and sound described. Before, it could be left without them for good. A sample renamed while Saga was still listening to it is fixed the same way.
+
 ## 1.0.5 — 2026-10-10
 ### Good to know
 - **Reverse moved to `⇧ R`**: `R` now opens the new Record panel.

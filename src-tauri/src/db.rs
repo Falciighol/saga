@@ -323,8 +323,24 @@ pub struct FeatureRow {
     pub features: Vec<f32>,
 }
 
+/// A file to analyze, from `s.id, s.path, s.dir, s.name, s.ext, src.name, s.status`.
+fn pending_of(r: &Row) -> rusqlite::Result<PendingFile> {
+    Ok(PendingFile {
+        id: r.get(0)?,
+        path: r.get(1)?,
+        dir: r.get(2)?,
+        name: r.get(3)?,
+        ext: r.get(4)?,
+        source_name: r.get(5)?,
+        refresh: r.get::<_, i64>(6)? == 1,
+    })
+}
+
 pub struct AnalysisOutcome {
     pub id: i64,
+    /// The file that was analyzed. A sample can move while it's being analyzed (a take saved into
+    /// Recordings, a rename), and then the result is checked against where it is now.
+    pub path: String,
     pub result: Result<(AudioInfo, Resolved, String), String>,
 }
 
@@ -643,11 +659,6 @@ impl Db {
         Ok(n)
     }
 
-    /// False once a sample has left the index (its folder was removed or excluded).
-    pub fn has_sample(&self, id: i64) -> bool {
-        self.read.lock().query_row("SELECT 1 FROM samples WHERE id = ?", [id], |_| Ok(())).optional().ok().flatten().is_some()
-    }
-
     /// New or changed files, then files analyzed by an older version, then files that failed
     /// before the decoder last learned to open more files, oldest first.
     pub fn pending(&self, source_id: Option<i64>) -> DbResult<Vec<PendingFile>> {
@@ -657,18 +668,21 @@ impl Db {
              WHERE (s.status = 0 OR (s.status = 1 AND s.analysis_version < ?2) OR (s.status = 2 AND s.analysis_version < ?3)) \
              AND src.online = 1 AND (?1 IS NULL OR s.source_id = ?1) ORDER BY s.status, s.id",
         )?;
-        let rows = stmt.query_map(params![source_id, analysis::VERSION, analysis::DECODE_VERSION], |r| {
-            Ok(PendingFile {
-                id: r.get(0)?,
-                path: r.get(1)?,
-                dir: r.get(2)?,
-                name: r.get(3)?,
-                ext: r.get(4)?,
-                source_name: r.get(5)?,
-                refresh: r.get::<_, i64>(6)? == 1,
-            })
-        })?;
+        let rows = stmt.query_map(params![source_id, analysis::VERSION, analysis::DECODE_VERSION], pending_of)?;
         rows.collect()
+    }
+
+    /// A sample as it is now, to analyze: its file may have moved since it was queued. None once
+    /// it has left the library.
+    pub fn pending_file(&self, id: i64) -> DbResult<Option<PendingFile>> {
+        self.read
+            .lock()
+            .query_row(
+                "SELECT s.id, s.path, s.dir, s.name, s.ext, src.name, s.status FROM samples s JOIN sources src ON src.id = s.source_id WHERE s.id = ?",
+                [id],
+                pending_of,
+            )
+            .optional()
     }
 
     /// Samples with a sound description (on connected drives), and samples still waiting for one.
@@ -702,7 +716,10 @@ impl Db {
         Ok(out)
     }
 
-    pub fn apply_analysis(&self, outcomes: &[AnalysisOutcome]) -> DbResult<()> {
+    /// Stores analysis results. Returns the samples whose file moved while a failed analysis ran:
+    /// they failed because their file had gone from where it was read, so they're still waiting.
+    pub fn apply_analysis(&self, outcomes: &[AnalysisOutcome]) -> DbResult<Vec<i64>> {
+        let mut moved = Vec::new();
         let mut conn = self.write.lock();
         let tx = conn.transaction()?;
         {
@@ -715,22 +732,32 @@ impl Db {
             let mut fts_del = tx.prepare("DELETE FROM samples_fts WHERE rowid = ?")?;
             let mut fts_ins = tx.prepare("INSERT INTO samples_fts(rowid, text) VALUES(?, ?)")?;
             let mut stored = tx.prepare(
-                "SELECT s.user_tags, s.user_bpm, s.user_key_pc, s.user_key_mode, src.name, s.dir, s.name, s.ext \
+                "SELECT s.user_tags, s.user_bpm, s.user_key_pc, s.user_key_mode, src.name, s.dir, s.name, s.ext, s.path \
                  FROM samples s JOIN sources src ON src.id = s.source_id WHERE s.id = ?",
             )?;
+            let mut path_of = tx.prepare("SELECT path FROM samples WHERE id = ?")?;
             for o in outcomes {
                 match &o.result {
                     Ok((info, resolved, text)) => {
                         let found = stored
                             .query_row([o.id], |r| {
-                                Ok((r.get::<_, String>(0)?, user_values(r, 1)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?, r.get::<_, String>(6)?, r.get::<_, String>(7)?))
+                                Ok((
+                                    r.get::<_, String>(0)?,
+                                    user_values(r, 1)?,
+                                    r.get::<_, String>(4)?,
+                                    r.get::<_, String>(5)?,
+                                    r.get::<_, String>(6)?,
+                                    r.get::<_, String>(7)?,
+                                    r.get::<_, String>(8)?,
+                                ))
                             })
                             .optional()?;
                         // Removed while it was being analyzed.
-                        let Some((ut, user, source_name, dir, name, ext)) = found else { continue };
-                        // Tempo and key set by hand stay, and the indexed text follows them.
+                        let Some((ut, user, source_name, dir, name, ext, path)) = found else { continue };
+                        // Tempo and key set by hand stay, and the indexed text follows them. A file
+                        // that moved while it was read sounds the same, but its folder and name are new.
                         let mut r = resolved.clone();
-                        let text = if user.is_empty() {
+                        let text = if user.is_empty() && path == o.path {
                             text.clone()
                         } else {
                             user.apply(&mut r);
@@ -763,14 +790,22 @@ impl Db {
                         }
                     }
                     Err(_) => {
-                        failed.execute([analysis::DECODE_VERSION, o.id])?;
+                        let now: Option<String> = path_of.query_row([o.id], |r| r.get(0)).optional()?;
+                        match now {
+                            // Failing now is final, but a file that went from under the decoder hasn't
+                            // been tried where it is: a take saved into Recordings, say.
+                            Some(p) if p != o.path => moved.push(o.id),
+                            _ => {
+                                failed.execute([analysis::DECODE_VERSION, o.id])?;
+                            }
+                        }
                     }
                 }
             }
         }
         tx.commit()?;
         self.changed();
-        Ok(())
+        Ok(moved)
     }
 
     // ---- browsing ----
@@ -1455,7 +1490,7 @@ mod tests {
         db.set_excluded(src, "Dusty Drums", true).unwrap();
         assert_eq!(db.source(src).unwrap().unwrap().excluded, vec!["Dusty Drums", "Dusty Drums 2"]);
         assert_eq!(db.delete_dir(src, "Dusty Drums").unwrap(), 2);
-        assert!(!db.has_sample(kick));
+        assert!(db.pending_file(kick).unwrap().is_none());
         assert_eq!(names(&db, Filters::default()), vec!["LoFi_Keys_Rhodes_Loop_120_Gm"]);
         db.set_excluded(src, "Dusty Drums", false).unwrap();
         assert_eq!(db.source(src).unwrap().unwrap().excluded, vec!["Dusty Drums 2"]);
@@ -1492,7 +1527,7 @@ mod tests {
         assert_eq!((r.key.as_deref(), r.bpm, r.status), (Some("G"), Some(123.45), 0));
         let info = AudioInfo { duration: 7.74, sample_rate: 44100, channels: 2, bit_depth: Some(24), peaks: vec![0; 4], peak_db: None, loudness: None, sound: None };
         let resolved = meta::resolve(&meta::parse_name("Nightdrive_Bass_Loop_124_Am", &["Nightdrive", "Loops"]), &Default::default(), Some(7.74));
-        db.apply_analysis(&[AnalysisOutcome { id: bass.id, result: Ok((info, resolved, "stale text".into())) }]).unwrap();
+        db.apply_analysis(&[AnalysisOutcome { id: bass.id, path: bass.path.clone(), result: Ok((info, resolved, "stale text".into())) }]).unwrap();
         let r = by_name(&db, "Nightdrive_Bass_Loop_124_Am");
         assert_eq!((r.key.as_deref(), r.key_source, r.bpm, r.status), (Some("G"), Some("user"), Some(123.45), 1));
         assert_eq!(names(&db, Filters { text: "nightdrive 9b".into(), ..Default::default() }).len(), 1);
@@ -1518,7 +1553,7 @@ mod tests {
         assert!(pending(&db));
 
         // Failing now is final until the decoder learns something new.
-        db.apply_analysis(&[AnalysisOutcome { id: kick.id, result: Err("unsupported codec".into()) }]).unwrap();
+        db.apply_analysis(&[AnalysisOutcome { id: kick.id, path: kick.path.clone(), result: Err("unsupported codec".into()) }]).unwrap();
         assert_eq!(by_name(&db, "DT2_Kick_Dusty_03").status, 2);
         assert!(!pending(&db));
 
@@ -1526,6 +1561,29 @@ mod tests {
         db.write.lock().execute("UPDATE samples SET analysis_version = ? WHERE id = ?", params![analysis::DECODE_VERSION - 1, kick.id]).unwrap();
         assert!(pending(&db));
         assert_eq!(db.description_counts().unwrap().1, 5);
+    }
+
+    #[test]
+    fn a_file_that_moves_while_it_is_analyzed_is_described_where_it_is_now() {
+        let (_d, db, _) = open();
+        let kick = by_name(&db, "DT2_Kick_Dusty_03");
+        let old = kick.path.clone();
+        db.rename_sample(kick.id, "/lib/Dusty Drums/One Shots/Kick_Saved.wav", "Kick_Saved").unwrap();
+
+        // Reading the old path failed because the file had gone from it, not because it can't be
+        // decoded: it's still waiting, and comes back to be analyzed again.
+        let moved = db.apply_analysis(&[AnalysisOutcome { id: kick.id, path: old.clone(), result: Err("file not found".into()) }]).unwrap();
+        assert_eq!(moved, vec![kick.id]);
+        assert_eq!(by_name(&db, "Kick_Saved").status, 0);
+        assert_eq!(db.pending_file(kick.id).unwrap().unwrap().path, "/lib/Dusty Drums/One Shots/Kick_Saved.wav");
+
+        // Read before it moved: the sound is the same, but the indexed text has its new name.
+        let info = AudioInfo { duration: 0.3, sample_rate: 44100, channels: 2, bit_depth: Some(24), peaks: vec![0; 4], peak_db: None, loudness: None, sound: None };
+        let resolved = meta::resolve(&meta::parse_name("DT2_Kick_Dusty_03", &["Dusty Drums", "One Shots"]), &Default::default(), Some(0.3));
+        let moved = db.apply_analysis(&[AnalysisOutcome { id: kick.id, path: old, result: Ok((info, resolved, "dt2 kick dusty 03".into())) }]).unwrap();
+        assert!(moved.is_empty());
+        assert_eq!(by_name(&db, "Kick_Saved").status, 1);
+        assert_eq!(names(&db, Filters { text: "saved".into(), ..Default::default() }), vec!["Kick_Saved"]);
     }
 
     #[test]

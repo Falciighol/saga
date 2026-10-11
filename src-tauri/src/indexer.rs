@@ -236,7 +236,7 @@ fn analyze_one(job: &PendingFile) -> AnalysisOutcome {
         let text = fts_text(&job.source_name, &job.dir, &job.name, &job.ext, &resolved);
         (info, resolved, text)
     });
-    AnalysisOutcome { id: job.id, result }
+    AnalysisOutcome { id: job.id, path: job.path.clone(), result }
 }
 
 impl Indexer {
@@ -298,9 +298,7 @@ impl Indexer {
                     for id in rx {
                         // Already analyzed ahead of the queue (see `prioritize`).
                         let Some(job) = me.take_job(id) else { continue };
-                        // Queued, then removed or excluded: there's nothing left to describe.
-                        let outcome = if me.db.has_sample(id) { analyze_one(&job) } else { AnalysisOutcome { id, result: Err("No longer in the library".into()) } };
-                        if tx.send((outcome, false)).is_err() {
+                        if tx.send((me.analyze_claimed(job), false)).is_err() {
                             break;
                         }
                     }
@@ -319,9 +317,7 @@ impl Indexer {
                 loop {
                     let id = me.urgent.take();
                     let Some(job) = me.take_job(id) else { continue };
-                    // No `has_sample` check like the workers': `play` just found the sample, and
-                    // `apply_analysis` skips ids removed since.
-                    if tx.send((analyze_one(&job), true)).is_err() {
+                    if tx.send((me.analyze_claimed(job), true)).is_err() {
                         break;
                     }
                 }
@@ -350,9 +346,10 @@ impl Indexer {
                     if batch.is_empty() {
                         continue;
                     }
-                    if let Err(e) = me.db.apply_analysis(&batch) {
+                    let moved = me.db.apply_analysis(&batch).unwrap_or_else(|e| {
                         eprintln!("saga: failed to store analysis: {e}");
-                    }
+                        Vec::new()
+                    });
                     let mut q = me.queued.lock();
                     for o in &batch {
                         if q.remove(&o.id).is_some_and(|e| e.refresh) {
@@ -360,6 +357,10 @@ impl Indexer {
                         }
                     }
                     drop(q);
+                    // Moved while they were read: analyzed again where they are now.
+                    if !moved.is_empty() {
+                        me.queue(moved.iter().filter_map(|&id| me.db.pending_file(id).ok().flatten()).collect());
+                    }
                     me.counters.done.fetch_add(batch.len() as u64, Ordering::Relaxed);
                     me.counters.library_dirty.store(true, Ordering::Relaxed);
                     if std::mem::take(&mut waited_on) {
@@ -694,6 +695,11 @@ impl Indexer {
 
     fn enqueue_pending(&self, source_id: Option<i64>) {
         let Ok(pending) = self.db.pending(source_id) else { return };
+        self.queue(pending);
+    }
+
+    /// Hands files to the analysis workers, skipping any that are queued already.
+    fn queue(&self, pending: Vec<PendingFile>) {
         let mut q = self.queued.lock();
         for p in pending {
             if let std::collections::hash_map::Entry::Vacant(e) = q.entry(p.id) {
@@ -712,6 +718,16 @@ impl Indexer {
     /// Claims a queued file for analysis. None when it isn't queued, or someone already took it.
     fn take_job(&self, id: i64) -> Option<PendingFile> {
         self.queued.lock().get_mut(&id).and_then(|q| q.job.take())
+    }
+
+    /// Analyzes a claimed file where it is now, not where it was when it was queued: a take saved
+    /// into Recordings or a renamed sample has moved, and reading the old path would fail for good.
+    fn analyze_claimed(&self, job: PendingFile) -> AnalysisOutcome {
+        match self.db.pending_file(job.id) {
+            Ok(Some(now)) => analyze_one(&now),
+            // Queued, then removed or excluded: there's nothing left to describe.
+            _ => AnalysisOutcome { id: job.id, path: job.path, result: Err("No longer in the library".into()) },
+        }
     }
 
     /// Indexes one new file of a source right away, without waiting for scans already queued, and
@@ -1036,5 +1052,25 @@ mod tests {
         ix.prioritize(id);
         wait_idle(&ix);
         assert_eq!(ix.counters.done.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_sample_that_moves_while_it_waits_is_analyzed_where_it_is_now() {
+        // Like a take saved into Recordings before its analysis ran.
+        let (lib, _data, db, ix, id) = one_waiting_sample();
+        let row = all(&db)[0].clone();
+        let dest = lib.path().join("Pack/Saved/Bass_Loop_120_Am.wav");
+        {
+            let _hold = ix.hold_rescans();
+            std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            std::fs::rename(&row.path, &dest).unwrap();
+            let md = std::fs::metadata(&dest).unwrap();
+            db.move_sample(id, row.source_id, &dest.to_string_lossy(), &rel_dir(lib.path(), &dest), &row.name, md.len() as i64, mtime_secs(&md)).unwrap();
+        }
+        ix.prioritize(id);
+        wait_idle(&ix);
+        let r = &all(&db)[0];
+        assert_eq!((r.id, r.status, Path::new(&r.path)), (id, 1, dest.as_path()));
+        assert!(r.duration.is_some());
     }
 }

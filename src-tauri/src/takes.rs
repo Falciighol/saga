@@ -62,6 +62,8 @@ pub fn save(db: &Db, indexer: &Indexer, takes: &Takes, saved_root: &Path, id: i6
             .map_err(|e| e.to_string())?;
         added.then_some(dir.clone())
     };
+    // A take saved (or dragged out) before its analysis ran has it next, where it is now.
+    indexer.prioritize(id);
     // Scanned and watched from now on; the moved take is already known, so the scan leaves it be.
     if let Some(dir) = added_source {
         indexer.add_source(&dir.to_string_lossy(), &[])?;
@@ -154,5 +156,13 @@ mod tests {
         let id2 = indexer.add_file_now(takes.source, "Takes", &dir, &again).unwrap();
         let second = save(&db, &indexer, &takes, music.path(), id2).unwrap();
         assert_eq!((second.name.as_str(), Path::new(&second.path)), ("Chrome 14.32.07 2", music.path().join("Recordings/Chrome 14.32.07 2.wav").as_path()));
+
+        // Both are analyzed where they are now, however soon they were saved after landing.
+        let start = std::time::Instant::now();
+        let analyzed = || [id, id2].iter().all(|&i| db.sample(i).unwrap().is_some_and(|r| r.status == 1));
+        while !analyzed() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(20), "saved takes were not analyzed");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
 }

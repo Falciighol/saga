@@ -1,0 +1,31 @@
+# Dependencies
+node_modules
+
+# Build outputs
+dist
+release-windows
+release-mac
+src-tauri/target
+src-tauri/gen
+
+# Generated
+gumroad/landing.html
+
+# Logs
+*.log
+npm-debug.log*
+
+# Lock files
+package-lock.json
+
+# IDE
+.idea
+
+# Misc
+.DS_Store
+*.tsbuildinfo
+
+# Tool and agent folders
+.impeccable
+.github
+.claude

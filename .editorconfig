@@ -1,0 +1,16 @@
+root = true
+
+[*]
+end_of_line = lf
+insert_final_newline = true
+charset = utf-8
+indent_style = space
+indent_size = 2
+
+# Windows scripts keep CRLF (see .gitattributes).
+[*.{bat,cmd,ps1}]
+end_of_line = crlf
+
+# Rust uses rustfmt's default four spaces.
+[*.rs]
+indent_size = 4

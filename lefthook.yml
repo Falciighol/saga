@@ -1,0 +1,17 @@
+# Git hooks, installed by `npm install` (the "prepare" script) or `npx lefthook install`.
+#
+# Prettier is checked only on files this commit adds. The existing code was never run through
+# Prettier, and checking every staged file would force whole-file reformatting into unrelated
+# commits. Once `npm run format` has been committed on its own, delete the `files` line and use
+# `{staged_files}` in `run` so every staged file is checked.
+pre-commit:
+  parallel: false
+  commands:
+    prettier:
+      glob: "*.{ts,tsx,css}"
+      files: git diff --cached --name-only --diff-filter=A
+      run: npx prettier --check {files}
+      fail_text: Not formatted. Run `npx prettier --write` on the files listed above and stage them again.
+    eslint:
+      glob: "*.{ts,tsx}"
+      run: npx eslint --no-warn-ignored {staged_files}
