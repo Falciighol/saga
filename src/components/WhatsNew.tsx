@@ -1,48 +1,52 @@
-import { ChevronRight, Info, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CHANGE_LABELS, inlineRuns, plainText, RELEASES, type Change, type Release } from "../lib/changelog";
-import { useUi } from "../store/ui";
-import { useUpdates } from "../store/updates";
-import { useWhatsNew } from "../store/whatsNew";
-import { cx, IconButton, Kbd, SectionLabel } from "./ui";
+import { ChevronRight, Info, Sparkles, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CHANGE_LABELS, inlineRuns, plainText, RELEASES, type Change, type Release } from '../lib/changelog'
+import { useUi } from '../store/ui'
+import { useUpdates } from '../store/updates'
+import { useWhatsNew } from '../store/whatsNew'
+import { cx, IconButton, Kbd, SectionLabel } from './ui'
 
 /** An entry's text with its keys as key caps and file names, search terms and key spellings in the numbers font. */
 function Rich({ text }: { text: string }) {
   return (
     <>
       {inlineRuns(text).map((r, i) =>
-        r.kind === "key" ? (
+        r.kind === 'key' ? (
           <Kbd key={i}>{r.text}</Kbd>
-        ) : r.kind === "code" ? (
+        ) : r.kind === 'code' ? (
           <span key={i} className="font-mono text-[0.92em] text-text">
             {r.text}
           </span>
-        ) : r.kind === "bold" ? (
+        ) : r.kind === 'bold' ? (
           <span key={i} className="font-medium text-text">
             {r.text}
           </span>
         ) : (
           r.text
-        ),
+        )
       )}
     </>
-  );
+  )
 }
 
 /** The card has room for one sentence; the dialog has the rest. */
 function firstSentence(text: string): string {
-  return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
+  return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${n} ${n === 1 ? one : many}`
 }
 
 /** "3 new · 2 improved · 4 fixes", over every release in the list. */
 function tally(releases: Release[]): string {
-  const sum = (k: keyof Release["changes"]) => releases.reduce((n, r) => n + r.changes[k].length, 0);
-  const parts = [sum("new") && `${sum("new")} new`, sum("improved") && `${sum("improved")} improved`, sum("fixed") && plural(sum("fixed"), "fix", "fixes")];
-  return parts.filter(Boolean).join(" · ");
+  const sum = (k: keyof Release['changes']) => releases.reduce((n, r) => n + r.changes[k].length, 0)
+  const parts = [
+    sum('new') && `${sum('new')} new`,
+    sum('improved') && `${sum('improved')} improved`,
+    sum('fixed') && plural(sum('fixed'), 'fix', 'fixes')
+  ]
+  return parts.filter(Boolean).join(' · ')
 }
 
 /**
@@ -50,19 +54,19 @@ function tally(releases: Release[]): string {
  * waits for the full window if Saga opens as the mini player.
  */
 export function WhatsNewNotice() {
-  const notice = useWhatsNew((s) => s.notice);
-  const current = useWhatsNew((s) => s.current);
-  const unread = useWhatsNew((s) => s.unread);
-  const since = useWhatsNew((s) => s.since);
-  const mini = useUi((s) => s.mini);
+  const notice = useWhatsNew((s) => s.notice)
+  const current = useWhatsNew((s) => s.current)
+  const unread = useWhatsNew((s) => s.unread)
+  const since = useWhatsNew((s) => s.since)
+  const mini = useUi((s) => s.mini)
   // The restart notice for the next version takes this spot first.
-  const updateShowing = useUpdates((s) => !s.dismissed && (s.status === "ready" || s.status === "installing"));
-  if (!notice || !current || mini || updateShowing) return null;
+  const updateShowing = useUpdates((s) => !s.dismissed && (s.status === 'ready' || s.status === 'installing'))
+  if (!notice || !current || mini || updateShowing) return null
 
-  const releases = RELEASES.filter((r) => unread.includes(r.version));
-  const heads = releases.flatMap((r) => r.changes.good);
-  const summary = tally(releases);
-  const skipped = since && unread.length > 1 ? `${plural(unread.length, "update")} since ${since}` : null;
+  const releases = RELEASES.filter((r) => unread.includes(r.version))
+  const heads = releases.flatMap((r) => r.changes.good)
+  const summary = tally(releases)
+  const skipped = since && unread.length > 1 ? `${plural(unread.length, 'update')} since ${since}` : null
 
   return (
     <div
@@ -81,58 +85,66 @@ export function WhatsNewNotice() {
                 {firstSentence(plainText(heads[0].text))}
               </>
             ) : (
-              plainText(releases[0]?.headline ?? "")
+              plainText(releases[0]?.headline ?? '')
             )}
           </p>
           {(skipped || summary) && <span className="text-small text-text3">{skipped ?? summary}</span>}
         </div>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => useWhatsNew.getState().later()} className="h-7 rounded-lg px-2.5 text-ui text-text2 hover:bg-raised hover:text-text">
+          <button
+            type="button"
+            onClick={() => useWhatsNew.getState().later()}
+            className="h-7 rounded-lg px-2.5 text-ui text-text2 hover:bg-raised hover:text-text"
+          >
             Later
           </button>
-          <button type="button" onClick={() => useWhatsNew.getState().show()} className="h-7 rounded-lg bg-accent px-3 text-ui font-semibold text-on-accent">
+          <button
+            type="button"
+            onClick={() => useWhatsNew.getState().show()}
+            className="h-7 rounded-lg bg-accent px-3 text-ui font-semibold text-on-accent"
+          >
             See what's new
           </button>
         </div>
       </div>
     </div>
-  );
+  )
 }
 
 /** Mounted with the other overlays, after Settings, so it opens above Settings when started from there. */
 export function WhatsNewHost() {
-  const open = useWhatsNew((s) => s.open);
-  return open ? <WhatsNewDialog /> : null;
+  const open = useWhatsNew((s) => s.open)
+  return open ? <WhatsNewDialog /> : null
 }
 
 function WhatsNewDialog() {
-  const current = useWhatsNew((s) => s.current);
-  const unread = useWhatsNew((s) => s.unread);
-  const close = useWhatsNew((s) => s.close);
-  const body = useRef<HTMLDivElement>(null);
+  const current = useWhatsNew((s) => s.current)
+  const unread = useWhatsNew((s) => s.unread)
+  const close = useWhatsNew((s) => s.close)
+  const body = useRef<HTMLDivElement>(null)
   // What the user hasn't read opens up; with nothing unread, the newest version does.
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(unread.length ? unread : RELEASES.slice(0, 1).map((r) => r.version)));
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(unread.length ? unread : RELEASES.slice(0, 1).map((r) => r.version)))
 
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    body.current?.querySelector<HTMLElement>("[data-release] button")?.focus();
+    const opener = document.activeElement as HTMLElement | null
+    body.current?.querySelector<HTMLElement>('[data-release] button')?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener("keydown", onKey);
-      opener?.focus?.();
-    };
-  }, [close]);
+      window.removeEventListener('keydown', onKey)
+      opener?.focus?.()
+    }
+  }, [close])
 
   const toggle = (v: string) =>
     setExpanded((s) => {
-      const next = new Set(s);
-      if (next.has(v)) next.delete(v);
-      else next.add(v);
-      return next;
-    });
+      const next = new Set(s)
+      if (next.has(v)) next.delete(v)
+      else next.add(v)
+      return next
+    })
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={close}>
@@ -158,21 +170,33 @@ function WhatsNewDialog() {
               release={r}
               first={i === 0}
               open={expanded.has(r.version)}
-              tag={r.version === current ? "Installed" : unread.includes(r.version) ? "New to you" : null}
+              tag={r.version === current ? 'Installed' : unread.includes(r.version) ? 'New to you' : null}
               onToggle={() => toggle(r.version)}
             />
           ))}
         </div>
       </div>
     </div>
-  );
+  )
 }
 
-function ReleaseNotes({ release, first, open, tag, onToggle }: { release: Release; first: boolean; open: boolean; tag: string | null; onToggle: () => void }) {
-  const { version, date, headline, changes } = release;
-  const panel = `release-${version}`;
+function ReleaseNotes({
+  release,
+  first,
+  open,
+  tag,
+  onToggle
+}: {
+  release: Release
+  first: boolean
+  open: boolean
+  tag: string | null
+  onToggle: () => void
+}) {
+  const { version, date, headline, changes } = release
+  const panel = `release-${version}`
   return (
-    <section data-release className={cx(!first && "border-t border-line")}>
+    <section data-release className={cx(!first && 'border-t border-line')}>
       <button
         type="button"
         aria-expanded={open}
@@ -180,7 +204,11 @@ function ReleaseNotes({ release, first, open, tag, onToggle }: { release: Releas
         onClick={onToggle}
         className="group flex w-full items-start gap-2.5 rounded-lg px-3 pt-3.5 pb-3 text-left hover:bg-raised"
       >
-        <ChevronRight size={14} className={cx("mt-[3px] shrink-0 text-text3 transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />
+        <ChevronRight
+          size={14}
+          className={cx('mt-[3px] shrink-0 text-text3 transition-transform duration-150', open && 'rotate-90')}
+          aria-hidden="true"
+        />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-baseline gap-2">
             <span className="text-body font-semibold">Saga {version}</span>
@@ -210,7 +238,7 @@ function ReleaseNotes({ release, first, open, tag, onToggle }: { release: Releas
               </div>
             </div>
           )}
-          {(["new", "improved"] as const).map(
+          {(['new', 'improved'] as const).map(
             (k) =>
               changes[k].length > 0 && (
                 <Group key={k} label={CHANGE_LABELS[k]}>
@@ -223,7 +251,7 @@ function ReleaseNotes({ release, first, open, tag, onToggle }: { release: Releas
                     </li>
                   ))}
                 </Group>
-              ),
+              )
           )}
           {changes.fixed.length > 0 && (
             <Group label={CHANGE_LABELS.fixed} tight>
@@ -240,16 +268,16 @@ function ReleaseNotes({ release, first, open, tag, onToggle }: { release: Releas
         </div>
       )}
     </section>
-  );
+  )
 }
 
 function Group({ label, tight, children }: { label: string; tight?: boolean; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       <SectionLabel>{label}</SectionLabel>
-      <ul className={cx("m-0 flex list-none flex-col p-0", tight ? "gap-1.5" : "gap-3")}>{children}</ul>
+      <ul className={cx('m-0 flex list-none flex-col p-0', tight ? 'gap-1.5' : 'gap-3')}>{children}</ul>
     </div>
-  );
+  )
 }
 
 /** A named entry reads "Name: what it does"; most fixes and notes have no name. */
@@ -259,5 +287,5 @@ function Entry({ change }: { change: Change }) {
       {change.name && <span className="font-medium text-text">{change.name}: </span>}
       <Rich text={change.text} />
     </>
-  );
+  )
 }

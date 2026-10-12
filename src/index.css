@@ -1,16 +1,16 @@
-@import "tailwindcss";
-@import "@fontsource-variable/instrument-sans";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/ibm-plex-sans";
-@import "@fontsource-variable/dm-sans";
-@import "@fontsource-variable/manrope";
-@import "@fontsource-variable/atkinson-hyperlegible-next";
-@import "@fontsource/geist-mono/400.css";
-@import "@fontsource/geist-mono/500.css";
-@import "@fontsource-variable/jetbrains-mono";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource/geist-mono/400.css';
+@import '@fontsource/geist-mono/500.css';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
 
 /* Palette and font values are set on :root by src/lib/theme.ts and src/lib/fonts.ts; these are first-paint fallbacks.
    Font files only load once something uses them, so bundling the unchosen ones costs nothing at runtime. */
@@ -40,12 +40,12 @@
   /* Black keys on the Lab keyboard; darker than any surface in either theme. */
   --key-black: #0b0c0e;
   --key-black-text: #868a91;
-  --sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   color-scheme: dark;
 }
 
-:root[data-theme="light"] {
+:root[data-theme='light'] {
   --key-black: #2a2b2e;
   --key-black-text: #c9c7c1;
 }
@@ -122,13 +122,7 @@ button {
 
 /* A row whose scrollbar is hidden fades out at an edge that has more beyond it. The component sets the two widths. */
 .edge-fade {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black var(--fade-start, 0px),
-    black calc(100% - var(--fade-end, 0px)),
-    transparent
-  );
+  mask-image: linear-gradient(to right, transparent, black var(--fade-start, 0px), black calc(100% - var(--fade-end, 0px)), transparent);
 }
 
 .tabular {
@@ -145,12 +139,12 @@ input:focus-visible {
 }
 
 /* A panel that takes focus when it opens, so Tab starts inside it, doesn't draw a ring around itself. */
-[role="dialog"][tabindex="-1"]:focus-visible {
+[role='dialog'][tabindex='-1']:focus-visible {
   outline: none;
 }
 
 /* Menu rows show focus with their hover fill, the way native menus do, instead of a ring. */
-[role="menu"] > button:focus-visible {
+[role='menu'] > button:focus-visible {
   outline: none;
 }
 
@@ -172,7 +166,7 @@ input:focus-visible {
   background: transparent;
 }
 
-input[type="range"] {
+input[type='range'] {
   accent-color: var(--accent);
 }
 
@@ -282,7 +276,7 @@ input[type="range"] {
   }
 }
 
-[data-drop-target="true"] {
+[data-drop-target='true'] {
   background: var(--accent-soft) !important;
   box-shadow: inset 0 0 0 1px var(--accent);
 }

@@ -1,25 +1,25 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import App from "./App";
-import "./index.css";
-import { installAutoTitle } from "./lib/autoTitle";
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from './App'
+import './index.css'
+import { installAutoTitle } from './lib/autoTitle'
 
-installAutoTitle();
+installAutoTitle()
 
 function render() {
-  ReactDOM.createRoot(document.getElementById("root")!).render(
+  ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />
-    </React.StrictMode>,
-  );
+    </React.StrictMode>
+  )
 }
 
 // Outside Tauri (plain `npm run dev` in a browser) fake the backend so the UI still works.
-if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
-  import("./dev/mockBackend").then((m) => {
-    m.installMockBackend();
-    render();
-  });
+if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) {
+  import('./dev/mockBackend').then((m) => {
+    m.installMockBackend()
+    render()
+  })
 } else {
-  render();
+  render()
 }

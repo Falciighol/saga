@@ -1,15 +1,15 @@
-import { PictureInPicture2, Search, Settings2, X } from "lucide-react";
-import { forwardRef } from "react";
-import { fmtCount } from "../lib/format";
-import { isMac, isWindows, modKey } from "../lib/platform";
-import { useBrowse } from "../store/browse";
-import { useLibrary } from "../store/library";
-import { useUi } from "../store/ui";
-import { ProjectControls } from "./ProjectControls";
-import { RecordToggle } from "./record/RecordPanel";
-import { cx, Divider, IconButton, Kbd } from "./ui";
-import { UpdateIndicator } from "./UpdateIndicator";
-import { WindowControls } from "./WindowControls";
+import { PictureInPicture2, Search, Settings2, X } from 'lucide-react'
+import { forwardRef } from 'react'
+import { fmtCount } from '../lib/format'
+import { isMac, isWindows, modKey } from '../lib/platform'
+import { useBrowse } from '../store/browse'
+import { useLibrary } from '../store/library'
+import { useUi } from '../store/ui'
+import { ProjectControls } from './ProjectControls'
+import { RecordToggle } from './record/RecordPanel'
+import { cx, Divider, IconButton, Kbd } from './ui'
+import { UpdateIndicator } from './UpdateIndicator'
+import { WindowControls } from './WindowControls'
 
 export function Logo({ size = 18 }: { size?: number }) {
   return (
@@ -23,16 +23,19 @@ export function Logo({ size = 18 }: { size?: number }) {
       <path d="M174 432.385C174 415.19 187.879 401.25 205 401.25C222.121 401.25 236 415.19 236 432.385L236 735.115C236 752.31 222.121 766.25 205 766.25C187.879 766.25 174 752.31 174 735.115L174 432.385Z" />
       <path d="M632 335C632 284.19 590.81 243 540 243C489.19 243 448 284.19 448 335C448 385.81 489.19 427 540 427V477C461.576 477 398 413.424 398 335C398 256.576 461.576 193 540 193C618.424 193 682 256.576 682 335C682 413.424 618.424 477 540 477V427C590.81 427 632 385.81 632 335Z" />
     </svg>
-  );
+  )
 }
 
 export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => void }>(function TitleBar({ onOpenSettings }, searchRef) {
-  const text = useBrowse((s) => s.text);
-  const setText = useBrowse((s) => s.setText);
-  const total = useLibrary((s) => s.stats?.total ?? 0);
+  const text = useBrowse((s) => s.text)
+  const setText = useBrowse((s) => s.setText)
+  const total = useLibrary((s) => s.stats?.total ?? 0)
 
   return (
-    <header data-tauri-drag-region className={cx("flex h-12 shrink-0 items-center gap-3.5 border-b border-line bg-panel", isWindows ? "pr-0" : "pr-4")}>
+    <header
+      data-tauri-drag-region
+      className={cx('flex h-12 shrink-0 items-center gap-3.5 border-b border-line bg-panel', isWindows ? 'pr-0' : 'pr-4')}
+    >
       <div data-tauri-drag-region className="flex w-58 shrink-0 items-center gap-2.5" style={{ paddingLeft: isMac ? 90 : 16 }}>
         <Logo size={22} />
         <span data-tauri-drag-region className="text-[16px] font-semibold tracking-[-0.01em]">
@@ -47,13 +50,18 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
           spellCheck={false}
           autoCorrect="off"
           aria-label="Search samples"
-          placeholder={total ? `Search ${fmtCount(total)} samples — try “dusty kick” or bpm:120-128` : "Search samples"}
+          placeholder={total ? `Search ${fmtCount(total)} samples — try “dusty kick” or bpm:120-128` : 'Search samples'}
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text3"
         />
         {text ? (
-          <button type="button" aria-label="Clear search" onClick={() => setText("")} className="grid h-5 w-5 place-items-center rounded text-text3 hover:text-text">
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => setText('')}
+            className="grid h-5 w-5 place-items-center rounded text-text3 hover:text-text"
+          >
             <X size={14} />
           </button>
         ) : (
@@ -64,7 +72,11 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
       <ProjectControls />
       <Divider />
       <RecordToggle />
-      <IconButton label="Switch to the mini player" title="Mini player: a small window that stays next to your DAW" onClick={() => useUi.getState().setMini(true)}>
+      <IconButton
+        label="Switch to the mini player"
+        title="Mini player: a small window that stays next to your DAW"
+        onClick={() => useUi.getState().setMini(true)}
+      >
         <PictureInPicture2 size={16} strokeWidth={1.75} />
       </IconButton>
       <UpdateIndicator />
@@ -73,5 +85,5 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
       </IconButton>
       <WindowControls />
     </header>
-  );
-});
+  )
+})

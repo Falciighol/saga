@@ -4,6 +4,7 @@ import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 import reactRefreshPlugin from "eslint-plugin-react-refresh";
 import prettierConfig from "eslint-config-prettier";
+import prettierPlugin from "eslint-plugin-prettier";
 
 export default tseslint.config(
   // Only the frontend is linted. The Rust side has cargo, and scripts/ are plain Node.
@@ -36,6 +37,7 @@ export default tseslint.config(
       react: reactPlugin,
       "react-hooks": reactHooksPlugin,
       "react-refresh": reactRefreshPlugin,
+      prettier: prettierPlugin,
     },
     settings: {
       react: {
@@ -71,12 +73,11 @@ export default tseslint.config(
       ],
 
       "no-console": "warn",
-      'no-console': 'warn',
-      'no-trailing-spaces': ['error', { skipBlankLines: false }],
-      'object-curly-spacing': ['error', 'always'],
-      'comma-dangle': ['error', 'never'],
-      semi: ['error', 'never'],
-      quotes: ['error', 'single', { avoidEscape: true }],
+
+      // Formatting is Prettier's job (.prettierrc), so a formatting difference is a lint error and
+      // `eslint --fix` applies it. The core style rules (semi, quotes, comma-dangle and so on) are
+      // switched off below because they would contradict it.
+      "prettier/prettier": "error",
     },
   },
 

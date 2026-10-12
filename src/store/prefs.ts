@@ -1,88 +1,88 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import type { SynthPreset } from "../lib/api";
-import type { MonoChoice, SansChoice } from "../lib/fonts";
-import type { Accent, ThemePref } from "../lib/theme";
-import type { ColumnPref } from "../lib/listColumns";
-import type { RenamePattern } from "../lib/rename";
-import type { SavedPreset } from "../lib/renamePresets";
-import type { Aspect, RecordSource } from "../lib/types";
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import type { SynthPreset } from '../lib/api'
+import type { MonoChoice, SansChoice } from '../lib/fonts'
+import type { Accent, ThemePref } from '../lib/theme'
+import type { ColumnPref } from '../lib/listColumns'
+import type { RenamePattern } from '../lib/rename'
+import type { SavedPreset } from '../lib/renamePresets'
+import type { Aspect, RecordSource } from '../lib/types'
 
-export type MapColor = "category" | "brightness" | "loudness";
-export type MapArrange = Exclude<Aspect, "overall">;
+export type MapColor = 'category' | 'brightness' | 'loudness'
+export type MapArrange = Exclude<Aspect, 'overall'>
 /** What dragging across the sound map does; Shift-drag does the other. */
-export type MapDrag = "audition" | "lasso";
+export type MapDrag = 'audition' | 'lasso'
 
 export interface PrefValues {
-  theme: ThemePref;
-  accent: Accent;
+  theme: ThemePref
+  accent: Accent
   /** Font for names, labels and menus. */
-  sansFont: SansChoice;
+  sansFont: SansChoice
   /** The installed family used when sansFont is "installed"; kept when switching back to a bundled font. */
-  sansInstalled: string | null;
+  sansInstalled: string | null
   /** Font for tempos, keys, times and paths. */
-  monoFont: MonoChoice;
-  monoInstalled: string | null;
+  monoFont: MonoChoice
+  monoInstalled: string | null
   /** Interface zoom, 1 = 100%. */
-  uiScale: number;
+  uiScale: number
   /** Width of the library sidebar in interface pixels; drag its edge to change it. */
-  sidebarWidth: number;
-  volume: number;
+  sidebarWidth: number
+  volume: number
   /** Play a sample as soon as it's selected. */
-  autoplay: boolean;
+  autoplay: boolean
   /** When a sample ends, play the next one in the list. Everything plays once while this is on. */
-  playNext: boolean;
+  playNext: boolean
   /** Loop loops while previewing. */
-  loopLoops: boolean;
+  loopLoops: boolean
   /** Loop one-shots while previewing. */
-  loopShots: boolean;
+  loopShots: boolean
   /** The Lab voice MIDI files' notes play on in previews (drums play one-shots from the library). */
-  midiVoice: SynthPreset;
-  mapColor: MapColor;
-  mapArrange: MapArrange;
-  mapDrag: MapDrag;
+  midiVoice: SynthPreset
+  mapColor: MapColor
+  mapArrange: MapArrange
+  mapDrag: MapDrag
   /** What Find similar compares. */
-  similarAspect: Aspect;
+  similarAspect: Aspect
   /** Keep the mini player above other windows. */
-  miniOnTop: boolean;
+  miniOnTop: boolean
   /** The key popup's MIDI clip also runs through the related keys. */
-  keyMidiRelated: boolean;
+  keyMidiRelated: boolean
   /** Look for new versions on launch and download them in the background. */
-  autoUpdate: boolean;
+  autoUpdate: boolean
   /** Show tempos with two decimals always ("124.00"), not only when they have them. */
-  bpmFixed: boolean;
+  bpmFixed: boolean
   /** The last rename pattern, so batch renames can be repeated. */
-  renamePattern: RenamePattern | null;
+  renamePattern: RenamePattern | null
   /** Rename patterns saved under names of the user's own, listed after the built-in presets. */
-  renamePresets: SavedPreset[];
+  renamePresets: SavedPreset[]
   /** The sample list's columns in the user's order, and which show; null for the usual ones. */
-  listColumns: ColumnPref[] | null;
+  listColumns: ColumnPref[] | null
   /** The newest version whose What's new the user has seen or put off; null before Saga started recording it. */
-  lastSeenVersion: string | null;
+  lastSeenVersion: string | null
   /** What the Record panel records; null until the user picks something. */
-  recordSource: RecordSource | null;
+  recordSource: RecordSource | null
   /** An armed take waits for the first sound instead of starting at once. */
-  recordStartOnSound: boolean;
+  recordStartOnSound: boolean
   /** Seconds of silence that end a take; null never ends one. */
-  recordStopAfter: number | null;
+  recordStopAfter: number | null
   /** Arm again after each take, so every sound becomes its own take. */
-  recordKeepGoing: boolean;
+  recordKeepGoing: boolean
   /** The level that starts a take, in dBFS; null follows the source's noise floor. */
-  recordThresholdDb: number | null;
+  recordThresholdDb: number | null
   /** Apps, by name, folded under Hidden in the list of what to record, for ones that never make sound worth keeping. */
-  recordHiddenApps: string[];
+  recordHiddenApps: string[]
 }
 
 interface Prefs extends PrefValues {
-  set: (patch: Partial<PrefValues>) => void;
+  set: (patch: Partial<PrefValues>) => void
 }
 
 export const DEFAULT_PREFS: PrefValues = {
-  theme: "system",
-  accent: "violet",
-  sansFont: "instrument",
+  theme: 'system',
+  accent: 'violet',
+  sansFont: 'instrument',
   sansInstalled: null,
-  monoFont: "geist-mono",
+  monoFont: 'geist-mono',
   monoInstalled: null,
   uiScale: 1,
   sidebarWidth: 232,
@@ -91,11 +91,11 @@ export const DEFAULT_PREFS: PrefValues = {
   playNext: false,
   loopLoops: true,
   loopShots: false,
-  midiVoice: "keys",
-  mapColor: "category",
-  mapArrange: "timbre",
-  mapDrag: "audition",
-  similarAspect: "overall",
+  midiVoice: 'keys',
+  mapColor: 'category',
+  mapArrange: 'timbre',
+  mapDrag: 'audition',
+  similarAspect: 'overall',
   miniOnTop: true,
   keyMidiRelated: false,
   autoUpdate: true,
@@ -109,18 +109,18 @@ export const DEFAULT_PREFS: PrefValues = {
   recordStopAfter: 2,
   recordKeepGoing: false,
   recordThresholdDb: null,
-  recordHiddenApps: [],
-};
+  recordHiddenApps: []
+}
 
 export const usePrefs = create<Prefs>()(
   persist(
     (set) => ({
       ...DEFAULT_PREFS,
-      set: (patch) => set(patch),
+      set: (patch) => set(patch)
     }),
     {
-      name: "saga-prefs",
-      partialize: ({ set: _set, ...values }) => values,
-    },
-  ),
-);
+      name: 'saga-prefs',
+      partialize: ({ set: _set, ...values }) => values
+    }
+  )
+)

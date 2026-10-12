@@ -1,39 +1,39 @@
-import { getVersion } from "@tauri-apps/api/app";
-import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { openLink, reveal, setMidiVoice, setPlayNext } from "../lib/actions";
-import { api, errorMessage } from "../lib/api";
-import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from "../lib/fonts";
-import { fmtBytes, fmtCount } from "../lib/format";
-import { forgetRenders } from "../lib/renders";
-import { altKey, modKey, revealLabel } from "../lib/platform";
-import { SCALES } from "../lib/scale";
-import { ACCENT_ORDER, ACCENTS, type ThemePref } from "../lib/theme";
-import type { FileCount, RendersUsage, SavedSounds, SourceInfo } from "../lib/types";
-import { useLibrary } from "../store/library";
-import { DEFAULT_PREFS, usePrefs, type PrefValues } from "../store/prefs";
-import { toast } from "../store/toasts";
-import { useUi } from "../store/ui";
-import { useUpdates, type UpdateStatus } from "../store/updates";
-import { useWhatsNew } from "../store/whatsNew";
-import { ExcludeFoldersDialog } from "./ExcludeFolders";
-import { MidiSound } from "./NoteView";
-import { useConfirm } from "./Prompt";
-import { chooseFolders } from "./Sidebar";
-import { InstalledFontPicker, type FontList } from "./InstalledFontPicker";
-import { cx, IconButton, Kbd, SectionLabel, Segmented, Switch } from "./ui";
-import { RecordingSection } from "./settings/RecordingSection";
+import { getVersion } from '@tauri-apps/api/app'
+import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { openLink, reveal, setMidiVoice, setPlayNext } from '../lib/actions'
+import { api, errorMessage } from '../lib/api'
+import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from '../lib/fonts'
+import { fmtBytes, fmtCount } from '../lib/format'
+import { forgetRenders } from '../lib/renders'
+import { altKey, modKey, revealLabel } from '../lib/platform'
+import { SCALES } from '../lib/scale'
+import { ACCENT_ORDER, ACCENTS, type ThemePref } from '../lib/theme'
+import type { FileCount, RendersUsage, SavedSounds, SourceInfo } from '../lib/types'
+import { useLibrary } from '../store/library'
+import { DEFAULT_PREFS, usePrefs, type PrefValues } from '../store/prefs'
+import { toast } from '../store/toasts'
+import { useUi } from '../store/ui'
+import { useUpdates, type UpdateStatus } from '../store/updates'
+import { useWhatsNew } from '../store/whatsNew'
+import { ExcludeFoldersDialog } from './ExcludeFolders'
+import { MidiSound } from './NoteView'
+import { useConfirm } from './Prompt'
+import { chooseFolders } from './Sidebar'
+import { InstalledFontPicker, type FontList } from './InstalledFontPicker'
+import { cx, IconButton, Kbd, SectionLabel, Segmented, Switch } from './ui'
+import { RecordingSection } from './settings/RecordingSection'
 
 function Row({ label, hint, block, children }: { label: string; hint?: string; block?: boolean; children: ReactNode }) {
   return (
-    <div className={cx("flex py-2.5", block ? "flex-col gap-2" : "items-center justify-between gap-6")}>
+    <div className={cx('flex py-2.5', block ? 'flex-col gap-2' : 'items-center justify-between gap-6')}>
       <div className="flex flex-col gap-0.5">
         <span className="text-body">{label}</span>
         {hint && <span className="text-small text-text3">{hint}</span>}
       </div>
       {children}
     </div>
-  );
+  )
 }
 
 /** A tile per font, each drawn in its own face so the choice is visible before it's made. */
@@ -43,20 +43,20 @@ function FontChoices<T extends string>({
   fonts,
   order,
   sample,
-  onChange,
+  onChange
 }: {
-  label: string;
+  label: string
   /** A bundled font, or anything else (an installed one) to select none. */
-  value: string;
-  fonts: Record<T, { label: string; title?: string; stack: string }>;
-  order: T[];
-  sample: string;
-  onChange: (v: T) => void;
+  value: string
+  fonts: Record<T, { label: string; title?: string; stack: string }>
+  order: T[]
+  sample: string
+  onChange: (v: T) => void
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="grid grid-cols-4 gap-2">
       {order.map((f) => {
-        const on = value === f;
+        const on = value === f
         return (
           <button
             key={f}
@@ -68,67 +68,72 @@ function FontChoices<T extends string>({
             onClick={() => onChange(f)}
             style={{ fontFamily: fonts[f].stack }}
             className={cx(
-              "flex h-[62px] flex-col items-start justify-between rounded-lg border px-3 pt-2.5 pb-2 text-left transition-colors",
-              on ? "border-accent bg-accent-soft" : "border-line2 hover:bg-raised",
+              'flex h-[62px] flex-col items-start justify-between rounded-lg border px-3 pt-2.5 pb-2 text-left transition-colors',
+              on ? 'border-accent bg-accent-soft' : 'border-line2 hover:bg-raised'
             )}
           >
             <span className="text-[19px] leading-none text-text">{sample}</span>
-            <span className={cx("w-full truncate text-small", on ? "text-accent-ink" : "text-text2")}>{fonts[f].label}</span>
+            <span className={cx('w-full truncate text-small', on ? 'text-accent-ink' : 'text-text2')}>{fonts[f].label}</span>
           </button>
-        );
+        )
       })}
     </div>
-  );
+  )
 }
 
 function updateHint(status: UpdateStatus, version: string | null, progress: number | null): string | undefined {
   switch (status) {
-    case "checking":
-      return "Checking for updates…";
-    case "current":
-      return "You're on the latest version.";
-    case "downloading":
-      return `Downloading Saga ${version}…${progress != null ? ` ${Math.round(progress * 100)}%` : ""}`;
-    case "ready":
-      return `Saga ${version} is ready. Restart to start using it.`;
-    case "installing":
-      return "Restarting…";
-    case "error":
-      return "Couldn't check for updates. Check your connection and try again.";
+    case 'checking':
+      return 'Checking for updates…'
+    case 'current':
+      return "You're on the latest version."
+    case 'downloading':
+      return `Downloading Saga ${version}…${progress != null ? ` ${Math.round(progress * 100)}%` : ''}`
+    case 'ready':
+      return `Saga ${version} is ready. Restart to start using it.`
+    case 'installing':
+      return 'Restarting…'
+    case 'error':
+      return "Couldn't check for updates. Check your connection and try again."
     default:
-      return undefined;
+      return undefined
   }
 }
 
 function UpdatesSection() {
-  const autoUpdate = usePrefs((s) => s.autoUpdate);
-  const { status, version, progress, error } = useUpdates();
-  const [current, setCurrent] = useState<string | null>(null);
+  const autoUpdate = usePrefs((s) => s.autoUpdate)
+  const { status, version, progress, error } = useUpdates()
+  const [current, setCurrent] = useState<string | null>(null)
 
   useEffect(() => {
-    getVersion().then(setCurrent).catch(() => {});
-  }, []);
+    getVersion()
+      .then(setCurrent)
+      .catch(() => {})
+  }, [])
 
-  const ready = status === "ready" || status === "installing";
-  const busy = status === "checking" || status === "downloading" || status === "installing";
+  const ready = status === 'ready' || status === 'installing'
+  const busy = status === 'checking' || status === 'downloading' || status === 'installing'
   return (
     <section>
       <SectionLabel className="pb-1">Updates</SectionLabel>
-      <Row label={current ? `Saga ${current}` : "Saga"} hint={updateHint(status, version, progress)}>
+      <Row label={current ? `Saga ${current}` : 'Saga'} hint={updateHint(status, version, progress)}>
         <button
           type="button"
-          title={status === "error" && error ? error : undefined}
+          title={status === 'error' && error ? error : undefined}
           disabled={busy}
           onClick={() => void (ready ? useUpdates.getState().restart() : useUpdates.getState().check())}
           className={cx(
-            "h-8 shrink-0 rounded-lg px-3 text-ui disabled:opacity-50",
-            ready ? "bg-accent font-semibold text-on-accent" : "border border-line2 bg-raised text-text hover:bg-raised2",
+            'h-8 shrink-0 rounded-lg px-3 text-ui disabled:opacity-50',
+            ready ? 'bg-accent font-semibold text-on-accent' : 'border border-line2 bg-raised text-text hover:bg-raised2'
           )}
         >
-          {ready ? "Restart to update" : "Check for updates"}
+          {ready ? 'Restart to update' : 'Check for updates'}
         </button>
       </Row>
-      <Row label="Check automatically" hint="Looks for a new version when Saga opens and downloads it in the background. Nothing installs until you restart.">
+      <Row
+        label="Check automatically"
+        hint="Looks for a new version when Saga opens and downloads it in the background. Nothing installs until you restart."
+      >
         <Switch checked={autoUpdate} onChange={(v) => usePrefs.getState().set({ autoUpdate: v })} />
       </Row>
       <Row label="What's new" hint="What changed in each version, newest first.">
@@ -141,13 +146,13 @@ function UpdatesSection() {
         </button>
       </Row>
     </section>
-  );
+  )
 }
 
 const DONATE = [
-  { label: "Gumroad", url: "https://falcighol.gumroad.com/l/qihzlk" },
-  { label: "PayPal", url: "https://www.paypal.com/donate/?hosted_button_id=L5TFM8QRVZY7Y" },
-];
+  { label: 'Gumroad', url: 'https://falcighol.gumroad.com/l/qihzlk' },
+  { label: 'PayPal', url: 'https://www.paypal.com/donate/?hosted_button_id=L5TFM8QRVZY7Y' }
+]
 
 function SupportSection() {
   return (
@@ -170,59 +175,88 @@ function SupportSection() {
         </div>
       </Row>
     </section>
-  );
+  )
 }
 
 /** What Reset puts back: everything Settings changes, and nothing in the library. */
-const RESETTABLE: (keyof PrefValues)[] = ["theme", "accent", "sansFont", "sansInstalled", "monoFont", "monoInstalled", "uiScale", "bpmFixed", "autoplay", "playNext", "loopLoops", "loopShots", "midiVoice", "miniOnTop", "autoUpdate"];
+const RESETTABLE: (keyof PrefValues)[] = [
+  'theme',
+  'accent',
+  'sansFont',
+  'sansInstalled',
+  'monoFont',
+  'monoInstalled',
+  'uiScale',
+  'bpmFixed',
+  'autoplay',
+  'playNext',
+  'loopLoops',
+  'loopShots',
+  'midiVoice',
+  'miniOnTop',
+  'autoUpdate'
+]
 
 function resetSettings() {
   useConfirm.getState().ask({
-    title: "Reset settings?",
+    title: 'Reset settings?',
     body: "Appearance, playback and update settings go back to how they were when you first opened Saga. Your library, favorites and collections aren't touched.",
-    confirm: "Reset",
+    confirm: 'Reset',
     danger: true,
     onConfirm: () => {
-      usePrefs.getState().set(Object.fromEntries(RESETTABLE.map((k) => [k, DEFAULT_PREFS[k]])) as Partial<PrefValues>);
-      useUi.getState().setOnTop(DEFAULT_PREFS.miniOnTop);
-      setMidiVoice(DEFAULT_PREFS.midiVoice);
-    },
-  });
+      usePrefs.getState().set(Object.fromEntries(RESETTABLE.map((k) => [k, DEFAULT_PREFS[k]])) as Partial<PrefValues>)
+      useUi.getState().setOnTop(DEFAULT_PREFS.miniOnTop)
+      setMidiVoice(DEFAULT_PREFS.midiVoice)
+    }
+  })
 }
 
 /** Folder names left out of every library folder, like "Vocals" inside every pack. */
 function ExcludedNames() {
-  const [names, setNames] = useState<string[] | null>(null);
-  const [draft, setDraft] = useState("");
+  const [names, setNames] = useState<string[] | null>(null)
+  const [draft, setDraft] = useState('')
   useEffect(() => {
-    api.excludedNames().then(setNames).catch(() => setNames([]));
-  }, []);
+    api
+      .excludedNames()
+      .then(setNames)
+      .catch(() => setNames([]))
+  }, [])
 
   const save = async (next: string[]) => {
     try {
-      setNames(await api.setExcludedNames(next));
+      setNames(await api.setExcludedNames(next))
     } catch (e) {
-      toast(errorMessage(e));
+      toast(errorMessage(e))
     }
-  };
+  }
   const add = () => {
-    const parts = draft.split(",").map((n) => n.trim()).filter(Boolean);
-    if (!parts.length || !names) return;
-    setDraft("");
-    void save([...names, ...parts]);
-  };
+    const parts = draft
+      .split(',')
+      .map((n) => n.trim())
+      .filter(Boolean)
+    if (!parts.length || !names) return
+    setDraft('')
+    void save([...names, ...parts])
+  }
 
   return (
     <div className="mt-3 flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
         <span className="text-body">Leave out folders named</span>
-        <span className="text-small text-text3">In every library folder, at any depth. Capitals don't matter, and * stands for anything: Vocal* also leaves out Vocal Stems.</span>
+        <span className="text-small text-text3">
+          In every library folder, at any depth. Capitals don't matter, and * stands for anything: Vocal* also leaves out Vocal Stems.
+        </span>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line px-2 py-1.5">
         {names?.map((n) => (
           <span key={n} className="flex h-6 items-center gap-0.5 rounded-md bg-raised2 pr-0.5 pl-2 font-mono text-small text-text">
             {n}
-            <button type="button" aria-label={`Stop leaving out folders named ${n}`} onClick={() => void save(names.filter((x) => x !== n))} className="grid h-5 w-5 place-items-center rounded text-text3 hover:text-text">
+            <button
+              type="button"
+              aria-label={`Stop leaving out folders named ${n}`}
+              onClick={() => void save(names.filter((x) => x !== n))}
+              className="grid h-5 w-5 place-items-center rounded text-text3 hover:text-text"
+            >
               <X size={11} strokeWidth={2.5} />
             </button>
           </span>
@@ -232,120 +266,129 @@ function ExcludedNames() {
           disabled={names == null}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            } else if (e.key === "Backspace" && !draft && names?.length) {
-              void save(names.slice(0, -1));
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            } else if (e.key === 'Backspace' && !draft && names?.length) {
+              void save(names.slice(0, -1))
             }
           }}
           onBlur={add}
-          placeholder={names?.length ? "Add another" : "e.g. Vocals, Stems, Old*"}
+          placeholder={names?.length ? 'Add another' : 'e.g. Vocals, Stems, Old*'}
           aria-label="Folder name to leave out"
           className="h-6 min-w-[160px] flex-1 bg-transparent px-1 text-ui text-text outline-none placeholder:text-text3"
         />
       </div>
     </div>
-  );
+  )
 }
 
 /** Which renders Clear takes: older than this many days, or all of them (0). */
-type ClearAge = 30 | 7 | 0;
+type ClearAge = 30 | 7 | 0
 
 const CLEAR_AGES: { value: ClearAge; label: string; phrase: string }[] = [
-  { value: 30, label: "Older than a month", phrase: "older than a month" },
-  { value: 7, label: "Older than a week", phrase: "older than a week" },
-  { value: 0, label: "All", phrase: "in the Renders folder" },
-];
+  { value: 30, label: 'Older than a month', phrase: 'older than a month' },
+  { value: 7, label: 'Older than a week', phrase: 'older than a week' },
+  { value: 0, label: 'All', phrase: 'in the Renders folder' }
+]
 
 function clearable(usage: RendersUsage, age: ClearAge): FileCount {
-  return age === 30 ? usage.olderThanMonth : age === 7 ? usage.olderThanWeek : usage.all;
+  return age === 30 ? usage.olderThanMonth : age === 7 ? usage.olderThanWeek : usage.all
 }
 
-function files(n: number, what = "render"): string {
-  return `${fmtCount(n)} ${n === 1 ? what : `${what}s`}`;
+function files(n: number, what = 'render'): string {
+  return `${fmtCount(n)} ${n === 1 ? what : `${what}s`}`
 }
 
 /** How much space renders take, and a way to clear the old ones. */
 function RendersRow({ path }: { path: string | undefined }) {
-  const [usage, setUsage] = useState<RendersUsage | null>(null);
-  const [age, setAge] = useState<ClearAge>(30);
-  const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<RendersUsage | null>(null)
+  const [age, setAge] = useState<ClearAge>(30)
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (!path) return;
-    api.rendersUsage().then(setUsage).catch(() => {});
-  }, [path]);
+    if (!path) return
+    api
+      .rendersUsage()
+      .then(setUsage)
+      .catch(() => {})
+  }, [path])
 
-  const target = usage ? clearable(usage, age) : null;
-  const phrase = CLEAR_AGES.find((a) => a.value === age)!.phrase;
+  const target = usage ? clearable(usage, age) : null
+  const phrase = CLEAR_AGES.find((a) => a.value === age)!.phrase
   const clear = async () => {
-    setBusy(true);
+    setBusy(true)
     try {
-      const r = await api.clearRenders(age || null);
-      forgetRenders();
-      setUsage(r.usage);
-      const stayed = r.failed ? `. ${files(r.failed)} ${r.failed === 1 ? "was" : "were"} in use and stayed` : "";
-      toast(`Moved ${files(r.cleared.files)} (${fmtBytes(r.cleared.bytes)}) to the Trash${stayed}`, r.failed ? "error" : "info");
+      const r = await api.clearRenders(age || null)
+      forgetRenders()
+      setUsage(r.usage)
+      const stayed = r.failed ? `. ${files(r.failed)} ${r.failed === 1 ? 'was' : 'were'} in use and stayed` : ''
+      toast(`Moved ${files(r.cleared.files)} (${fmtBytes(r.cleared.bytes)}) to the Trash${stayed}`, r.failed ? 'error' : 'info')
     } catch (e) {
-      toast(errorMessage(e));
+      toast(errorMessage(e))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  };
+  }
   const ask = () => {
-    if (!target?.files) return;
+    if (!target?.files) return
     useConfirm.getState().ask({
       title: `Move ${files(target.files)} to the Trash?`,
       body: `That's ${fmtBytes(target.bytes)} of renders ${phrase}. A DAW project that uses one of them will show it as missing until you put it back from the Trash.`,
-      confirm: "Move to Trash",
+      confirm: 'Move to Trash',
       danger: true,
-      onConfirm: () => void clear(),
-    });
-  };
+      onConfirm: () => void clear()
+    })
+  }
 
-  const hint = !usage
-    ? "Adding up…"
-    : usage.all.files
-      ? `${fmtBytes(usage.all.bytes)} in ${files(usage.all.files, "file")}`
-      : "Empty";
-  const ahead = usage?.scratch.files ? `, plus ${fmtBytes(usage.scratch.bytes)} made ahead of time` : "";
+  const hint = !usage ? 'Adding up…' : usage.all.files ? `${fmtBytes(usage.all.bytes)} in ${files(usage.all.files, 'file')}` : 'Empty'
+  const ahead = usage?.scratch.files ? `, plus ${fmtBytes(usage.scratch.bytes)} made ahead of time` : ''
   return (
     <Row label="Renders" hint={hint + ahead} block>
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented size="sm" label="Renders to clear" value={age} onChange={setAge} options={CLEAR_AGES.map(({ value, label }) => ({ value, label }))} />
+        <Segmented
+          size="sm"
+          label="Renders to clear"
+          value={age}
+          onChange={setAge}
+          options={CLEAR_AGES.map(({ value, label }) => ({ value, label }))}
+        />
         <button
           type="button"
           disabled={busy || !target?.files}
           onClick={ask}
           className="flex h-8 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50"
         >
-          <Trash2 size={14} /> {busy ? "Clearing…" : target?.files ? `Clear ${fmtBytes(target.bytes)}…` : "Nothing to clear"}
+          <Trash2 size={14} /> {busy ? 'Clearing…' : target?.files ? `Clear ${fmtBytes(target.bytes)}…` : 'Nothing to clear'}
         </button>
       </div>
     </Row>
-  );
+  )
 }
 
 function SavedSoundsSection() {
-  const [saved, setSaved] = useState<SavedSounds | null>(null);
+  const [saved, setSaved] = useState<SavedSounds | null>(null)
   useEffect(() => {
-    api.savedSounds().then(setSaved).catch(() => {});
-  }, []);
+    api
+      .savedSounds()
+      .then(setSaved)
+      .catch(() => {})
+  }, [])
 
   const move = async (to: () => Promise<SavedSounds | null>) => {
     try {
-      const moved = await to();
-      if (moved) setSaved(moved);
+      const moved = await to()
+      if (moved) setSaved(moved)
     } catch (e) {
-      toast(errorMessage(e));
+      toast(errorMessage(e))
     }
-  };
+  }
 
-  const button = "flex h-8 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50";
+  const button =
+    'flex h-8 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50'
   return (
     <section>
       <SectionLabel className="pb-1">Saved sounds</SectionLabel>
-      <Row label="Location" hint={saved ? `${saved.path}${saved.isDefault ? " (default)" : ""}` : undefined} block>
+      <Row label="Location" hint={saved ? `${saved.path}${saved.isDefault ? ' (default)' : ''}` : undefined} block>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={!saved} onClick={() => void move(api.pickSavedSoundsDir)} className={button}>
             <FolderPen size={14} /> Change…
@@ -363,109 +406,120 @@ function SavedSoundsSection() {
       <RendersRow path={saved?.path} />
       <div className="flex flex-col gap-2 text-small text-pretty text-text3">
         <p>
-          <span className="text-text2">Renders</span> are the sounds Saga makes when you drag a sample you've changed (a new tempo or key, reversed, trimmed) into your DAW. Your project gets what you hear,
-          and the original stays untouched. Lab MIDI clips go here too. Saga makes the render ahead of time so the drag is instant, but it only lands here once you drag it; until then it waits in
-          Saga's own cache, which clears itself.
+          <span className="text-text2">Renders</span> are the sounds Saga makes when you drag a sample you've changed (a new tempo or key,
+          reversed, trimmed) into your DAW. Your project gets what you hear, and the original stays untouched. Lab MIDI clips go here too.
+          Saga makes the render ahead of time so the drag is instant, but it only lands here once you drag it; until then it waits in Saga's
+          own cache, which clears itself.
         </p>
         <p>
-          <span className="text-text2">Variations</span> are the ones you keep on purpose with Save variation in the editor. Saga adds that folder to your library, so they're searchable like any other sample.
+          <span className="text-text2">Variations</span> are the ones you keep on purpose with Save variation in the editor. Saga adds that
+          folder to your library, so they're searchable like any other sample.
         </p>
-        <p>Each lives in its own folder here. Changing the location only affects new sounds: files you've already saved stay where they are, so projects that use them keep working.</p>
+        <p>
+          Each lives in its own folder here. Changing the location only affects new sounds: files you've already saved stay where they are,
+          so projects that use them keep working.
+        </p>
       </div>
     </section>
-  );
+  )
 }
 
 /** Grouped like the README's tables; keep both in step with src/hooks/useHotkeys.ts. Several keys are alternatives. */
 const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
   {
-    group: "Browsing",
+    group: 'Browsing',
     keys: [
-      [["↑ ↓"], "Browse samples (⇧ for 10)"],
-      [["Space"], "Play or pause"],
-      [["Enter"], "Play from the start"],
-      [["←"], "Back to the start"],
-      [["F"], "Favorite"],
-      [["L"], "Toggle looping"],
-      [["⌫"], "Remove from the open collection"],
-      [[`${modKey} K`, "/"], "Search"],
-      [[`${modKey} ⇧ F`], "Open filters"],
-      [["Esc"], "Clear the selection or search, close the editor, or stop"],
-      [[`${modKey} A`], "Select all results"],
-      [[`${modKey} R`], "Rename the selected samples"],
+      [['↑ ↓'], 'Browse samples (⇧ for 10)'],
+      [['Space'], 'Play or pause'],
+      [['Enter'], 'Play from the start'],
+      [['←'], 'Back to the start'],
+      [['F'], 'Favorite'],
+      [['L'], 'Toggle looping'],
+      [['⌫'], 'Remove from the open collection'],
+      [[`${modKey} K`, '/'], 'Search'],
+      [[`${modKey} ⇧ F`], 'Open filters'],
+      [['Esc'], 'Clear the selection or search, close the editor, or stop'],
+      [[`${modKey} A`], 'Select all results'],
+      [[`${modKey} R`], 'Rename the selected samples'],
       [[`${modKey} ⇧ R`], revealLabel()],
-      [[`${modKey} / ⇧ click`], "Select several samples"],
+      [[`${modKey} / ⇧ click`], 'Select several samples'],
       [[`${altKey} click`], "On a folder's arrow: close every folder inside too"],
-      [[`${modKey} ,`], "Settings"],
-      [[`${modKey} + −`], "Interface bigger / smaller"],
-      [[`${modKey} 0`], "Interface at 100%"],
-    ],
+      [[`${modKey} ,`], 'Settings'],
+      [[`${modKey} + −`], 'Interface bigger / smaller'],
+      [[`${modKey} 0`], 'Interface at 100%']
+    ]
   },
   {
-    group: "Processing",
+    group: 'Processing',
     keys: [
-      [["E"], "Open the editor"],
-      [["⇧ R"], "Reverse"],
-      [["[ ]"], "Semitone down / up (through the key's scale with scale lock)"],
-      [["S"], "Sync to project tempo"],
-      [["K"], "Match project key"],
-      [["T"], "Tap tempo"],
-    ],
+      [['E'], 'Open the editor'],
+      [['⇧ R'], 'Reverse'],
+      [['[ ]'], "Semitone down / up (through the key's scale with scale lock)"],
+      [['S'], 'Sync to project tempo'],
+      [['K'], 'Match project key'],
+      [['T'], 'Tap tempo']
+    ]
   },
   {
-    group: "Views",
+    group: 'Views',
     keys: [
-      [["M"], "Sound map or list"],
-      [["↑ ↓"], "On the map: walk the similar sounds"],
-      [["G"], "Find similar sounds"],
-      [["H"], "The Lab"],
-    ],
+      [['M'], 'Sound map or list'],
+      [['↑ ↓'], 'On the map: walk the similar sounds'],
+      [['G'], 'Find similar sounds'],
+      [['H'], 'The Lab']
+    ]
   },
   {
-    group: "Recording",
+    group: 'Recording',
     keys: [
-      [["R"], "Record panel, then arm, record now and stop"],
-      [["Esc"], "Disarm, or stop and keep the take"],
-      [["⌫"], "In the takes: move to the Trash"],
-      [[`${modKey} S`], "In the takes: save to Recordings"],
-      [["F2"], "In the takes: rename"],
-    ],
+      [['R'], 'Record panel, then arm, record now and stop'],
+      [['Esc'], 'Disarm, or stop and keep the take'],
+      [['⌫'], 'In the takes: move to the Trash'],
+      [[`${modKey} S`], 'In the takes: save to Recordings'],
+      [['F2'], 'In the takes: rename']
+    ]
   },
   {
-    group: "In the Lab",
+    group: 'In the Lab',
     keys: [
-      [["↑ ↓"], "Scales: next or previous scale"],
-      [["← →"], "Scales: change the root"],
-      [["← →"], "Progressions: pick a bar"],
-      [["↑ ↓"], "Progressions: change its chord"],
-      [["⌫"], "Progressions: clear the bar"],
-      [["Space"], "Play the scale or progression"],
-      [["Esc"], "Stop the Lab's sound"],
-    ],
-  },
-];
+      [['↑ ↓'], 'Scales: next or previous scale'],
+      [['← →'], 'Scales: change the root'],
+      [['← →'], 'Progressions: pick a bar'],
+      [['↑ ↓'], 'Progressions: change its chord'],
+      [['⌫'], 'Progressions: clear the bar'],
+      [['Space'], 'Play the scale or progression'],
+      [['Esc'], "Stop the Lab's sound"]
+    ]
+  }
+]
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const prefs = usePrefs();
-  const sources = useLibrary((s) => s.sources);
-  const [devices, setDevices] = useState<{ devices: string[]; current: string | null } | null>(null);
-  const [fonts, setFonts] = useState<FontList>(null);
-  const [excluding, setExcluding] = useState<SourceInfo | null>(null);
+  const prefs = usePrefs()
+  const sources = useLibrary((s) => s.sources)
+  const [devices, setDevices] = useState<{ devices: string[]; current: string | null } | null>(null)
+  const [fonts, setFonts] = useState<FontList>(null)
+  const [excluding, setExcluding] = useState<SourceInfo | null>(null)
 
   useEffect(() => {
-    api.outputDevices().then(setDevices).catch(() => setDevices({ devices: [], current: null }));
+    api
+      .outputDevices()
+      .then(setDevices)
+      .catch(() => setDevices({ devices: [], current: null }))
     // Read each time Settings opens, so fonts installed meanwhile show up.
-    api.installedFonts().then(setFonts).catch(() => setFonts("error"));
-  }, []);
+    api
+      .installedFonts()
+      .then(setFonts)
+      .catch(() => setFonts('error'))
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A dialog opened from here (folders to exclude, a confirmation) takes Escape itself.
-      if (e.key === "Escape" && document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length === 1) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+      if (e.key === 'Escape' && document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length === 1) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   return (
     <>
@@ -491,9 +545,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                   value={prefs.theme}
                   onChange={(theme) => prefs.set({ theme })}
                   options={[
-                    { value: "system", label: "System" },
-                    { value: "dark", label: "Graphite dark" },
-                    { value: "light", label: "Graphite light" },
+                    { value: 'system', label: 'System' },
+                    { value: 'dark', label: 'Graphite dark' },
+                    { value: 'light', label: 'Graphite light' }
                   ]}
                 />
               </Row>
@@ -508,7 +562,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                       aria-label={ACCENTS[a].label}
                       title={ACCENTS[a].label}
                       onClick={() => prefs.set({ accent: a })}
-                      className={cx("h-7 w-7 rounded-full ring-offset-2 ring-offset-panel transition-shadow", prefs.accent === a ? "ring-2 ring-text" : "hover:ring-2 hover:ring-line2")}
+                      className={cx(
+                        'h-7 w-7 rounded-full ring-offset-2 ring-offset-panel transition-shadow',
+                        prefs.accent === a ? 'ring-2 ring-text' : 'hover:ring-2 hover:ring-line2'
+                      )}
                       style={{ background: ACCENTS[a].hex }}
                     />
                   ))}
@@ -524,29 +581,46 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 />
               </Row>
               <Row label="Interface font" hint="Names, labels and menus." block>
-                <FontChoices label="Interface font" value={prefs.sansFont} fonts={SANS_FONTS} order={SANS_ORDER} sample="Aa" onChange={(sansFont) => prefs.set({ sansFont })} />
+                <FontChoices
+                  label="Interface font"
+                  value={prefs.sansFont}
+                  fonts={SANS_FONTS}
+                  order={SANS_ORDER}
+                  sample="Aa"
+                  onChange={(sansFont) => prefs.set({ sansFont })}
+                />
                 <InstalledFontPicker
                   label="Interface font"
                   fonts={fonts}
                   value={prefs.sansInstalled}
-                  active={prefs.sansFont === "installed"}
+                  active={prefs.sansFont === 'installed'}
                   fallback={SANS_FONTS.instrument.label}
-                  onPick={(family) => prefs.set({ sansFont: "installed", sansInstalled: family })}
+                  onPick={(family) => prefs.set({ sansFont: 'installed', sansInstalled: family })}
                 />
               </Row>
               <Row label="Numbers font" hint="Tempos, keys, times and file paths." block>
-                <FontChoices label="Numbers font" value={prefs.monoFont} fonts={MONO_FONTS} order={MONO_ORDER} sample="0:02.61" onChange={(monoFont) => prefs.set({ monoFont })} />
+                <FontChoices
+                  label="Numbers font"
+                  value={prefs.monoFont}
+                  fonts={MONO_FONTS}
+                  order={MONO_ORDER}
+                  sample="0:02.61"
+                  onChange={(monoFont) => prefs.set({ monoFont })}
+                />
                 <InstalledFontPicker
                   label="Numbers font"
                   mono
                   fonts={fonts}
                   value={prefs.monoInstalled}
-                  active={prefs.monoFont === "installed"}
-                  fallback={MONO_FONTS["geist-mono"].label}
-                  onPick={(family) => prefs.set({ monoFont: "installed", monoInstalled: family })}
+                  active={prefs.monoFont === 'installed'}
+                  fallback={MONO_FONTS['geist-mono'].label}
+                  onPick={(family) => prefs.set({ monoFont: 'installed', monoInstalled: family })}
                 />
               </Row>
-              <Row label="Tempos with two decimals" hint="124.00 and 123.80 everywhere. Off, decimals show only when a tempo has them: 124, 123.8, 123.45.">
+              <Row
+                label="Tempos with two decimals"
+                hint="124.00 and 123.80 everywhere. Off, decimals show only when a tempo has them: 124, 123.8, 123.45."
+              >
                 <Switch checked={prefs.bpmFixed} onChange={(v) => prefs.set({ bpmFixed: v })} />
               </Row>
             </section>
@@ -574,11 +648,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               <Row label="Output" hint="Where previews play. Your DAW's output isn't affected.">
                 <select
                   aria-label="Audio output"
-                  value={devices?.current ?? ""}
+                  value={devices?.current ?? ''}
                   onChange={async (e) => {
-                    const name = e.target.value || null;
-                    await api.setOutputDevice(name);
-                    setDevices((d) => (d ? { ...d, current: name } : d));
+                    const name = e.target.value || null
+                    await api.setOutputDevice(name)
+                    setDevices((d) => (d ? { ...d, current: name } : d))
                   }}
                   className="h-8 max-w-[260px] rounded-lg border border-line2 bg-raised px-2 text-ui text-text outline-none"
                 >
@@ -605,7 +679,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                       <RefreshCw size={14} /> Rescan all
                     </button>
                   )}
-                  <button type="button" onClick={() => void chooseFolders()} className="flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-text2 hover:bg-raised hover:text-text">
+                  <button
+                    type="button"
+                    onClick={() => void chooseFolders()}
+                    className="flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-text2 hover:bg-raised hover:text-text"
+                  >
                     <FolderPlus size={14} /> Add folder
                   </button>
                 </div>
@@ -615,19 +693,28 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 {sources.map((s) => (
                   <div key={s.id} className="flex flex-col">
                     <div className="flex items-center gap-3 px-4 py-2.5">
-                      <HardDrive size={15} className={s.online ? "text-text3" : "text-text3 opacity-50"} />
+                      <HardDrive size={15} className={s.online ? 'text-text3' : 'text-text3 opacity-50'} />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-body">{s.name}</span>
                         <span className="truncate font-mono text-micro text-text3">{s.path}</span>
                       </div>
-                      <span className="font-mono text-small text-text3 tabular">{s.online ? fmtCount(s.count) : "Not connected"}</span>
-                      <IconButton label={`Choose folders to exclude in ${s.name}`} size={28} disabled={!s.online} onClick={() => setExcluding(s)}>
+                      <span className="font-mono text-small text-text3 tabular">{s.online ? fmtCount(s.count) : 'Not connected'}</span>
+                      <IconButton
+                        label={`Choose folders to exclude in ${s.name}`}
+                        size={28}
+                        disabled={!s.online}
+                        onClick={() => setExcluding(s)}
+                      >
                         <FolderMinus size={14} />
                       </IconButton>
                       <IconButton label={`Rescan ${s.name}`} size={28} onClick={() => void useLibrary.getState().rescan(s.id)}>
                         <RefreshCw size={14} />
                       </IconButton>
-                      <IconButton label={`Remove ${s.name} from library`} size={28} onClick={() => void useLibrary.getState().removeSource(s.id)}>
+                      <IconButton
+                        label={`Remove ${s.name} from library`}
+                        size={28}
+                        onClick={() => void useLibrary.getState().removeSource(s.id)}
+                      >
                         <Trash2 size={14} />
                       </IconButton>
                     </div>
@@ -651,7 +738,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
               <p className="mt-2 text-small text-text3">
-                Removing a folder only removes it from Saga; the files stay where they are. To leave out folders inside one of these, use its exclude button, or right-click the folder in the sidebar.
+                Removing a folder only removes it from Saga; the files stay where they are. To leave out folders inside one of these, use
+                its exclude button, or right-click the folder in the sidebar.
               </p>
               <ExcludedNames />
             </section>
@@ -688,14 +776,24 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             </section>
 
             <section className="flex justify-end">
-              <button type="button" onClick={resetSettings} className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-ui text-text2 hover:bg-raised hover:text-text">
+              <button
+                type="button"
+                onClick={resetSettings}
+                className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-ui text-text2 hover:bg-raised hover:text-text"
+              >
                 <RotateCcw size={14} /> Reset settings
               </button>
             </section>
           </div>
         </div>
       </div>
-      {excluding && <ExcludeFoldersDialog key={excluding.id} source={sources.find((s) => s.id === excluding.id) ?? excluding} onClose={() => setExcluding(null)} />}
+      {excluding && (
+        <ExcludeFoldersDialog
+          key={excluding.id}
+          source={sources.find((s) => s.id === excluding.id) ?? excluding}
+          onClose={() => setExcluding(null)}
+        />
+      )}
     </>
-  );
+  )
 }

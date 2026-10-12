@@ -1,16 +1,13 @@
 # Git hooks, installed by `npm install` (the "prepare" script) or `npx lefthook install`.
 #
-# Prettier is checked only on files this commit adds. The existing code was never run through
-# Prettier, and checking every staged file would force whole-file reformatting into unrelated
-# commits. Once `npm run format` has been committed on its own, delete the `files` line and use
-# `{staged_files}` in `run` so every staged file is checked.
+# ESLint also enforces formatting on TypeScript (the `prettier/prettier` rule), so Prettier's own
+# check is only needed for the CSS, which ESLint doesn't lint.
 pre-commit:
   parallel: false
   commands:
     prettier:
-      glob: "*.{ts,tsx,css}"
-      files: git diff --cached --name-only --diff-filter=A
-      run: npx prettier --check {files}
+      glob: "*.css"
+      run: npx prettier --check {staged_files}
       fail_text: Not formatted. Run `npx prettier --write` on the files listed above and stage them again.
     eslint:
       glob: "*.{ts,tsx}"

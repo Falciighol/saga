@@ -1,22 +1,22 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { Pause, Play, Star } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { count, dragSample, dragSamples, pickedMenu, sampleMenu } from "../lib/actions";
-import { hasMod } from "../lib/platform";
-import { columnLayout, NAME_MIN, type ColumnDef } from "../lib/listColumns";
-import type { SampleRow } from "../lib/types";
-import { activeFilterCount, targetRows, useBrowse } from "../store/browse";
-import { usePlayer } from "../store/player";
-import { usePrefs } from "../store/prefs";
-import { openContextMenu } from "./Menu";
-import { cx } from "./ui";
-import { ColumnCell, ListHeader, useKeyFit, useVisibleColumns, type CellContext, type KeyFit } from "./ListColumns";
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { Pause, Play, Star } from 'lucide-react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { count, dragSample, dragSamples, pickedMenu, sampleMenu } from '../lib/actions'
+import { hasMod } from '../lib/platform'
+import { columnLayout, NAME_MIN, type ColumnDef } from '../lib/listColumns'
+import type { SampleRow } from '../lib/types'
+import { activeFilterCount, targetRows, useBrowse } from '../store/browse'
+import { usePlayer } from '../store/player'
+import { usePrefs } from '../store/prefs'
+import { openContextMenu } from './Menu'
+import { cx } from './ui'
+import { ColumnCell, ListHeader, useKeyFit, useVisibleColumns, type CellContext, type KeyFit } from './ListColumns'
 
-const ROW_H = 44;
+const ROW_H = 44
 /** The sticky header's height (h-8) plus the gap under it, which is where the first row starts. */
-const LIST_TOP = 32 + 4;
+const LIST_TOP = 32 + 4
 /** The sideways scrollbar's height (`::-webkit-scrollbar` in index.css). */
-const SCROLLBAR = 10;
+const SCROLLBAR = 10
 
 function GripIcon() {
   return (
@@ -28,67 +28,74 @@ function GripIcon() {
       <circle cx="9" cy="18" r="1.6" />
       <circle cx="15" cy="18" r="1.6" />
     </svg>
-  );
+  )
 }
 
 const SampleRowView = memo(function SampleRowView({
   row,
   index,
   keyFit,
-  columns,
+  columns
 }: {
-  row: SampleRow;
-  index: number;
-  keyFit: KeyFit | null;
-  columns: ColumnDef[];
+  row: SampleRow
+  index: number
+  keyFit: KeyFit | null
+  columns: ColumnDef[]
 }) {
-  const selected = useBrowse((s) => s.selected?.id === row.id);
-  const picked = useBrowse((s) => s.picked.has(row.id));
-  const bpmFixed = usePrefs((s) => s.bpmFixed);
-  const status = usePlayer((s) => (s.id === row.id ? s.status : "idle"));
-  const playing = status === "playing" || status === "loading";
-  const segments = row.dir.split("/").filter(Boolean);
-  const where = segments.length > 1 ? `${segments[0]}  ›  ${segments[segments.length - 1]}` : row.pack;
+  const selected = useBrowse((s) => s.selected?.id === row.id)
+  const picked = useBrowse((s) => s.picked.has(row.id))
+  const bpmFixed = usePrefs((s) => s.bpmFixed)
+  const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const playing = status === 'playing' || status === 'loading'
+  const segments = row.dir.split('/').filter(Boolean)
+  const where = segments.length > 1 ? `${segments[0]}  ›  ${segments[segments.length - 1]}` : row.pack
   // The waveform column says when a file can't be read. Without it, the name's second line says so instead.
-  const unreadable = row.status === 2 && !columns.some((c) => c.id === "waveform");
+  const unreadable = row.status === 2 && !columns.some((c) => c.id === 'waveform')
 
-  const select = (play?: boolean) => useBrowse.getState().selectRow(row, index, play === undefined ? undefined : { play });
+  const select = (play?: boolean) => useBrowse.getState().selectRow(row, index, play === undefined ? undefined : { play })
   // Acting on a row that's among the picked ones acts on all of them.
-  const inPicked = () => useBrowse.getState().picked.has(row.id);
-  const ctx: CellContext = { selected, keyFit, bpmFixed };
+  const inPicked = () => useBrowse.getState().picked.has(row.id)
+  const ctx: CellContext = { selected, keyFit, bpmFixed }
 
   return (
     <div
       draggable={row.online}
       onDragStart={(e) => {
-        e.preventDefault();
+        e.preventDefault()
         if (inPicked()) {
-          void targetRows().then(dragSamples);
-          return;
+          void targetRows().then(dragSamples)
+          return
         }
-        select(false);
-        dragSample(row);
+        select(false)
+        dragSample(row)
       }}
       onContextMenu={(e) => {
         if (inPicked()) {
-          openContextMenu(e, pickedMenu());
-          return;
+          openContextMenu(e, pickedMenu())
+          return
         }
-        select(false);
-        openContextMenu(e, sampleMenu(row, index));
+        select(false)
+        openContextMenu(e, sampleMenu(row, index))
       }}
       aria-selected={selected || picked}
-      className={cx("group flex h-11 items-center gap-1 px-4", picked ? "bg-accent-soft" : selected ? "bg-raised" : "hover:bg-raised/60", !row.online && "opacity-45")}
+      className={cx(
+        'group flex h-11 items-center gap-1 px-4',
+        picked ? 'bg-accent-soft' : selected ? 'bg-raised' : 'hover:bg-raised/60',
+        !row.online && 'opacity-45'
+      )}
       title={row.online ? undefined : "This sample's drive isn't connected"}
     >
       <button
         type="button"
-        aria-label={`${playing ? "Pause" : "Play"} ${row.name}`}
+        aria-label={`${playing ? 'Pause' : 'Play'} ${row.name}`}
         onClick={() => {
-          select(false);
-          usePlayer.getState().toggle(row);
+          select(false)
+          usePlayer.getState().toggle(row)
         }}
-        className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-full", selected || playing ? "text-accent-ink" : "text-text3 hover:text-text")}
+        className={cx(
+          'grid h-8 w-8 shrink-0 place-items-center rounded-full',
+          selected || playing ? 'text-accent-ink' : 'text-text3 hover:text-text'
+        )}
       >
         {playing ? <Pause size={14} fill="currentColor" strokeWidth={0} /> : <Play size={14} fill="currentColor" strokeWidth={0} />}
       </button>
@@ -97,17 +104,21 @@ const SampleRowView = memo(function SampleRowView({
         aria-label={row.favorite ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`}
         aria-pressed={row.favorite}
         onClick={() => useBrowse.getState().toggleFavorite(row)}
-        className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-md", row.favorite ? "text-accent-ink" : "text-text3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100", selected && "opacity-100")}
+        className={cx(
+          'grid h-7 w-7 shrink-0 place-items-center rounded-md',
+          row.favorite ? 'text-accent-ink' : 'text-text3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+          selected && 'opacity-100'
+        )}
       >
-        <Star size={15} strokeWidth={1.75} fill={row.favorite ? "currentColor" : "none"} />
+        <Star size={15} strokeWidth={1.75} fill={row.favorite ? 'currentColor' : 'none'} />
       </button>
       <button
         type="button"
         onClick={(e) => {
-          const browse = useBrowse.getState();
-          if (e.shiftKey) void browse.pickRange(index, hasMod(e));
-          else if (hasMod(e)) browse.togglePick(row, index);
-          else select();
+          const browse = useBrowse.getState()
+          if (e.shiftKey) void browse.pickRange(index, hasMod(e))
+          else if (hasMod(e)) browse.togglePick(row, index)
+          else select()
         }}
         onDoubleClick={(e) => !e.shiftKey && !hasMod(e) && usePlayer.getState().play(row)}
         className="flex h-11 min-w-0 flex-1 items-center gap-4 pl-1 text-left"
@@ -131,57 +142,63 @@ const SampleRowView = memo(function SampleRowView({
         <GripIcon />
       </span>
     </div>
-  );
-});
+  )
+})
 
 function EmptyState() {
-  const view = useBrowse((s) => s.view);
-  const text = useBrowse((s) => s.text);
-  const filters = useBrowse((s) => s.filters);
-  const categories = useBrowse((s) => s.categories);
-  const kind = useBrowse((s) => s.kind);
-  const clearAll = useBrowse((s) => s.clearAll);
-  const setText = useBrowse((s) => s.setText);
+  const view = useBrowse((s) => s.view)
+  const text = useBrowse((s) => s.text)
+  const filters = useBrowse((s) => s.filters)
+  const categories = useBrowse((s) => s.categories)
+  const kind = useBrowse((s) => s.kind)
+  const clearAll = useBrowse((s) => s.clearAll)
+  const setText = useBrowse((s) => s.setText)
   // "All" leaves MIDI files to their own tab; when they're all there is here, say so rather than "nothing".
-  const midi = useBrowse((s) => (s.kind === "all" ? (s.facets?.midi ?? 0) : 0));
-  const narrowed = text.trim() !== "" || activeFilterCount(filters) > 0 || categories.length > 0 || kind !== "all";
+  const midi = useBrowse((s) => (s.kind === 'all' ? (s.facets?.midi ?? 0) : 0))
+  const narrowed = text.trim() !== '' || activeFilterCount(filters) > 0 || categories.length > 0 || kind !== 'all'
 
   if (midi > 0) {
-    const files = count(midi, "MIDI file");
+    const files = count(midi, 'MIDI file')
     return (
       <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center">
-        <span className="text-[14px] font-medium">{view.type === "folder" && !narrowed ? `This folder has ${files}` : `${files} ${midi === 1 ? "matches" : "match"}`}</span>
+        <span className="text-[14px] font-medium">
+          {view.type === 'folder' && !narrowed ? `This folder has ${files}` : `${files} ${midi === 1 ? 'matches' : 'match'}`}
+        </span>
         <span className="max-w-[380px] text-ui text-text3">MIDI files have a tab of their own, so they stay out of your samples.</span>
-        <button type="button" onClick={() => useBrowse.getState().setKind("midi")} className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised">
+        <button
+          type="button"
+          onClick={() => useBrowse.getState().setKind('midi')}
+          className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised"
+        >
           Show MIDI files
         </button>
       </div>
-    );
+    )
   }
 
-  let title = "Nothing matches";
-  let body = "Try fewer words, or clear the filters to widen the search.";
+  let title = 'Nothing matches'
+  let body = 'Try fewer words, or clear the filters to widen the search.'
   if (!narrowed) {
     switch (view.type) {
-      case "favorites":
-        title = "No favorites yet";
-        body = "Press F or click the star on any sample to keep it here.";
-        break;
-      case "collection":
-        title = "This collection is empty";
-        body = "Right-click a sample and choose Add to collection, or drag samples onto the collection.";
-        break;
-      case "recent-played":
-        title = "Nothing played yet";
-        body = "Samples you preview show up here, newest first.";
-        break;
-      case "recent-added":
-        title = "Nothing new this week";
-        body = "Samples added to your folders in the last 7 days show up here.";
-        break;
+      case 'favorites':
+        title = 'No favorites yet'
+        body = 'Press F or click the star on any sample to keep it here.'
+        break
+      case 'collection':
+        title = 'This collection is empty'
+        body = 'Right-click a sample and choose Add to collection, or drag samples onto the collection.'
+        break
+      case 'recent-played':
+        title = 'Nothing played yet'
+        body = 'Samples you preview show up here, newest first.'
+        break
+      case 'recent-added':
+        title = 'Nothing new this week'
+        body = 'Samples added to your folders in the last 7 days show up here.'
+        break
       default:
-        title = "No samples here yet";
-        body = "Samples appear as soon as they're indexed.";
+        title = 'No samples here yet'
+        body = "Samples appear as soon as they're indexed."
     }
   }
   return (
@@ -192,8 +209,8 @@ function EmptyState() {
         <button
           type="button"
           onClick={() => {
-            setText("");
-            clearAll();
+            setText('')
+            clearAll()
           }}
           className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised"
         >
@@ -201,34 +218,34 @@ function EmptyState() {
         </button>
       )}
     </div>
-  );
+  )
 }
 
 export function SampleList() {
-  const total = useBrowse((s) => s.total);
-  const queryKey = useBrowse((s) => s.queryKey);
-  const version = useBrowse((s) => s.version);
-  const pages = useBrowse((s) => s.pages);
-  const selectedIndex = useBrowse((s) => s.selectedIndex);
-  const ensureRange = useBrowse((s) => s.ensureRange);
-  const rowAt = useBrowse((s) => s.rowAt);
-  const keyFitFor = useKeyFit();
-  const parentRef = useRef<HTMLDivElement>(null);
-  const visible = useVisibleColumns();
-  const [width, setWidth] = useState(0);
-  const layout = useMemo(() => columnLayout(visible, width, keyFitFor != null), [visible, width, keyFitFor]);
-  const overflowing = width > 0 && layout.minWidth > width;
+  const total = useBrowse((s) => s.total)
+  const queryKey = useBrowse((s) => s.queryKey)
+  const version = useBrowse((s) => s.version)
+  const pages = useBrowse((s) => s.pages)
+  const selectedIndex = useBrowse((s) => s.selectedIndex)
+  const ensureRange = useBrowse((s) => s.ensureRange)
+  const rowAt = useBrowse((s) => s.rowAt)
+  const keyFitFor = useKeyFit()
+  const parentRef = useRef<HTMLDivElement>(null)
+  const visible = useVisibleColumns()
+  const [width, setWidth] = useState(0)
+  const layout = useMemo(() => columnLayout(visible, width, keyFitFor != null), [visible, width, keyFitFor])
+  const overflowing = width > 0 && layout.minWidth > width
 
   // The waveform gives way as the list narrows, so measure before the first paint to avoid a jump.
   useLayoutEffect(() => {
-    const el = parentRef.current;
-    if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    const el = parentRef.current
+    if (!el) return
+    const measure = () => setWidth(el.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const virtualizer = useVirtualizer({
     count: total ?? 0,
@@ -240,23 +257,23 @@ export function SampleList() {
     scrollPaddingStart: LIST_TOP - 4,
     // The virtualizer measures the list with its sideways scrollbar, so a row scrolled into view at the bottom
     // would end up under it.
-    scrollPaddingEnd: overflowing ? SCROLLBAR : 0,
-  });
-  const items = virtualizer.getVirtualItems();
-  const first = items[0]?.index ?? 0;
-  const last = items[items.length - 1]?.index ?? 0;
+    scrollPaddingEnd: overflowing ? SCROLLBAR : 0
+  })
+  const items = virtualizer.getVirtualItems()
+  const first = items[0]?.index ?? 0
+  const last = items[items.length - 1]?.index ?? 0
 
   useEffect(() => {
-    if (total) ensureRange(first, last);
-  }, [first, last, total, pages, version, queryKey, ensureRange]);
+    if (total) ensureRange(first, last)
+  }, [first, last, total, pages, version, queryKey, ensureRange])
 
   useEffect(() => {
-    parentRef.current?.scrollTo({ top: 0 });
-  }, [queryKey]);
+    parentRef.current?.scrollTo({ top: 0 })
+  }, [queryKey])
 
   useEffect(() => {
-    if (selectedIndex >= 0) virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
-  }, [selectedIndex, virtualizer]);
+    if (selectedIndex >= 0) virtualizer.scrollToIndex(selectedIndex, { align: 'auto' })
+  }, [selectedIndex, virtualizer])
 
   return (
     // The scrollbar's room is kept even when the rows fit, so the measured width doesn't change as results load.
@@ -267,9 +284,13 @@ export function SampleList() {
       ) : (
         <div className="relative mt-1" style={{ height: virtualizer.getTotalSize(), minWidth: layout.minWidth }}>
           {items.map((vi) => {
-            const row = rowAt(vi.index);
+            const row = rowAt(vi.index)
             return (
-              <div key={vi.key} className="absolute top-0 left-0 w-full" style={{ height: ROW_H, transform: `translateY(${vi.start - LIST_TOP}px)` }}>
+              <div
+                key={vi.key}
+                className="absolute top-0 left-0 w-full"
+                style={{ height: ROW_H, transform: `translateY(${vi.start - LIST_TOP}px)` }}
+              >
                 {row ? (
                   <SampleRowView row={row} index={vi.index} keyFit={keyFitFor ? keyFitFor(row) : null} columns={layout.columns} />
                 ) : (
@@ -279,10 +300,10 @@ export function SampleList() {
                   </div>
                 )}
               </div>
-            );
+            )
           })}
         </div>
       )}
     </div>
-  );
+  )
 }

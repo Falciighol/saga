@@ -40,23 +40,20 @@ hooks through the `prepare` script.
 
 | Command | What it does |
 | --- | --- |
-| `npm run lint` | ESLint over the frontend. Errors fail it, warnings don't. |
-| `npm run lint:fix` | The same, applying the safe fixes. |
+| `npm run lint` | ESLint over the frontend, formatting included. Errors fail it, warnings don't. |
+| `npm run lint:fix` | The same, applying the safe fixes (this reformats TypeScript too). |
 | `npm run format:check` | Lists the files under `src` that Prettier would change. |
 | `npm run format` | Rewrites `src/**/*.{ts,tsx,css}` with Prettier. |
 | `npm run fix` | `lint:fix`, then `format`. |
 
-The Prettier settings match how the code is already written (semicolons, double quotes, trailing
-commas, 140 columns). The existing files were wrapped by hand and not run through Prettier, so
-`format:check` lists most of them today. Running `npm run format` is a one-time, repository-wide
-change, so do it in a commit of its own. When you do, delete the `files:` line in `lefthook.yml`
-and use `{staged_files}` in that command's `run`, so the hook checks every staged file instead of
-only new ones.
+The Prettier settings (`.prettierrc`: no semicolons, single quotes, no trailing commas, 140 columns)
+decide the formatting, and ESLint enforces them through `eslint-plugin-prettier`, so a formatting
+difference is a lint error. The core ESLint style rules (`semi`, `quotes`, `comma-dangle` and so
+on) are off, because they would contradict Prettier. Don't add them back.
 
-The pre-commit hook (`lefthook.yml`) runs ESLint on staged `.ts`/`.tsx` files and Prettier's check
-on newly added `.ts`/`.tsx`/`.css` files. Skip it for one commit with `LEFTHOOK=0 git commit`.
+The pre-commit hook (`lefthook.yml`) runs ESLint on staged `.ts`/`.tsx` files, and Prettier's check
+on staged `.css` files. Skip it for one commit with `LEFTHOOK=0 git commit`.
 
-ESLint leaves style to Prettier (`eslint-config-prettier` switches the overlapping rules off).
 Three of `react-hooks` 7's React Compiler checks (`refs`, `set-state-in-effect`, `immutability`) and
 `react-refresh/only-export-components` are warnings, not errors, because Saga doesn't use the
 compiler and the baseline has deliberate cases of each.
