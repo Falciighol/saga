@@ -1,7 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { openLink, reveal, setPlayNext } from "../lib/actions";
+import { openLink, reveal, setMidiVoice, setPlayNext } from "../lib/actions";
 import { api, errorMessage } from "../lib/api";
 import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from "../lib/fonts";
 import { fmtBytes, fmtCount } from "../lib/format";
@@ -17,6 +17,7 @@ import { useUi } from "../store/ui";
 import { useUpdates, type UpdateStatus } from "../store/updates";
 import { useWhatsNew } from "../store/whatsNew";
 import { ExcludeFoldersDialog } from "./ExcludeFolders";
+import { MidiSound } from "./NoteView";
 import { useConfirm } from "./Prompt";
 import { chooseFolders } from "./Sidebar";
 import { InstalledFontPicker, type FontList } from "./InstalledFontPicker";
@@ -173,7 +174,7 @@ function SupportSection() {
 }
 
 /** What Reset puts back: everything Settings changes, and nothing in the library. */
-const RESETTABLE: (keyof PrefValues)[] = ["theme", "accent", "sansFont", "sansInstalled", "monoFont", "monoInstalled", "uiScale", "bpmFixed", "autoplay", "playNext", "loopLoops", "loopShots", "miniOnTop", "autoUpdate"];
+const RESETTABLE: (keyof PrefValues)[] = ["theme", "accent", "sansFont", "sansInstalled", "monoFont", "monoInstalled", "uiScale", "bpmFixed", "autoplay", "playNext", "loopLoops", "loopShots", "midiVoice", "miniOnTop", "autoUpdate"];
 
 function resetSettings() {
   useConfirm.getState().ask({
@@ -184,6 +185,7 @@ function resetSettings() {
     onConfirm: () => {
       usePrefs.getState().set(Object.fromEntries(RESETTABLE.map((k) => [k, DEFAULT_PREFS[k]])) as Partial<PrefValues>);
       useUi.getState().setOnTop(DEFAULT_PREFS.miniOnTop);
+      setMidiVoice(DEFAULT_PREFS.midiVoice);
     },
   });
 }
@@ -562,6 +564,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               </Row>
               <Row label="Loop one-shots">
                 <Switch checked={prefs.loopShots} onChange={(v) => prefs.set({ loopShots: v })} />
+              </Row>
+              <Row label="MIDI files play on" hint="The voice for a MIDI file's notes. Drum parts play one-shots from your library.">
+                <MidiSound />
               </Row>
               <Row label="Mini player stays on top" hint="Keeps the mini player above your DAW.">
                 <Switch checked={prefs.miniOnTop} onChange={(v) => useUi.getState().setOnTop(v)} />

@@ -6,8 +6,9 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { camelot, compatibleKeys, keyName } from "../lib/keys";
 import { fittingKeys, scaleFit, scaleNotes } from "../lib/theory";
 import { groupOf } from "../lib/soundmap";
-import type { Collection, Facets, Filters, KeyChange, PitchProfile, QueryRequest, SampleRow, SourceInfo, TempoChange } from "../lib/types";
+import type { Collection, DrumRole, Facets, Filters, KeyChange, PitchProfile, QueryRequest, SampleRow, SourceInfo, TempoChange } from "../lib/types";
 import pkg from "../../package.json";
+import { buildMidi, mockKit } from "./mockMidi";
 import { mockRecord, TAKES } from "./mockRecord";
 import { BPM_HIST_BINS, BPM_HIST_MIN, BPM_HIST_STEP, DUR_HIST_BINS, DUR_HIST_MAX, DUR_HIST_MIN } from "../lib/types";
 
@@ -158,6 +159,9 @@ function build(): SampleRow[] {
           playCount: 0,
           // From the id, not the random stream, so adding dates didn't change the rest of the mock.
           ...mockDates(id - 1),
+          beats: null,
+          barBeats: null,
+          roll: null,
         });
       }
     }
@@ -165,7 +169,11 @@ function build(): SampleRow[] {
   return rows;
 }
 
-const ALL_ROWS = build();
+const AUDIO_ROWS = build();
+const MIDI = buildMidi(AUDIO_ROWS.length + 1, mockDates);
+const ALL_ROWS = [...AUDIO_ROWS, ...MIDI.rows];
+/** Drum sounds picked by hand for MIDI previews. */
+const kitPicks = new Map<DrumRole, number>();
 /** Everything in the library: all rows but the ones in excluded folders or removed sources. */
 let ROWS = ALL_ROWS;
 
@@ -250,7 +258,7 @@ function similarTo(point: (aspect: string) => [number, number], kind: string | n
       const [px, py] = point(a);
       return sum + Math.hypot(x - px, y - py);
     }, 0) / aspects.length;
-  return ROWS.filter((r) => r.id !== skip && (!kind || r.kind === kind) && (sourceId == null || r.sourceId === sourceId))
+  return ROWS.filter((r) => r.id !== skip && r.kind !== "midi" && (!kind || r.kind === kind) && (sourceId == null || r.sourceId === sourceId))
     .map((row) => ({ row, d: dist(row) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 40)
@@ -260,7 +268,8 @@ function similarTo(point: (aspect: string) => [number, number], kind: string | n
 const layouts = new Map<string, number[]>();
 
 function soundMap(kind: string | null, aspect: string) {
-  const rows = ROWS.filter((r) => !kind || r.kind === kind);
+  // MIDI files have no sound to place.
+  const rows = ROWS.filter((r) => r.kind !== "midi" && (!kind || r.kind === kind));
   const bytes = new Uint8Array(rows.length * 12);
   const view = new DataView(bytes.buffer);
   const counts = new Map<number, { n: number; x: number; y: number }>();
@@ -366,7 +375,8 @@ function matches(r: SampleRow, f: Filters, omit?: string): boolean {
   const words = (f.text ?? "").toLowerCase().split(/\s+/).filter((w) => w && !w.includes(":"));
   const hay = `${r.name} ${r.dir} ${r.category} ${r.tags.join(" ")}`.toLowerCase();
   if (words.some((w) => (w.startsWith("-") ? hay.includes(w.slice(1)) : !hay.includes(w)))) return false;
-  if (omit !== "kind" && f.kind && r.kind !== f.kind) return false;
+  // "All" is all audio: MIDI files only list in their own tab, as in query.rs.
+  if (omit !== "kind" && (f.kind ? r.kind !== f.kind : r.kind === "midi")) return false;
   if (omit !== "cat" && f.categories?.length && !f.categories.includes(r.category ?? "")) return false;
   if (omit !== "bpm" && (f.bpmMin != null || f.bpmMax != null)) {
     if (r.bpm == null) return false;
@@ -455,6 +465,7 @@ function facets(f: Filters): Facets {
     total: all.length,
     loops: noKind.filter((r) => r.kind === "loop").length,
     oneshots: noKind.filter((r) => r.kind === "oneshot").length,
+    midi: noKind.filter((r) => r.kind === "midi").length,
     categories: [...cats.entries()],
     bpmHist,
     durHist,
@@ -757,15 +768,30 @@ export function installMockBackend() {
           const r = rowById(args.id as number);
           return r ? mockProfile(r) : null;
         }
-        case "library_stats":
+        case "library_stats": {
+          // Counts what "All" lists, so MIDI files only count in `midi`, as in db.rs.
+          const audio = ROWS.filter((r) => r.kind !== "midi");
           return {
-            total: ROWS.length,
-            favorites: ROWS.filter((r) => r.favorite).length,
-            loops: ROWS.filter((r) => r.kind === "loop").length,
-            oneshots: ROWS.filter((r) => r.kind === "oneshot").length,
+            total: audio.length,
+            favorites: audio.filter((r) => r.favorite).length,
+            loops: audio.filter((r) => r.kind === "loop").length,
+            oneshots: audio.filter((r) => r.kind === "oneshot").length,
             recentlyAdded: 24,
-            played: ROWS.filter((r) => r.playCount > 0).length,
+            played: audio.filter((r) => r.playCount > 0).length,
+            midi: ROWS.length - audio.length,
           };
+        }
+        case "midi_clip": {
+          const clip = MIDI.clips.get(args.id as number);
+          if (!clip) throw new Error("Couldn't read this MIDI file: not a MIDI file");
+          return clip;
+        }
+        case "midi_kit":
+          return mockKit(ROWS, kitPicks);
+        case "set_midi_kit":
+          if (args.sampleId == null) kitPicks.delete(args.role as DrumRole);
+          else kitPicks.set(args.role as DrumRole, args.sampleId as number);
+          return mockKit(ROWS, kitPicks);
         case "index_progress":
           return { scanning: false, found: 0, done: 812, total: 2400, watching: 3, refreshing: true };
         case "find_similar": {
@@ -919,7 +945,9 @@ export function installMockBackend() {
           return `/Users/me/Music/Saga/Renders/${args.name} (${args.label}).mid`;
         case "render_sample": {
           const dir = args.keep ? "/Users/me/Music/Saga/Renders" : "/Users/me/Library/Caches/saga/renders";
-          return new Promise((resolve) => setTimeout(() => resolve(`${dir}/${args.label || "render"}.wav`), 200));
+          // A MIDI file is written again as heard, so it stays a .mid.
+          const ext = rowById(args.id as number)?.kind === "midi" ? "mid" : "wav";
+          return new Promise((resolve) => setTimeout(() => resolve(`${dir}/${args.label || "render"}.${ext}`), 200));
         }
         case "renders_usage":
           return mockUsage();

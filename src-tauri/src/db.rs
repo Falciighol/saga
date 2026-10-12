@@ -1,9 +1,10 @@
 //! SQLite storage: the sample index, full-text search, favorites, tags and collections.
 
-use crate::analysis::{self, AudioInfo};
+use crate::analysis::{self, Analyzed};
 use crate::features;
 use crate::keys::{self, Key};
 use crate::meta::{self, Kind, Resolved, UserValues};
+use crate::midi;
 use crate::model::*;
 use crate::query::{self, Omit};
 use base64::Engine as _;
@@ -125,6 +126,10 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
     // When the file was created (seconds since 1970), or last changed where the drive doesn't
     // keep a created time. Filled by scans, which also fill it for files indexed before it existed.
     ("created", "INTEGER"),
+    // MIDI files: length in beats, beats in a bar, and the list's piano roll (`midi::roll`).
+    ("beats", "REAL"),
+    ("bar_beats", "REAL"),
+    ("roll", "BLOB"),
 ];
 
 /// Columns added to `sources` after the first release.
@@ -134,12 +139,22 @@ const ADDED_SOURCE_COLUMNS: &[(&str, &str)] = &[
     ("hidden", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
+/// Samples waiting to be read: new or changed, read by an older version, or failed before the
+/// decoder last learned to open more files. Audio and MIDI files have versions of their own, so
+/// improving one never reads the other again. Takes `?2` = `analysis::VERSION`, `?3` =
+/// `analysis::DECODE_VERSION` and `?4` = `midi::VERSION`.
+const WAITING: &str = "(s.status = 0 \
+    OR (s.kind != 2 AND s.status = 1 AND s.analysis_version < ?2) \
+    OR (s.kind != 2 AND s.status = 2 AND s.analysis_version < ?3) \
+    OR (s.kind = 2 AND s.status IN (1, 2) AND s.analysis_version < ?4))";
+
 /// Leaves out samples in hidden sources (unsaved takes) wherever the library is browsed.
 pub const VISIBLE: &str = "s.source_id NOT IN (SELECT id FROM sources WHERE hidden = 1)";
 
 const ROW_COLS: &str = "s.id, s.source_id, s.path, s.name, s.ext, s.dir, src.name, s.duration, s.sample_rate, \
     s.channels, s.bit_depth, s.bpm, s.bpm_source, s.key_pc, s.key_mode, s.kind, s.category, s.auto_tags, \
-    s.user_tags, s.peak_db, s.loudness, s.peaks, s.status, s.favorite, src.online, s.play_count, s.key_source, s.created, s.added_at";
+    s.user_tags, s.peak_db, s.loudness, s.peaks, s.status, s.favorite, src.online, s.play_count, s.key_source, s.created, s.added_at, \
+    s.beats, s.bar_beats, s.roll";
 
 /// Matches the file at path `?2` and every file in the folder `?3`, which is that same path relative
 /// to its source ('' for the source itself). Folders are compared through `dir`, which is
@@ -183,6 +198,8 @@ fn row_to_sample(r: &Row) -> rusqlite::Result<SampleRow> {
         }
     }
     let peaks: Option<Vec<u8>> = r.get(21)?;
+    let roll: Option<Vec<u8>> = r.get(31)?;
+    let b64 = |v: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(v);
     Ok(SampleRow {
         id: r.get(0)?,
         source_id: r.get(1)?,
@@ -206,19 +223,22 @@ fn row_to_sample(r: &Row) -> rusqlite::Result<SampleRow> {
         camelot: key.and_then(|k| k.camelot()).map(|(n, l)| format!("{n}{l}")),
         key_pc,
         key_mode,
-        kind: if r.get::<_, i64>(15)? == 1 { "loop" } else { "oneshot" },
+        kind: Kind::from_db(r.get(15)?).name(),
         category: r.get(16)?,
         tags,
         user_tags,
         peak_db: r.get(19)?,
         loudness: r.get(20)?,
-        peaks: peaks.map(|p| base64::engine::general_purpose::STANDARD.encode(p)),
+        peaks: peaks.map(b64),
         status: r.get(22)?,
         favorite: r.get::<_, i64>(23)? == 1,
         online: r.get::<_, i64>(24)? == 1,
         play_count: r.get(25)?,
         created: r.get(27)?,
         added: r.get(28)?,
+        beats: r.get(29)?,
+        bar_beats: r.get(30)?,
+        roll: roll.map(b64),
     })
 }
 
@@ -238,7 +258,11 @@ fn fts_words<S: AsRef<str>>(source_name: &str, dir: &str, name: &str, ext: &str,
         words.push(c.to_lowercase());
     }
     words.extend(tags.iter().map(|t| t.as_ref().to_string()));
-    words.push(if kind == Kind::Loop { "loop".into() } else { "oneshot one shot".into() });
+    words.push(match kind {
+        Kind::Loop => "loop".into(),
+        Kind::OneShot => "oneshot one shot".into(),
+        Kind::Midi => "midi".into(),
+    });
     if let Some(k) = key {
         words.push(k.name().to_lowercase());
         if let Some((n, l)) = k.camelot() {
@@ -272,7 +296,7 @@ fn refresh_fts(conn: &Connection, id: i64) -> DbResult<()> {
         )
         .optional()?;
     let Some((source_name, dir, name, ext, category, auto_tags, kind, key, user_tags)) = row else { return Ok(()) };
-    let kind = if kind == 1 { Kind::Loop } else { Kind::OneShot };
+    let kind = Kind::from_db(kind);
     let base = fts_words(&source_name, &dir, &name, &ext, category.as_deref(), &split_tags(&auto_tags), kind, key);
     conn.execute("DELETE FROM samples_fts WHERE rowid = ?", [id])?;
     conn.execute("INSERT INTO samples_fts(rowid, text) VALUES(?, ?)", params![id, with_user_tags(&base, &user_tags)])?;
@@ -323,6 +347,11 @@ pub struct FeatureRow {
     pub features: Vec<f32>,
 }
 
+/// From `s.id, s.name, s.ext, s.path`.
+fn kit_sample_of(r: &Row) -> rusqlite::Result<KitSample> {
+    Ok(KitSample { id: r.get(0)?, name: r.get(1)?, ext: r.get(2)?, path: r.get(3)? })
+}
+
 /// A file to analyze, from `s.id, s.path, s.dir, s.name, s.ext, src.name, s.status`.
 fn pending_of(r: &Row) -> rusqlite::Result<PendingFile> {
     Ok(PendingFile {
@@ -341,7 +370,7 @@ pub struct AnalysisOutcome {
     /// The file that was analyzed. A sample can move while it's being analyzed (a take saved into
     /// Recordings, a rename), and then the result is checked against where it is now.
     pub path: String,
-    pub result: Result<(AudioInfo, Resolved, String), String>,
+    pub result: Result<(Analyzed, Resolved, String), String>,
 }
 
 fn configure(conn: &Connection) -> DbResult<()> {
@@ -591,7 +620,12 @@ impl Db {
             let added = now();
             for f in files {
                 let dirs: Vec<&str> = f.dir.split('/').filter(|s| !s.is_empty()).collect();
-                let mut r = meta::resolve(&meta::parse_name(&f.name, &dirs), &Default::default(), None);
+                let name = meta::parse_name(&f.name, &dirs);
+                let mut r = if midi::MIDI_EXTENSIONS.contains(&f.ext.as_str()) {
+                    midi::resolve_name(&name)
+                } else {
+                    meta::resolve(&name, &Default::default(), None)
+                };
                 let (ut, user) = match f.existing {
                     Some(id) => stored.query_row([id], |r| Ok((r.get::<_, String>(0)?, user_values(r, 1)?)))?,
                     None => (",".to_string(), UserValues::default()),
@@ -663,12 +697,11 @@ impl Db {
     /// before the decoder last learned to open more files, oldest first.
     pub fn pending(&self, source_id: Option<i64>) -> DbResult<Vec<PendingFile>> {
         let conn = self.read.lock();
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT s.id, s.path, s.dir, s.name, s.ext, src.name, s.status FROM samples s JOIN sources src ON src.id = s.source_id \
-             WHERE (s.status = 0 OR (s.status = 1 AND s.analysis_version < ?2) OR (s.status = 2 AND s.analysis_version < ?3)) \
-             AND src.online = 1 AND (?1 IS NULL OR s.source_id = ?1) ORDER BY s.status, s.id",
-        )?;
-        let rows = stmt.query_map(params![source_id, analysis::VERSION, analysis::DECODE_VERSION], pending_of)?;
+             WHERE {WAITING} AND src.online = 1 AND (?1 IS NULL OR s.source_id = ?1) ORDER BY s.status, s.id"
+        ))?;
+        let rows = stmt.query_map(params![source_id, analysis::VERSION, analysis::DECODE_VERSION, midi::VERSION], pending_of)?;
         rows.collect()
     }
 
@@ -687,11 +720,13 @@ impl Db {
 
     /// Samples with a sound description (on connected drives), and samples still waiting for one.
     pub fn description_counts(&self) -> DbResult<(i64, i64)> {
+        // `?1` is unused here; it keeps `WAITING`'s numbering.
         self.read.lock().query_row(
-            "SELECT COALESCE(SUM(s.status = 1 AND s.features IS NOT NULL), 0), \
-             COALESCE(SUM(s.status = 0 OR (s.status = 1 AND s.analysis_version < ?1) OR (s.status = 2 AND s.analysis_version < ?2)), 0) \
-             FROM samples s JOIN sources src ON src.id = s.source_id WHERE src.online = 1 AND src.hidden = 0",
-            [analysis::VERSION, analysis::DECODE_VERSION],
+            &format!(
+                "SELECT COALESCE(SUM(s.status = 1 AND s.features IS NOT NULL), 0), COALESCE(SUM({WAITING}), 0) \
+                 FROM samples s JOIN sources src ON src.id = s.source_id WHERE src.online = 1 AND src.hidden = 0 AND ?1 IS NULL"
+            ),
+            params![None::<i64>, analysis::VERSION, analysis::DECODE_VERSION, midi::VERSION],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
     }
@@ -726,7 +761,7 @@ impl Db {
             let mut ok = tx.prepare(
                 "UPDATE samples SET duration = ?, sample_rate = ?, channels = ?, bit_depth = ?, bpm = ?, bpm_source = ?, \
                  key_pc = ?, key_mode = ?, key_source = ?, kind = ?, category = ?, auto_tags = ?, peak_db = ?, loudness = ?, \
-                 peaks = ?, features = ?, analysis_version = ?, status = 1 WHERE id = ?",
+                 peaks = ?, features = ?, beats = ?, bar_beats = ?, roll = ?, analysis_version = ?, status = 1 WHERE id = ?",
             )?;
             let mut failed = tx.prepare("UPDATE samples SET status = 2, analysis_version = ? WHERE id = ?")?;
             let mut fts_del = tx.prepare("DELETE FROM samples_fts WHERE rowid = ?")?;
@@ -764,26 +799,55 @@ impl Db {
                             fts_text(&source_name, &dir, &name, &ext, &r)
                         };
                         let (kpc, kmode) = r.key.map(|k| (Some(k.pc as i64), Some(k.mode as i64))).unwrap_or((None, None));
-                        let changed = ok.execute(params![
-                            info.duration,
-                            info.sample_rate,
-                            info.channels,
-                            info.bit_depth,
-                            r.bpm,
-                            r.bpm_source as i64,
-                            kpc,
-                            kmode,
-                            r.key_source as i64,
-                            r.kind as i64,
-                            r.category,
-                            join_tags(&r.tags),
-                            info.peak_db,
-                            info.loudness,
-                            info.peaks,
-                            info.sound.as_ref().map(|s| features::to_blob(&s.features)),
-                            analysis::VERSION,
-                            o.id
-                        ])?;
+                        let changed = match info {
+                            Analyzed::Audio(info) => ok.execute(params![
+                                info.duration,
+                                info.sample_rate,
+                                info.channels,
+                                info.bit_depth,
+                                r.bpm,
+                                r.bpm_source as i64,
+                                kpc,
+                                kmode,
+                                r.key_source as i64,
+                                r.kind as i64,
+                                r.category,
+                                join_tags(&r.tags),
+                                info.peak_db,
+                                info.loudness,
+                                info.peaks,
+                                info.sound.as_ref().map(|s| features::to_blob(&s.features)),
+                                None::<f64>,
+                                None::<f64>,
+                                None::<Vec<u8>>,
+                                analysis::VERSION,
+                                o.id
+                            ])?,
+                            Analyzed::Midi(m) => ok.execute(params![
+                                // Seconds at the tempo it plays at, which may be one set by hand.
+                                r.bpm.filter(|b| *b > 0.0).map_or(m.duration, |b| m.beats * 60.0 / b),
+                                None::<i64>,
+                                None::<i64>,
+                                None::<i64>,
+                                r.bpm,
+                                r.bpm_source as i64,
+                                kpc,
+                                kmode,
+                                r.key_source as i64,
+                                Kind::Midi as i64,
+                                r.category,
+                                join_tags(&r.tags),
+                                None::<f64>,
+                                None::<f64>,
+                                None::<Vec<u8>>,
+                                None::<Vec<u8>>,
+                                m.beats,
+                                m.bar_beats,
+                                m.roll,
+                                midi::VERSION,
+                                o.id
+                            ])?,
+                        };
                         if changed > 0 {
                             fts_del.execute([o.id])?;
                             fts_ins.execute(params![o.id, with_user_tags(&text, &ut)])?;
@@ -796,7 +860,8 @@ impl Db {
                             // been tried where it is: a take saved into Recordings, say.
                             Some(p) if p != o.path => moved.push(o.id),
                             _ => {
-                                failed.execute([analysis::DECODE_VERSION, o.id])?;
+                                let midi = midi::is_midi_path(Path::new(&o.path));
+                                failed.execute([if midi { midi::VERSION } else { analysis::DECODE_VERSION }, o.id])?;
                             }
                         }
                     }
@@ -926,7 +991,11 @@ impl Db {
         let mut stmt = conn.prepare(&format!("SELECT s.kind, COUNT(*) FROM samples s {} WHERE {} GROUP BY s.kind", w.join, w.clause))?;
         for row in stmt.query_map(params_from_iter(w.params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
             let (kind, n) = row?;
-            if kind == 1 { facets.loops = n } else { facets.oneshots = n }
+            match Kind::from_db(kind) {
+                Kind::Loop => facets.loops = n,
+                Kind::OneShot => facets.oneshots = n,
+                Kind::Midi => facets.midi = n,
+            }
         }
 
         let w = query::build_where(&parsed, Omit::Categories, t);
@@ -990,12 +1059,14 @@ impl Db {
         Ok(facets)
     }
 
+    /// The sidebar's counts. They count what "All" lists, so MIDI files only show in `midi`.
     pub fn stats(&self) -> DbResult<LibraryStats> {
         let conn = self.read.lock();
         conn.query_row(
             &format!(
-                "SELECT COUNT(*), COALESCE(SUM(favorite), 0), COALESCE(SUM(kind = 1), 0), COALESCE(SUM(kind = 0), 0), \
-                 COALESCE(SUM(added_at >= ?1), 0), COALESCE(SUM(last_played IS NOT NULL), 0) FROM samples s WHERE {VISIBLE}"
+                "SELECT COALESCE(SUM(kind != 2), 0), COALESCE(SUM(favorite AND kind != 2), 0), COALESCE(SUM(kind = 1), 0), \
+                 COALESCE(SUM(kind = 0), 0), COALESCE(SUM(added_at >= ?1 AND kind != 2), 0), \
+                 COALESCE(SUM(last_played IS NOT NULL AND kind != 2), 0), COALESCE(SUM(kind = 2), 0) FROM samples s WHERE {VISIBLE}"
             ),
             [now() - query::RECENT_DAYS * 86_400],
             |r| {
@@ -1006,9 +1077,54 @@ impl Db {
                     oneshots: r.get(3)?,
                     recently_added: r.get(4)?,
                     played: r.get(5)?,
+                    midi: r.get(6)?,
                 })
             },
         )
+    }
+
+    /// One-shots in `category` that could stand in for a drum in MIDI previews, best first:
+    /// names without any of `avoid`, then favorites, then the most played, then by name. The name
+    /// must contain one of `with` (when given) and none of `without`.
+    pub fn kit_candidates(&self, category: &str, with: &[&str], without: &[&str], avoid: &[&str], limit: usize) -> DbResult<Vec<KitSample>> {
+        let mut sql = format!(
+            "SELECT s.id, s.name, s.ext, s.path FROM samples s JOIN sources src ON src.id = s.source_id \
+             WHERE {VISIBLE} AND src.online = 1 AND s.kind = 0 AND s.status != 2 AND s.category = ?"
+        );
+        let mut args: Vec<String> = vec![category.to_string()];
+        if !with.is_empty() {
+            sql += &format!(" AND ({})", vec!["s.name LIKE ?"; with.len()].join(" OR "));
+            args.extend(with.iter().map(|w| format!("%{w}%")));
+        }
+        for w in without {
+            sql += " AND s.name NOT LIKE ?";
+            args.push(format!("%{w}%"));
+        }
+        sql += " ORDER BY ";
+        for w in avoid {
+            sql += "(s.name LIKE ?), ";
+            args.push(format!("%{w}%"));
+        }
+        sql += &format!("s.favorite DESC, s.play_count DESC, s.name COLLATE NATSORT LIMIT {}", limit.max(1));
+        let conn = self.read.lock();
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params_from_iter(args.iter()), kit_sample_of)?;
+        rows.collect()
+    }
+
+    /// A one-shot picked for the MIDI drum kit, while it's still in the library and its drive is connected.
+    pub fn kit_sample(&self, id: i64) -> DbResult<Option<KitSample>> {
+        self.read
+            .lock()
+            .query_row(
+                &format!(
+                    "SELECT s.id, s.name, s.ext, s.path FROM samples s JOIN sources src ON src.id = s.source_id \
+                     WHERE s.id = ? AND {VISIBLE} AND src.online = 1 AND s.kind != 2"
+                ),
+                [id],
+                kit_sample_of,
+            )
+            .optional()
     }
 
     /// Immediate subfolders of `parent` within a source, with recursive sample counts.
@@ -1303,6 +1419,7 @@ fn natural_cmp(a: &str, b: &str) -> Cmp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analysis::AudioInfo;
 
     #[test]
     fn natural_order_counts_numbers_by_value() {
@@ -1527,7 +1644,7 @@ mod tests {
         assert_eq!((r.key.as_deref(), r.bpm, r.status), (Some("G"), Some(123.45), 0));
         let info = AudioInfo { duration: 7.74, sample_rate: 44100, channels: 2, bit_depth: Some(24), peaks: vec![0; 4], peak_db: None, loudness: None, sound: None };
         let resolved = meta::resolve(&meta::parse_name("Nightdrive_Bass_Loop_124_Am", &["Nightdrive", "Loops"]), &Default::default(), Some(7.74));
-        db.apply_analysis(&[AnalysisOutcome { id: bass.id, path: bass.path.clone(), result: Ok((info, resolved, "stale text".into())) }]).unwrap();
+        db.apply_analysis(&[AnalysisOutcome { id: bass.id, path: bass.path.clone(), result: Ok((Analyzed::Audio(Box::new(info)), resolved, "stale text".into())) }]).unwrap();
         let r = by_name(&db, "Nightdrive_Bass_Loop_124_Am");
         assert_eq!((r.key.as_deref(), r.key_source, r.bpm, r.status), (Some("G"), Some("user"), Some(123.45), 1));
         assert_eq!(names(&db, Filters { text: "nightdrive 9b".into(), ..Default::default() }).len(), 1);
@@ -1580,7 +1697,7 @@ mod tests {
         // Read before it moved: the sound is the same, but the indexed text has its new name.
         let info = AudioInfo { duration: 0.3, sample_rate: 44100, channels: 2, bit_depth: Some(24), peaks: vec![0; 4], peak_db: None, loudness: None, sound: None };
         let resolved = meta::resolve(&meta::parse_name("DT2_Kick_Dusty_03", &["Dusty Drums", "One Shots"]), &Default::default(), Some(0.3));
-        let moved = db.apply_analysis(&[AnalysisOutcome { id: kick.id, path: old, result: Ok((info, resolved, "dt2 kick dusty 03".into())) }]).unwrap();
+        let moved = db.apply_analysis(&[AnalysisOutcome { id: kick.id, path: old, result: Ok((Analyzed::Audio(Box::new(info)), resolved, "dt2 kick dusty 03".into())) }]).unwrap();
         assert!(moved.is_empty());
         assert_eq!(by_name(&db, "Kick_Saved").status, 1);
         assert_eq!(names(&db, Filters { text: "saved".into(), ..Default::default() }), vec!["Kick_Saved"]);

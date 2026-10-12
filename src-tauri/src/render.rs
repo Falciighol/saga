@@ -32,6 +32,33 @@ pub fn render_to(src: &Path, params: &ProcessParams, dest: &Path) -> Result<f64,
     Ok(out.len() as f64 / 2.0 / rate as f64)
 }
 
+/// How a MIDI file is heard with these parameters, as the same file needs to be written: whole
+/// semitones, and the tempo when it's played at another one (seconds per beat in `beat`, sped up by
+/// `rate`). Mirrors `computeProcessing` for MIDI rows in src/lib/processing.ts.
+pub fn midi_change(params: &ProcessParams) -> (i32, Option<f64>) {
+    let bpm = params.beat.filter(|b| *b > 0.01 && (params.rate - 1.0).abs() > 1e-4).map(|b| 60.0 * params.rate.clamp(0.25, 4.0) / b);
+    (params.semitones.round() as i32, bpm.map(|b| (b * 100.0).round() / 100.0))
+}
+
+/// Identity of a MIDI render: the file version, the transposition and the tempo.
+pub fn midi_render_key(src: &Path, params: &ProcessParams) -> String {
+    let (semitones, bpm) = midi_change(params);
+    format!("{}|midi|{semitones}|{bpm:?}", file_version(src))
+}
+
+/// Writes `src` as heard with `params` into `dest` (see `midi::rewrite`). `category` is the
+/// file's, which can make every note a drum.
+pub fn render_midi_to(src: &Path, params: &ProcessParams, category: Option<&str>, dest: &Path) -> Result<(), String> {
+    let data = std::fs::read(src).map_err(|e| e.to_string())?;
+    let drums = crate::midi::Drums::of(&crate::midi::read(&data)?, category);
+    let (semitones, bpm) = midi_change(params);
+    let bytes = crate::midi::rewrite(&data, semitones, bpm, drums)?;
+    if let Some(dir) = dest.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(dest, bytes).map_err(|e| e.to_string())
+}
+
 /// A file name that keeps the original's name and says what changed,
 /// e.g. `Bass_Loop_124_Am (128 BPM, Am, reversed).wav`.
 pub fn render_name(stem: &str, label: &str) -> String {
@@ -89,14 +116,19 @@ pub fn write_once(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Strin
 
 /// Identity of a render: the source file version and the parameters that affect the audio.
 pub fn render_key(src: &Path, params: &ProcessParams) -> String {
+    let p = ProcessParams { beat: None, ..params.clone() };
+    format!("{}|{}", file_version(src), serde_json::to_string(&p).unwrap_or_default())
+}
+
+/// A file's path and when it last changed.
+fn file_version(src: &Path) -> String {
     let mtime = std::fs::metadata(src)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let p = ProcessParams { beat: None, ..params.clone() };
-    format!("{}|{mtime}|{}", src.display(), serde_json::to_string(&p).unwrap_or_default())
+    format!("{}|{mtime}", src.display())
 }
 
 /// Moves a scratch render into `dir` as `name` (or `name 2`…): a rename on the same drive, a copy

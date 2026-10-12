@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api, errorMessage } from "../lib/api";
+import { useBrowse } from "./browse";
 import { useEditor } from "./editor";
 import { usePrefs } from "./prefs";
 import { toast } from "./toasts";
@@ -23,6 +24,8 @@ export const useUi = create<UiState>((set, get) => ({
   mini: false,
   setView: (view) => {
     useEditor.getState().close();
+    // The sound map is made of sounds; MIDI files aren't on it, so it opens on all samples.
+    if (view === "map" && useBrowse.getState().kind === "midi") useBrowse.getState().setKind("all");
     set({ view });
   },
   toggleView: () => get().setView(get().view === "map" ? "list" : "map"),

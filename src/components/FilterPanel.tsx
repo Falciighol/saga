@@ -219,7 +219,8 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
             </div>
           </section>
 
-          <section data-section="audio" className="flex flex-col gap-2.5">
+          {/* MIDI files have no channels, format or sample rate to filter by. */}
+          <section data-section="audio" className={cx("flex flex-col gap-2.5", kind === "midi" && "hidden")}>
             <SectionLabel>Audio</SectionLabel>
             <div className="flex items-center gap-3">
               <span className="w-16 shrink-0 text-ui text-text2">Channels</span>

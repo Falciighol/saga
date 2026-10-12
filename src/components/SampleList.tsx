@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Pause, Play, Star } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { dragSample, dragSamples, pickedMenu, sampleMenu } from "../lib/actions";
+import { count, dragSample, dragSamples, pickedMenu, sampleMenu } from "../lib/actions";
 import { hasMod } from "../lib/platform";
 import { columnLayout, NAME_MIN, type ColumnDef } from "../lib/listColumns";
 import type { SampleRow } from "../lib/types";
@@ -142,7 +142,22 @@ function EmptyState() {
   const kind = useBrowse((s) => s.kind);
   const clearAll = useBrowse((s) => s.clearAll);
   const setText = useBrowse((s) => s.setText);
+  // "All" leaves MIDI files to their own tab; when they're all there is here, say so rather than "nothing".
+  const midi = useBrowse((s) => (s.kind === "all" ? (s.facets?.midi ?? 0) : 0));
   const narrowed = text.trim() !== "" || activeFilterCount(filters) > 0 || categories.length > 0 || kind !== "all";
+
+  if (midi > 0) {
+    const files = count(midi, "MIDI file");
+    return (
+      <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center">
+        <span className="text-[14px] font-medium">{view.type === "folder" && !narrowed ? `This folder has ${files}` : `${files} ${midi === 1 ? "matches" : "match"}`}</span>
+        <span className="max-w-[380px] text-ui text-text3">MIDI files have a tab of their own, so they stay out of your samples.</span>
+        <button type="button" onClick={() => useBrowse.getState().setKind("midi")} className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised">
+          Show MIDI files
+        </button>
+      </div>
+    );
+  }
 
   let title = "Nothing matches";
   let body = "Try fewer words, or clear the filters to widen the search.";

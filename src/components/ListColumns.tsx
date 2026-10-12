@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as React
 import { bpmText, fmtChannels, fmtDate, fmtDb, fmtLength, fmtRate, hasTempo, keyText, sourceHint } from "../lib/format";
 import { columnDef, COLUMN_GROUPS, COLUMNS, moveColumn, NAME_MIN, resetColumns, resolveColumns, setColumnVisible, stepColumn, visibleColumns, type ColumnDef, type ColumnId } from "../lib/listColumns";
 import { compatibleKeys, projectKeyLabel } from "../lib/keys";
+import { barsText } from "../lib/midi";
 import { altKey, hasMod } from "../lib/platform";
 import { keyMatchShift } from "../lib/processing";
 import { fittingKeys, plainScale, scaleById, scaleBySteps, scaleNotes } from "../lib/theory";
@@ -15,7 +16,7 @@ import { openContextMenu, openMenuBelow, useMenu, type MenuItem } from "./Menu";
 /** "Tempo (BPM)" → "tempo (BPM)", for a column's name mid-sentence. */
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 import { cx, IconButton } from "./ui";
-import { MiniWave } from "./Waveforms";
+import { MiniRoll, MiniWave } from "./Waveforms";
 
 /** How a sample's key sits with the project key, or with the key filter when one is set. */
 export interface KeyFit {
@@ -126,6 +127,12 @@ const CELLS: Record<
     render: (row, ctx, width) =>
       row.status === 2 ? (
         <span className="block text-center text-micro text-text3">Can't read this file</span>
+      ) : row.kind === "midi" ? (
+        row.status === 1 && !row.roll ? (
+          <span className="block text-center text-micro text-text3">No notes</span>
+        ) : (
+          <MiniRoll row={row} width={width} height={28} emphasized={ctx.selected} />
+        )
       ) : (
         <MiniWave peaks={row.peaks} width={width} height={28} sampleId={row.id} emphasized={ctx.selected} />
       ),
@@ -133,7 +140,7 @@ const CELLS: Record<
   category: { className: "truncate text-ui text-text2", render: (row) => row.category ?? dash },
   bpm: {
     className: mono,
-    title: (row) => (hasTempo(row) ? sourceHint("Tempo", row.bpmSource) : undefined),
+    title: (row) => (hasTempo(row) ? sourceHint("Tempo", row.bpmSource, row.kind === "midi") : undefined),
     render: (row, ctx) => {
       const tempo = bpmText(row, ctx.bpmFixed);
       return tempo === "—" ? (pending(row) ?? dash) : tempo;
@@ -141,7 +148,7 @@ const CELLS: Record<
   },
   key: {
     className: "flex items-baseline gap-1.5 overflow-hidden font-mono text-small whitespace-nowrap text-text2",
-    title: (row, ctx) => [ctx.keyFit && keyFitText(ctx.keyFit), row.camelot, sourceHint("Key", row.keySource)].filter(Boolean).join(" · ") || undefined,
+    title: (row, ctx) => [ctx.keyFit && keyFitText(ctx.keyFit), row.camelot, sourceHint("Key", row.keySource, row.kind === "midi")].filter(Boolean).join(" · ") || undefined,
     render: (row, ctx) =>
       row.key == null ? (
         pending(row) ?? dash
@@ -154,7 +161,8 @@ const CELLS: Record<
   },
   length: {
     className: mono,
-    render: (row) => (row.duration == null ? (pending(row) ?? dash) : fmtLength(row.duration, true)),
+    // A MIDI file's length is in bars: its seconds depend on the tempo it plays at.
+    render: (row) => (row.kind === "midi" ? barsText(row) || (pending(row) ?? dash) : row.duration == null ? (pending(row) ?? dash) : fmtLength(row.duration, true)),
   },
   created: { className: mono, title: (row) => dateTitle(row.created), render: (row) => dateCell(row.created) },
   tags: {
@@ -280,6 +288,8 @@ interface Drag {
 export function ListHeader({ columns, minWidth, overflowing }: { columns: ColumnDef[]; minWidth: number; overflowing: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // MIDI files show their notes where samples show a waveform.
+  const midiTab = useBrowse((s) => s.kind === "midi");
   // A drag ends in a click on the title it started from, which mustn't sort.
   const swallowUntil = useRef(0);
   // A column moved from the keyboard: its title gets focus back once the header has re-rendered in the new order.
@@ -407,7 +417,7 @@ export function ListHeader({ columns, minWidth, overflowing }: { columns: Column
                 onClick={(e) => e.detail === 0 && openMenuBelow(e.currentTarget, () => columnsMenu(c.id))}
                 className={cx("flex w-full min-w-0 items-center uppercase", c.align === "right" && "justify-end")}
               >
-                <span className="truncate">{c.header}</span>
+                <span className="truncate">{c.id === "waveform" && midiTab ? "Notes" : c.header}</span>
               </button>
             )}
           </div>

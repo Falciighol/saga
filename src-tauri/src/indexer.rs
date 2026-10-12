@@ -1,12 +1,13 @@
 //! Keeps the index in sync with the library folders: scanning, parallel analysis,
 //! batched writes and file watching.
 
-use crate::analysis;
+use crate::analysis::{self, Analyzed};
 use crate::chunks::read_chunk_meta;
 use crate::db::{fts_text, AnalysisOutcome, Db, PendingFile, ScannedFile};
 use crate::decode::is_audio_path;
 use crate::detect;
 use crate::meta;
+use crate::midi;
 use crate::model::{IndexProgress, SourceInfo};
 use crossbeam_channel::{unbounded, RecvTimeoutError, Sender};
 use notify::{RecommendedWatcher, RecursiveMode};
@@ -227,16 +228,28 @@ fn analyze_one(job: &PendingFile) -> AnalysisOutcome {
     let path = Path::new(&job.path);
     let dirs: Vec<&str> = job.dir.split('/').filter(|s| !s.is_empty()).collect();
     let name = meta::parse_name(&job.name, &dirs);
-    let result = analysis::analyze(path).map(|info| {
-        let chunk = read_chunk_meta(path);
-        let mut resolved = meta::resolve(&name, &chunk, Some(info.duration));
-        if let Some(sound) = &info.sound {
-            detect::apply(&mut resolved, &name, sound, info.duration);
-        }
+    let result = if midi::is_midi_path(path) {
+        midi::analyze(path, &name).map(|(info, resolved)| (Analyzed::Midi(info), resolved))
+    } else {
+        analysis::analyze(path).map(|info| {
+            let chunk = read_chunk_meta(path);
+            let mut resolved = meta::resolve(&name, &chunk, Some(info.duration));
+            if let Some(sound) = &info.sound {
+                detect::apply(&mut resolved, &name, sound, info.duration);
+            }
+            (Analyzed::Audio(Box::new(info)), resolved)
+        })
+    };
+    let result = result.map(|(info, resolved)| {
         let text = fts_text(&job.source_name, &job.dir, &job.name, &job.ext, &resolved);
         (info, resolved, text)
     });
     AnalysisOutcome { id: job.id, path: job.path.clone(), result }
+}
+
+/// Files the library indexes: audio, and MIDI files.
+fn is_library_path(p: &Path) -> bool {
+    is_audio_path(p) || midi::is_midi_path(p)
 }
 
 impl Indexer {
@@ -593,13 +606,13 @@ impl Indexer {
         for p in roots {
             let Some(rel) = rel_path(&root, &p) else { continue };
             // Only the folders along the path count for names; a file can be called anything.
-            // (A deleted file is still an audio path, so its name doesn't keep its row from going.)
-            let dirs = if p.is_file() || is_audio_path(&p) { rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("") } else { rel.as_str() };
+            // (A deleted file still has its audio or MIDI extension, so its name doesn't keep its row from going.)
+            let dirs = if p.is_file() || is_library_path(&p) { rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("") } else { rel.as_str() };
             if rel.split('/').any(|seg| seg.starts_with('.')) || is_excluded(&rel, &src.excluded) || dirs_excluded(dirs, &names) {
                 continue;
             }
             if p.exists() {
-                if p.is_dir() || is_audio_path(&p) {
+                if p.is_dir() || is_library_path(&p) {
                     self.scan_tree(&src, &root, &p, &rel);
                 }
             } else if let Ok(n) = self.db.delete_under(id, &p.to_string_lossy(), &rel) {
@@ -637,7 +650,7 @@ impl Indexer {
         let names = self.excluded_names();
         for entry in WalkDir::new(start).follow_links(true).into_iter().filter_entry(|e| !skip_entry(e, root, &src.excluded, &names)) {
             let Ok(entry) = entry else { continue };
-            if !entry.file_type().is_file() || !is_audio_path(entry.path()) {
+            if !entry.file_type().is_file() || !is_library_path(entry.path()) {
                 continue;
             }
             let Ok(md) = entry.metadata() else { continue };

@@ -1,9 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ListEnd, Maximize2, Pause, Pin, Play, Repeat, Search, Star, X } from "lucide-react";
-import { forwardRef, memo, useEffect, useRef } from "react";
+import { forwardRef, memo, useEffect, useMemo, useRef } from "react";
 import { dragSample, sampleMenu, setPlayNext, toggleLoop } from "../lib/actions";
 import { bpmText, fmtCount, fmtLength, keyText } from "../lib/format";
 import { keyFilterLabel } from "../lib/keys";
+import { secondsPerBeat } from "../lib/midi";
 import { isMac, isWindows, modKey } from "../lib/platform";
 import type { Processing } from "../lib/processing";
 import { useRender, type RenderState } from "../lib/renders";
@@ -21,7 +22,7 @@ import { openContextMenu } from "./Menu";
 import { Clock, dragHeard, PitchStepper, PLAY_NEXT_LABEL, ReverseIcon, useElementWidth, useSeekOrDrag } from "./PreviewPanel";
 import { KeyControl, SyncSwitch, TempoControl } from "./ProjectControls";
 import { cx, IconButton, Kbd } from "./ui";
-import { MiniWave } from "./Waveforms";
+import { MiniRoll, MiniWave } from "./Waveforms";
 import { MiniRecord } from "./record/RecordPanel";
 import { TakeList } from "./record/Takes";
 import { WindowControls } from "./WindowControls";
@@ -41,16 +42,16 @@ function Grip() {
   );
 }
 
-/** One-shots or loops; pressing the active one shows both again. */
+/** One-shots, loops or MIDI files; pressing the active one shows all samples again. */
 function KindSwitch() {
   const kind = useBrowse((s) => s.kind);
   const setKind = useBrowse((s) => s.setKind);
-  const option = (value: "oneshot" | "loop", label: string) => (
+  const option = (value: "oneshot" | "loop" | "midi", label: string) => (
     <button
       type="button"
       aria-pressed={kind === value}
       onClick={() => setKind(kind === value ? "all" : value)}
-      className={cx("h-6 rounded-[5px] px-2 text-small transition-colors", kind === value ? "bg-seg font-medium text-text shadow-[0_1px_2px_rgba(0,0,0,0.12)]" : "text-text2 hover:text-text")}
+      className={cx("h-6 rounded-[5px] px-1.5 text-small transition-colors", kind === value ? "bg-seg font-medium text-text shadow-[0_1px_2px_rgba(0,0,0,0.12)]" : "text-text2 hover:text-text")}
     >
       {label}
     </button>
@@ -59,6 +60,7 @@ function KindSwitch() {
     <div role="group" aria-label="Sample type" className="flex shrink-0 gap-0.5 rounded-[7px] bg-raised p-0.5">
       {option("oneshot", "Shots")}
       {option("loop", "Loops")}
+      {option("midi", "MIDI")}
     </div>
   );
 }
@@ -101,7 +103,7 @@ const MiniRow = memo(function MiniRow({ row, index, width, keyFit }: { row: Samp
   const playing = status === "playing" || status === "loading";
   const bpmFixed = usePrefs((s) => s.bpmFixed);
   const tempo = bpmText(row, bpmFixed);
-  const meta = row.kind === "loop" ? [tempo === "—" ? null : tempo, keyText(row)] : [fmtLength(row.duration), keyText(row)];
+  const meta = row.kind === "oneshot" ? [fmtLength(row.duration), keyText(row)] : [tempo === "—" ? null : tempo, keyText(row)];
   const select = (play?: boolean) => useBrowse.getState().selectRow(row, index, play === undefined ? undefined : { play });
   return (
     <div
@@ -143,7 +145,11 @@ const MiniRow = memo(function MiniRow({ row, index, width, keyFit }: { row: Samp
             )}
           </span>
         </div>
-        <MiniWave peaks={row.peaks} width={Math.max(40, width)} height={16} sampleId={row.id} emphasized={selected} />
+        {row.kind === "midi" ? (
+          <MiniRoll row={row} width={Math.max(40, width)} height={16} emphasized={selected} />
+        ) : (
+          <MiniWave peaks={row.peaks} width={Math.max(40, width)} height={16} sampleId={row.id} emphasized={selected} />
+        )}
       </div>
       <button
         type="button"
@@ -255,8 +261,11 @@ function MiniDrag({ row, state, processing, onRetry }: { row: SampleRow; state: 
 /** The selected sample's waveform; click to play from a position, or drag it into your DAW (as in the full window). */
 function PreviewWave({ row, reverse, state, beat }: { row: SampleRow; reverse: boolean; state: RenderState; beat: number | null }) {
   const [box, width] = useElementWidth<HTMLDivElement>();
-  const duration = row.duration ?? 0;
-  const grab = useSeekOrDrag(row, state, (clientX) => {
+  const midi = row.kind === "midi";
+  // A MIDI file's positions count at its own tempo, over whole bars.
+  const timed = useMemo(() => (midi ? { ...row, duration: secondsPerBeat(row) * (row.beats ?? 0) } : row), [row, midi]);
+  const duration = timed.duration ?? 0;
+  const grab = useSeekOrDrag(timed, state, (clientX) => {
     const r = box.current!.getBoundingClientRect();
     const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
     return (reverse ? 1 - f : f) * duration;
@@ -275,7 +284,7 @@ function PreviewWave({ row, reverse, state, beat }: { row: SampleRow; reverse: b
       {...grab.handlers}
       onMouseLeave={grab.cancel}
     >
-      {width > 0 && <MiniWave peaks={row.peaks} width={width} height={52} sampleId={row.id} emphasized />}
+      {width > 0 && (midi ? <MiniRoll row={row} width={width} height={52} emphasized /> : <MiniWave peaks={row.peaks} width={width} height={52} sampleId={row.id} emphasized />)}
     </div>
   );
 }
@@ -326,9 +335,11 @@ function MiniPreview() {
         <IconButton label={PLAY_NEXT_LABEL} size={30} active={playNext} aria-pressed={playNext} onClick={() => setPlayNext(!playNext)}>
           <ListEnd size={15} strokeWidth={1.75} />
         </IconButton>
-        <IconButton label="Reverse (⇧R)" size={30} active={edit.reverse} aria-pressed={edit.reverse} onClick={() => update(row.id, { reverse: !edit.reverse })}>
-          <ReverseIcon size={15} />
-        </IconButton>
+        {row.kind !== "midi" && (
+          <IconButton label="Reverse (⇧R)" size={30} active={edit.reverse} aria-pressed={edit.reverse} onClick={() => update(row.id, { reverse: !edit.reverse })}>
+            <ReverseIcon size={15} />
+          </IconButton>
+        )}
         <PitchStepper row={row} processing={processing} compact />
         <div className="flex-1" />
         <MiniDrag row={row} state={state} processing={processing} onRetry={retry} />
@@ -365,7 +376,8 @@ const MiniBrowse = forwardRef<HTMLInputElement>(function MiniBrowse(_, searchRef
             <Kbd>{modKey}K</Kbd>
           )}
         </label>
-        <div className="flex items-center gap-1.5">
+        {/* Tight enough that tempo, key, Sync and all three kinds fit the mini player's 400px. */}
+        <div className="flex items-center gap-1">
           <TempoControl compact />
           <KeyControl compact />
           <SyncSwitch />

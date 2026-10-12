@@ -1,9 +1,11 @@
 //! Tauri commands. All are async so database work never blocks the UI thread.
 
-use crate::audio::{output_devices, Cmd};
+use crate::audio::{output_devices, Cmd, MidiPlay};
 use crate::capture::{self, Problem, SourceSpec, TakeOptions};
 use crate::dsp::ProcessParams;
 use crate::indexer::skip_name;
+use crate::kit::{self, KitSlot};
+use crate::midi::{self, DrumRole};
 use crate::model::*;
 use crate::record::{self, EmitLevel};
 use crate::render::{self, file_name, free_path, render_key, render_name, render_to, write_once};
@@ -315,11 +317,17 @@ fn source_path(state: &AppState, id: i64) -> CmdResult<PathBuf> {
     Ok(PathBuf::from(path))
 }
 
+fn category_of(state: &AppState, id: i64) -> Option<String> {
+    state.db.sample(id).ok().flatten().and_then(|r| r.category)
+}
+
 /// `start`: seconds in the original file; omit to start at the beginning of the (possibly reversed) region.
 #[tauri::command]
 pub async fn play(state: State<'_, AppState>, id: i64, start: Option<f64>, looping: bool, params: Option<ProcessParams>) -> CmdResult<()> {
     let path = source_path(&state, id)?;
-    state.engine.send(Cmd::Play { id, path, start, looping, params: params.unwrap_or_default() });
+    // A MIDI file plays its drums on one-shots from the library.
+    let midi = midi::is_midi_path(&path).then(|| MidiPlay { kit: kit::sounds(&state.db), category: category_of(&state, id) });
+    state.engine.send(Cmd::Play { id, path, start, looping, params: params.unwrap_or_default(), midi });
     let _ = state.db.mark_played(id);
     // A sample still waiting for analysis gets its waveform, tempo and key now, not after the queue.
     state.indexer.prioritize(id);
@@ -375,6 +383,40 @@ pub async fn save_midi(state: State<'_, AppState>, notes: Vec<SeqNote>, beats: f
     Ok(path.to_string_lossy().to_string())
 }
 
+/// A MIDI file's notes and drum hits, for the preview's note view.
+#[tauri::command]
+pub async fn midi_clip(state: State<'_, AppState>, id: i64) -> CmdResult<midi::ClipView> {
+    let path = source_path(&state, id)?;
+    let category = category_of(&state, id);
+    tauri::async_runtime::spawn_blocking(move || {
+        let clip = midi::read_file(&path).map_err(|e| format!("Couldn't read this MIDI file: {e}"))?;
+        Ok(midi::view(&clip, midi::Drums::of(&clip, category.as_deref())))
+    })
+    .await
+    .map_err(err)?
+}
+
+/// The one-shot each drum sound plays in MIDI previews, and the others that could.
+#[tauri::command]
+pub async fn midi_kit(state: State<'_, AppState>) -> CmdResult<Vec<KitSlot>> {
+    kit::slots(&state.db)
+}
+
+/// Picks the one-shot a drum sound plays in MIDI previews (`sampleId` null goes back to Saga's
+/// choice). Returns the kit as it is now.
+#[tauri::command]
+pub async fn set_midi_kit(state: State<'_, AppState>, role: DrumRole, sample_id: Option<i64>) -> CmdResult<Vec<KitSlot>> {
+    kit::pick(&state.db, role, sample_id)?;
+    kit::slots(&state.db)
+}
+
+/// The voice MIDI files' notes play on in previews.
+#[tauri::command]
+pub async fn set_midi_voice(state: State<'_, AppState>, preset: Preset) -> CmdResult<()> {
+    state.engine.send(Cmd::SetMidiVoice(preset));
+    Ok(())
+}
+
 fn stem_of(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Sample".into())
 }
@@ -389,8 +431,12 @@ fn path_strings(paths: &[PathBuf]) -> Vec<String> {
 #[tauri::command]
 pub async fn render_sample(state: State<'_, AppState>, id: i64, params: ProcessParams, label: String, keep: bool) -> CmdResult<String> {
     let src = source_path(&state, id)?;
-    let key = render_key(&src, &params);
-    let name = render_name(&stem_of(&src), &label);
+    // A MIDI file is written again as heard: transposed, at the tempo it played at.
+    let midi = midi::is_midi_path(&src).then(|| category_of(&state, id));
+    let (key, name) = match midi {
+        Some(_) => (render::midi_render_key(&src, &params), file_name(&stem_of(&src), &label, "mid")),
+        None => (render_key(&src, &params), render_name(&stem_of(&src), &label)),
+    };
     let renders = state.saved_root().join(render::RENDERS_DIR);
     if let Some(existing) = state.db.render_for(&key).map_err(err)? {
         let existing = PathBuf::from(existing);
@@ -407,7 +453,12 @@ pub async fn render_sample(state: State<'_, AppState>, id: i64, params: ProcessP
     let dest = free_path(if keep { &renders } else { &scratch }, &name);
     let (src2, dest2, p) = (src.clone(), dest.clone(), params.clone());
     let pruned = tauri::async_runtime::spawn_blocking(move || {
-        render_to(&src2, &p, &dest2)?;
+        match midi {
+            Some(category) => render::render_midi_to(&src2, &p, category.as_deref(), &dest2)?,
+            None => {
+                render_to(&src2, &p, &dest2)?;
+            }
+        }
         Ok::<_, String>(if keep { Vec::new() } else { render::prune_scratch(&scratch, render::SCRATCH_MAX_AGE, render::SCRATCH_MAX_BYTES, Some(&dest2)) })
     })
     .await

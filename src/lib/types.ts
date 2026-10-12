@@ -30,7 +30,8 @@ export interface DirNode {
   hasChildren: boolean;
 }
 
-export type Kind = "loop" | "oneshot";
+/** "midi": a MIDI file, which lists in its own tab. Mirrors `Kind::name` in meta.rs. */
+export type Kind = "loop" | "oneshot" | "midi";
 
 /** "user": set by hand in Saga, which beats everything else. */
 export type ValueSource = "name" | "metadata" | "audio" | "user";
@@ -73,6 +74,53 @@ export interface SampleRow {
   created: number | null;
   /** When Saga first indexed it, in seconds since 1970. */
   added: number;
+  /** MIDI files: length in beats (whole bars), or null. */
+  beats: number | null;
+  /** MIDI files: beats in a bar, from the time signature. */
+  barBeats: number | null;
+  /** MIDI files: base64 of the list's piano roll (see `parseRoll` in lib/midi.ts), or null until read. */
+  roll: string | null;
+}
+
+/** The drum a General MIDI drum note asks for. Mirrors `DrumRole` in midi.rs. */
+export type DrumRole = "kick" | "snare" | "clap" | "hat" | "openHat" | "perc" | "cymbal";
+
+/** A note of a MIDI file, in beats. Mirrors `ClipNote` in midi.rs. */
+export interface ClipNote {
+  start: number;
+  length: number;
+  key: number;
+  velocity: number;
+  /** The drum it plays, for drum notes. */
+  drum: DrumRole | null;
+}
+
+/** A MIDI file's notes, for the preview's note view. Mirrors `ClipView` in midi.rs. */
+export interface ClipView {
+  notes: ClipNote[];
+  beats: number;
+  barBeats: number;
+  tracks: number;
+  /** Channels with notes on them. */
+  channels: number;
+}
+
+/** A one-shot that plays a drum sound in MIDI previews. Mirrors `KitSample` in model.rs. */
+export interface KitSample {
+  id: number;
+  name: string;
+  ext: string;
+  path: string;
+}
+
+/** One drum sound of the MIDI preview kit. Mirrors `KitSlot` in kit.rs. */
+export interface KitSlot {
+  role: DrumRole;
+  /** The one-shot it plays; null when the library has nothing for it. */
+  sample: KitSample | null;
+  /** Picked by hand. */
+  chosen: boolean;
+  candidates: KitSample[];
 }
 
 /** A tempo set by hand, or back to what Saga found. Mirrors `TempoChange` in model.rs. */
@@ -158,6 +206,7 @@ export interface Facets {
   total: number;
   loops: number;
   oneshots: number;
+  midi: number;
   categories: [string, number][];
   bpmHist: number[];
   durHist: number[];
@@ -179,6 +228,8 @@ export interface LibraryStats {
   oneshots: number;
   recentlyAdded: number;
   played: number;
+  /** MIDI files, which the other counts leave out. */
+  midi: number;
 }
 
 export interface Collection {

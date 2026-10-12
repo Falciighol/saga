@@ -146,6 +146,7 @@ export function keyMatchShift(row: Pick<SampleRow, "keyPc" | "keyMode">, key: Pr
 }
 
 export function computeProcessing(row: SampleRow, project: Project, edit: Edit = DEFAULT_EDIT): Processing {
+  if (row.kind === "midi") return midiProcessing(row, project, edit);
   const duration = row.duration ?? 0;
   const mode = edit.mode ?? project.mode;
   // A tempo set by hand counts even on a one-shot: it was given one to sync.
@@ -241,3 +242,65 @@ export function computeProcessing(row: SampleRow, project: Project, edit: Edit =
     label: parts.join(", "),
   };
 }
+
+/** A MIDI file heard the way a DAW places it: in beats at the project tempo when synced (never half or double time,
+ *  since the notes are what's dragged), and moved by whole semitones. Region, reverse, fades and gain don't apply.
+ *  Mirrors `midi_change` in src-tauri/src/render.rs and `midi_setup` in audio.rs. */
+function midiProcessing(row: SampleRow, project: Project, edit: Edit): Processing {
+  const duration = row.duration ?? 0;
+  const sourceBpm = row.bpm || null;
+  const synced = project.sync && sourceBpm != null;
+  const rate = synced ? Math.min(MAX_RATE, Math.max(MIN_RATE, project.bpm / sourceBpm!)) : 1;
+  const keyShift = project.matchKey && project.key ? keyMatchShift(row, project.key) : 0;
+  const semitones = Math.round(keyShift + edit.semitones);
+  const targetBpm = sourceBpm != null ? sourceBpm * rate : null;
+  const tempoChanged = Math.abs(rate - 1) > 1e-4;
+  const keyFrom = row.keyPc != null && row.keyMode != null ? keyLabel(row.keyPc, row.keyMode) : null;
+  const keyTo = row.keyPc != null && row.keyMode != null ? keyLabel(row.keyPc + semitones, row.keyMode) : null;
+
+  const parts: string[] = [];
+  if (tempoChanged && targetBpm != null) parts.push(`${fmtBpm(Math.round(targetBpm * 100) / 100)} BPM`);
+  if (semitones) parts.push(keyTo ?? `${semitones > 0 ? "+" : "−"}${Math.abs(semitones)} st`);
+
+  return {
+    params: {
+      ...DEFAULT_PARAMS,
+      rate,
+      semitones,
+      beat: sourceBpm ? 60 / sourceBpm : null,
+    },
+    mode: "stretch",
+    synced,
+    multiplier: 1,
+    sourceBpm,
+    targetBpm,
+    rate,
+    semitones,
+    keyShift,
+    keyFrom,
+    keyTo,
+    processed: tempoChanged || semitones !== 0,
+    shaped: false,
+    regionStart: 0,
+    regionEnd: duration,
+    outputDuration: duration / rate,
+    label: parts.join(", "),
+  };
+}
+
+/** Parameters that leave a file as it is. */
+const DEFAULT_PARAMS: ProcessParams = {
+  rate: 1,
+  semitones: 0,
+  mode: "stretch",
+  formants: false,
+  reverse: false,
+  regionStart: null,
+  regionEnd: null,
+  fadeIn: 0,
+  fadeOut: 0,
+  gainDb: 0,
+  normalize: false,
+  crossfade: DEFAULT_EDIT.crossfade,
+  beat: null,
+};

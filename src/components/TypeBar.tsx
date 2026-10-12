@@ -1,9 +1,12 @@
 import { fmtCount } from "../lib/format";
 import { hasMod, modKey } from "../lib/platform";
 import { useBrowse } from "../store/browse";
+import { useLibrary } from "../store/library";
 import { cx, Divider, Segmented } from "./ui";
 
 const ORDER = ["Kick", "Snare", "Clap", "Hat", "Perc", "Drums", "Bass", "Synth", "Keys", "Pad", "Melody", "Vocal", "Guitar", "Strings", "Brass", "FX"];
+/** What MIDI files play (see `midi::category` in midi.rs). */
+const MIDI_ORDER = ["Chords", "Melody", "Bass", "Drums", "Arp"];
 
 export function TypeBar() {
   const kind = useBrowse((s) => s.kind);
@@ -11,9 +14,12 @@ export function TypeBar() {
   const categories = useBrowse((s) => s.categories);
   const toggleCategory = useBrowse((s) => s.toggleCategory);
   const facets = useBrowse((s) => s.facets);
+  // With no MIDI files in the library the tab still shows, without a count.
+  const hasMidi = useLibrary((s) => (s.stats?.midi ?? 0) > 0);
 
   const counts = new Map(facets?.categories ?? []);
-  const shown = ORDER.filter((c) => (counts.get(c) ?? 0) > 0 || categories.includes(c));
+  const shown = (kind === "midi" ? MIDI_ORDER : ORDER).filter((c) => (counts.get(c) ?? 0) > 0 || categories.includes(c));
+  const noun = kind === "midi" ? "MIDI files" : "samples";
 
   const count = (n: number | undefined) =>
     n != null && <span className="font-mono text-micro font-normal text-text3 tabular">{fmtCount(n)}</span>;
@@ -28,6 +34,7 @@ export function TypeBar() {
           { value: "all", label: "All" },
           { value: "oneshot", label: <>One-shots {count(facets?.oneshots)}</> },
           { value: "loop", label: <>Loops {count(facets?.loops)}</> },
+          { value: "midi", label: <>MIDI {hasMidi && count(facets?.midi)}</>, title: "MIDI files, kept apart from your samples" },
         ]}
       />
       {shown.length > 0 && <Divider />}
@@ -39,7 +46,7 @@ export function TypeBar() {
               key={c}
               type="button"
               aria-pressed={on}
-              title={`${fmtCount(counts.get(c) ?? 0)} samples${on ? "" : ` — hold ${modKey} to combine`}`}
+              title={`${fmtCount(counts.get(c) ?? 0)} ${noun}${on ? "" : ` — hold ${modKey} to combine`}`}
               onClick={(e) => toggleCategory(c, hasMod(e) || e.shiftKey)}
               className={cx(
                 "h-7 shrink-0 rounded-full border px-[11px] text-ui whitespace-nowrap transition-colors",

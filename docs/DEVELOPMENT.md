@@ -111,14 +111,18 @@ src-tauri/src
   takes.rs     unsaved takes: saving into Recordings, the Trash, clearing old ones
   synth.rs     Lab note voices (keys, pad, pluck) mixed into the preview
   sequence.rs  Lab progression player: beat grid on the mixer clock, loop following, scheduling
-  midi.rs      progressions as Standard MIDI Files for dragging into a DAW
+  midi.rs      Standard MIDI Files: writing Lab progressions; reading library files (notes, tempo,
+               key, length, category, the list's piano roll); rewriting one transposed or re-tempoed
+  midi_audio.rs  MIDI previews: a file rendered to audio with the Lab's voices and the kit's one-shots
+  kit.rs       the drum kit MIDI previews play: a one-shot from the library for each drum sound
   decode.rs    Symphonia streaming decode (WAV, AIFF, FLAC, MP3, OGG, M4A, CAF)
   chunks.rs    ACID / smpl / Apple Loops / CAF metadata
   meta.rs      name parsing and the rules that combine name, metadata and duration
   keys.rs      keys, Camelot codes, compatibility, keys that fit a scale, how well notes fit one
   db.rs        SQLite + FTS5 index, favorites, tags, collections, scale_fit() over stored profiles
   query.rs     filters and search syntax → SQL
-  audio.rs     preview engine (CPAL mixer, live stretch/repitch voices, metronome, progressions)
+  audio.rs     preview engine (CPAL mixer, live stretch/repitch voices, metronome, progressions,
+               rendered MIDI files)
   dsp.rs       shared processing: region, reverse, fades, gain, stretch, repitch, WAV writing
   render.rs    offline renders, file naming, scratch renders and clearing, zoomable waveform detail
   fonts.rs     installed font discovery for the font settings
@@ -132,14 +136,16 @@ src
                (list/map/lab, mini player), similar, soundmap, lab, updates, whatsNew (the card
                after an update and the What's new dialog), record (the Record panel, the live
                waveform, takes), toasts
-  hooks/       useHotkeys (every app-wide keyboard shortcut), useTheme (theme, fonts, size)
+  hooks/       useHotkeys (every app-wide keyboard shortcut), useTheme (theme, fonts, size),
+               useElementSize, useMidiClip (a MIDI file's notes for the preview)
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
                tempo & tuning, side panels
   components/record/  the Record panel, its live stage, controls and takes, and the mini player strip
   components/settings/  Settings sections in files of their own (Recording)
   components/  UI; shared buttons, switches, chips and labels are in ui.tsx, menus in Menu.tsx; the
                list's columns (cells, header, the Columns menu) in ListColumns.tsx; the What's new
-               card and dialog in WhatsNew.tsx
+               card and dialog in WhatsNew.tsx; a MIDI file's preview (note view, Sound, Kit) in
+               NoteView.tsx
   lib/         API bindings (api.ts) and types, actions (what menus, buttons and keys share:
                dragging out, setting key/tempo, collections, Find similar), processing
                (tempo/key math, one source of truth for preview and render), theory (scales,
@@ -150,8 +156,10 @@ src
                order and which show), renders, soundmap, theme palette,
                fonts, interface size (scale), platform (⌘ or Ctrl), autoTitle (tooltips for
                cut-off text), changelog (reads the bundled CHANGELOG.md for What's new),
-               waveform drawing, formatting
-  dev/         the mock backend for working on the UI in a browser (mockRecord.ts pretends to record)
+               waveform drawing, midi and noteRoll (MIDI files' roll, drums and facts, and drawing
+               their notes), formatting
+  dev/         the mock backend for working on the UI in a browser (mockRecord.ts pretends to record,
+               mockMidi.ts makes up MIDI files)
 ```
 
 [`CLAUDE.md`](../CLAUDE.md) and [`.claude/rules/`](../.claude/rules) hold the conventions,

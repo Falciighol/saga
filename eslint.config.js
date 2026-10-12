@@ -71,6 +71,12 @@ export default tseslint.config(
       ],
 
       "no-console": "warn",
+      'no-console': 'warn',
+      'no-trailing-spaces': ['error', { skipBlankLines: false }],
+      'object-curly-spacing': ['error', 'always'],
+      'comma-dangle': ['error', 'never'],
+      semi: ['error', 'never'],
+      quotes: ['error', 'single', { avoidEscape: true }],
     },
   },
 

@@ -164,14 +164,19 @@ fn pearson(a: &[f32; 12], b: impl Fn(usize) -> f32) -> f32 {
 
 /// The best-fitting major or minor key and how well it fits (Pearson r).
 pub fn key(s: &Sound) -> Option<(Key, f32)> {
-    let chroma = s.key_chroma();
+    key_from_chroma(&s.key_chroma())
+}
+
+/// The best-fitting major or minor key for how much each pitch class sounds, when it fits well
+/// enough to count. MIDI files use it too, with the weights counted from their notes.
+pub fn key_from_chroma(chroma: &[f32; 12]) -> Option<(Key, f32)> {
     if chroma.iter().sum::<f32>() <= 0.0 {
         return None;
     }
     let mut best: Option<(Key, f32)> = None;
     for pc in 0..12 {
         for (mode, profile) in [(Mode::Major, &MAJOR), (Mode::Minor, &MINOR)] {
-            let r = pearson(&chroma, |i| profile[(i + 12 - pc) % 12]);
+            let r = pearson(chroma, |i| profile[(i + 12 - pc) % 12]);
             if best.is_none_or(|(_, b)| r > b) {
                 best = Some((Key::new(pc as i32, mode), r));
             }

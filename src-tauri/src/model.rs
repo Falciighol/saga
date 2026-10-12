@@ -65,6 +65,22 @@ pub struct SampleRow {
     pub created: Option<i64>,
     /// When Saga first indexed it, in seconds since 1970.
     pub added: i64,
+    /// MIDI files: length in beats (whole bars), or null.
+    pub beats: Option<f64>,
+    /// MIDI files: beats in a bar, from the time signature.
+    pub bar_beats: Option<f64>,
+    /// MIDI files: base64 of the list's piano roll (see `midi::roll`), or null until read.
+    pub roll: Option<String>,
+}
+
+/// A one-shot that plays a drum sound in MIDI previews.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct KitSample {
+    pub id: i64,
+    pub name: String,
+    pub ext: String,
+    pub path: String,
 }
 
 /// A tempo set by hand: `{ "to": "bpm", "bpm": 124 }`, `{ "to": "noTempo" }`, or back to what
@@ -120,7 +136,7 @@ pub struct RenameOutcome {
 #[serde(rename_all = "camelCase", default)]
 pub struct Filters {
     pub text: String,
-    /// "loop" or "oneshot".
+    /// "loop", "oneshot" or "midi". None lists every sample but leaves MIDI files to their own tab.
     pub kind: Option<String>,
     pub categories: Vec<String>,
     pub bpm_min: Option<f64>,
@@ -224,6 +240,7 @@ pub struct Facets {
     pub total: i64,
     pub loops: i64,
     pub oneshots: i64,
+    pub midi: i64,
     pub categories: Vec<(String, i64)>,
     /// Counts per 2.5 BPM bin from `BPM_HIST_MIN`.
     pub bpm_hist: Vec<i64>,
@@ -250,6 +267,8 @@ pub struct LibraryStats {
     pub oneshots: i64,
     pub recently_added: i64,
     pub played: i64,
+    /// MIDI files, which the other counts leave out.
+    pub midi: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]

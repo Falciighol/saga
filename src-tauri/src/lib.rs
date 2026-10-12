@@ -15,9 +15,11 @@ mod features;
 mod fonts;
 mod indexer;
 mod keys;
+mod kit;
 mod map;
 mod meta;
 mod midi;
+mod midi_audio;
 mod model;
 mod query;
 mod record;
@@ -206,6 +208,10 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::play_sequence,
             commands::stop_sequence,
             commands::save_midi,
+            commands::midi_clip,
+            commands::midi_kit,
+            commands::set_midi_kit,
+            commands::set_midi_voice,
             commands::render_sample,
             commands::renders_usage,
             commands::clear_renders,
@@ -850,5 +856,67 @@ mod ipc_tests {
         // Only takes and recordings ever go to the Trash; with no unsaved takes, clearing them moves nothing.
         assert_eq!(call(&w, "trash_takes", json!({ "ids": [999_999] })), Ok(json!(0)));
         assert_eq!(call(&w, "clear_unsaved_takes", json!({})), Ok(json!(0)));
+
+        // MIDI files: their own tab, read for tempo, key and notes, previewed with the library's
+        // one-shots for drums, and dragged out as heard.
+        let audio = call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"].clone();
+        let stats = call(&w, "library_stats", json!({})).unwrap();
+        let note = |note: f32, start: f64, length: f64| sequence::SeqNote { note, start, length, velocity: 0.8 };
+        let chords = [57.0, 60.0, 64.0].iter().map(|&n| note(n, 0.0, 4.0)).chain([53.0, 57.0, 60.0].iter().map(|&n| note(n, 4.0, 4.0))).collect::<Vec<_>>();
+        std::fs::create_dir_all(lib.path().join("MIDI")).unwrap();
+        std::fs::write(lib.path().join("MIDI/Night Chords Am.mid"), midi::write_midi(&chords, 8.0, 100.0, "Night")).unwrap();
+        // General MIDI drums on channel 1: the name says they're drums.
+        let groove = [36.0, 42.0, 38.0, 42.0].iter().enumerate().map(|(i, &n)| note(n, i as f64, 0.25)).collect::<Vec<_>>();
+        std::fs::write(lib.path().join("MIDI/Drum Groove 01.mid"), midi::write_midi(&groove, 4.0, 120.0, "")).unwrap();
+        // The library folder was removed above; it comes back with the MIDI folder in it.
+        call(&w, "add_sources", json!({ "paths": [lib_path] })).unwrap();
+        settle();
+        // The library's three audio files are back; the two MIDI files only show in their own tab.
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"], audio.as_i64().unwrap() + 3, "All stays audio");
+        let midi_rows = call(&w, "query_samples", json!({ "request": { "filters": ui_filters(json!({ "kind": "midi" })), "sort": "name", "desc": false, "offset": 0, "limit": 10, "seed": 1 } })).unwrap();
+        assert_eq!(midi_rows["total"], 2, "{midi_rows}");
+        let (groove_row, chords_row) = (midi_rows["rows"][0].clone(), midi_rows["rows"][1].clone());
+        assert_eq!((chords_row["kind"].clone(), chords_row["category"].clone(), chords_row["beats"].clone(), chords_row["barBeats"].clone()), (json!("midi"), json!("Chords"), json!(8.0), json!(4.0)));
+        assert_eq!((chords_row["bpm"].clone(), chords_row["bpmSource"].clone(), chords_row["key"].clone()), (json!(100.0), json!("metadata"), json!("Am")));
+        assert!((chords_row["duration"].as_f64().unwrap() - 4.8).abs() < 1e-9 && chords_row["roll"].is_string() && chords_row["peaks"].is_null());
+        assert_eq!(groove_row["category"], "Drums");
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({ "text": "is:midi chords" })))).unwrap()["total"], 1);
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({ "text": "cat:chords", "kind": "midi" })))).unwrap()["total"], 1);
+        let facets = call(&w, "get_facets", json!({ "filters": ui_filters(json!({ "kind": "midi" })) })).unwrap();
+        assert_eq!((facets["midi"].clone(), facets["total"].clone()), (json!(2), json!(2)));
+        let after = call(&w, "library_stats", json!({})).unwrap();
+        assert_eq!((after["total"].as_i64().unwrap(), after["midi"].clone()), (stats["total"].as_i64().unwrap() + 3, json!(2)));
+
+        let chords_id = chords_row["id"].as_i64().unwrap();
+        let clip = call(&w, "midi_clip", json!({ "id": chords_id })).unwrap();
+        assert_eq!((clip["notes"].as_array().unwrap().len(), clip["beats"].clone(), clip["channels"].clone()), (6, json!(8.0), json!(1)));
+        assert_eq!(clip["notes"][0]["drum"], Value::Null);
+        let hits = call(&w, "midi_clip", json!({ "id": groove_row["id"] })).unwrap();
+        assert_eq!(hits["notes"][0]["drum"], "kick");
+
+        let kit = call(&w, "midi_kit", json!({})).unwrap();
+        let kick = kit.as_array().unwrap().iter().find(|s| s["role"] == "kick").unwrap().clone();
+        assert_eq!((kick["sample"]["name"].clone(), kick["chosen"].clone()), (json!("Kick_Dusty_03"), json!(false)));
+        let kick_id = kick["sample"]["id"].clone();
+        assert!(kit.as_array().unwrap().iter().find(|s| s["role"] == "snare").unwrap()["sample"].is_null(), "no snare in the library");
+        let picked = call(&w, "set_midi_kit", json!({ "role": "kick", "sampleId": kick_id })).unwrap();
+        assert_eq!(picked[0]["chosen"], true);
+        assert_eq!(call(&w, "set_midi_kit", json!({ "role": "kick", "sampleId": null })).unwrap()[0]["chosen"], false);
+        assert!(call(&w, "set_midi_voice", json!({ "preset": "pad" })).is_ok());
+
+        // At 120 BPM (from 100) and up a whole tone, as `computeProcessing` sends it.
+        let heard = json!({
+            "rate": 1.2, "semitones": 2, "mode": "stretch", "formants": false, "reverse": false,
+            "regionStart": null, "regionEnd": null, "fadeIn": 0, "fadeOut": 0, "gainDb": 0,
+            "normalize": false, "crossfade": 0.01, "beat": 0.6
+        });
+        assert!(call(&w, "play", json!({ "id": chords_id, "start": null, "looping": true, "params": heard })).is_ok());
+        let dragged = call(&w, "render_sample", json!({ "id": chords_id, "params": heard, "label": "120 BPM, Bm", "keep": true })).unwrap();
+        let dragged = dragged.as_str().unwrap();
+        assert!(dragged.ends_with("Night Chords Am (120 BPM, Bm).mid"), "{dragged}");
+        let out = midi::read_file(Path::new(dragged)).unwrap();
+        assert_eq!((out.tempo, out.notes[0].key, out.beats), (Some(120.0), 59, 8.0));
+        // The original is only read.
+        assert_eq!(midi::read_file(&lib.path().join("MIDI/Night Chords Am.mid")).unwrap().tempo, Some(100.0));
     }
 }

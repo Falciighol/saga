@@ -135,6 +135,25 @@ so DAW projects that use them keep working; Settings shows how much space they t
 old ones to the Trash. You can also **Export…** to any folder, or **Save variation** to add it to your library with the new
 tempo and key in its name (`Arp Loop (124 BPM, Bm, reversed).wav`).
 
+### MIDI files
+
+Saga finds the `.mid` files in your folders too and lists them under **MIDI**, next to One-shots and
+Loops, so a search for a kick never turns up a drum pattern. Each one gets its tempo and key (from
+the name, then the file, then the notes themselves, marked ≈), its length in bars, and what it plays:
+chords, melody, bass, drums or an arp. A small piano roll stands in for the waveform.
+
+- **Hear it**: the notes play on the Lab's Keys, Pad or Pluck (pick under **Sound** in the
+  preview, or in Settings), and drum parts play one-shots from your own library. **Kit** shows
+  which kick, snare and hats they use; click one to pick another, or right-click any one-shot ›
+  **Use for MIDI drums**.
+- **Fit it**: Sync plays it at the project tempo and Match key transposes it, like a loop. Drums
+  are never transposed.
+- **Drag it**: you get exactly what you heard, written as a new `.mid` in `Music/Saga/Renders` with
+  the new tempo and key in its name (`Chords_Am (120 BPM, Bm).mid`). With nothing changed, you drag
+  the original. The file in your library is never touched.
+
+Find similar, the sound map and the editor work from the sound, so they're for samples only.
+
 ### Record from anything
 
 Press `R` for the Record panel and pick what to record: an input (a mic, or an instrument on any
@@ -217,8 +236,8 @@ away, and Find similar and the map fill in as it goes.
 | `bpm:120-128`   | tempo range (`bpm:124` and `bpm:>140` work too) |
 | `key:Am`        | exactly A minor (`key:8A` works too)           |
 | `key:Am+`       | A minor and compatible keys                    |
-| `is:loop`       | loops only (also `is:oneshot`, `is:fav`, `is:mono`) |
-| `cat:kick`      | category                                       |
+| `is:loop`       | loops only (also `is:oneshot`, `is:midi`, `is:fav`, `is:mono`) |
+| `cat:kick`      | category (`cat:chords` finds MIDI chords)      |
 | `tag:warm`      | tag (`-tag:808` to exclude)                    |
 | `len:<2s`       | length (`len:1-4s`, `len:>500ms`)              |
 | `ext:wav`       | file format                                    |

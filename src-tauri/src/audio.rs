@@ -1,9 +1,12 @@
 //! Preview playback. Decodes a file, resamples it to the output device, then plays it through
 //! the same shaping, repitching and time-stretching used for renders, with short fades so
-//! switching samples or changing settings never clicks.
+//! switching samples or changing settings never clicks. A MIDI file is first rendered to audio at
+//! the tempo and pitch it's heard at (see `midi_audio`), then plays the same way.
 
 use crate::decode::decode;
 use crate::dsp::{hermite, make_stretcher, resample_rates, shape, ProcessParams, Shaped};
+use crate::midi::{self, Clip, DrumRole, Drums};
+use crate::midi_audio::{self, Setup};
 use crate::sequence::{due, follow, start_grid, Grid, LoopBeats, Sequence, TransportEvent};
 use crate::synth::{Batch, NoteEvent, Preset, Scheduled, Synth};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -11,7 +14,7 @@ use crossbeam_channel::{bounded, select, unbounded, Receiver, Sender};
 use parking_lot::Mutex;
 use serde::Serialize;
 use signalsmith_stretch::Stretch;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -76,6 +79,9 @@ struct Voice {
     last_beat: i64,
     /// New for every voice, so the progression player can tell a loop started over.
     serial: u64,
+    /// Seconds of the file per second of `src`: 1 for audio. A MIDI file is rendered at the tempo
+    /// it's heard at, and positions are reported in seconds at the file's own tempo.
+    time_scale: f64,
 }
 
 struct Scratch {
@@ -115,7 +121,7 @@ impl Voice {
         };
         static SERIAL: AtomicU64 = AtomicU64::new(1);
         let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-        Voice { id, src, params, render, pos: start, looping, level: 0.0, target: 1.0, releasing: false, last_beat: i64::MIN, serial }
+        Voice { id, src, params, render, pos: start, looping, level: 0.0, target: 1.0, releasing: false, last_beat: i64::MIN, serial, time_scale: 1.0 }
     }
 
     /// Seconds of the original per beat, when it's a loop with a tempo.
@@ -403,9 +409,19 @@ impl Mixer {
     }
 }
 
+/// What playing a MIDI file needs besides the file.
+#[derive(Debug, Clone, Default)]
+pub struct MidiPlay {
+    /// The one-shot each drum sound plays (see `kit`).
+    pub kit: Vec<(DrumRole, PathBuf)>,
+    /// The file's category, which can make every note a drum (see `midi::Drums`).
+    pub category: Option<String>,
+}
+
 pub enum Cmd {
     /// `start`: seconds in the original file, or `None` for the start of the playback timeline.
-    Play { id: i64, path: PathBuf, start: Option<f64>, looping: bool, params: ProcessParams },
+    /// `midi` is set for MIDI files.
+    Play { id: i64, path: PathBuf, start: Option<f64>, looping: bool, params: ProcessParams, midi: Option<MidiPlay> },
     Pause,
     Resume,
     Stop,
@@ -422,6 +438,8 @@ pub enum Cmd {
     StopSequence,
     SetVolume(f32),
     SetDevice(Option<String>),
+    /// The voice MIDI files' notes play on.
+    SetMidiVoice(Preset),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -494,6 +512,39 @@ struct Current {
     raw: Arc<PcmBuffer>,
     params: ProcessParams,
     looping: bool,
+    /// See `Voice::time_scale`.
+    time_scale: f64,
+    midi: Option<MidiCurrent>,
+}
+
+/// A MIDI file being previewed, kept so it can be rendered again when how it's heard changes.
+struct MidiCurrent {
+    clip: Arc<Clip>,
+    drums: Drums,
+    kit: Vec<(DrumRole, Arc<PcmBuffer>)>,
+    /// The parameters the UI sent: tempo and pitch the same way as for audio.
+    requested: ProcessParams,
+    /// What `raw` was rendered with.
+    setup: Setup,
+}
+
+/// How a MIDI file is heard, from the UI's parameters: the file's beats (`params.beat`, seconds per
+/// beat at its own tempo) sped up by `params.rate`, and whole semitones. Also returns the time scale.
+fn midi_setup(clip: &Clip, params: &ProcessParams, looping: bool, preset: Preset) -> (Setup, f64) {
+    let file_beat = params.beat.filter(|b| *b > 0.01).unwrap_or(60.0 / clip.tempo.unwrap_or(120.0));
+    let rate = params.rate.clamp(0.25, 4.0);
+    let setup = Setup { seconds_per_beat: file_beat / rate, semitones: params.semitones.round() as i32, preset, looping };
+    (setup, rate)
+}
+
+fn render_midi(m: &MidiCurrent, rate: u32) -> Arc<PcmBuffer> {
+    let kit: Vec<(DrumRole, &[f32])> = m.kit.iter().map(|(r, b)| (*r, b.data.as_slice())).collect();
+    Arc::new(PcmBuffer { data: midi_audio::render(&m.clip, m.drums, &kit, &m.setup, rate), rate })
+}
+
+/// What a voice playing a rendered MIDI file is given: it plays as is, with the click on its beats.
+fn midi_voice_params(setup: &Setup) -> ProcessParams {
+    ProcessParams { beat: Some(setup.seconds_per_beat), ..Default::default() }
 }
 
 /// The Lab's progression while it plays.
@@ -521,6 +572,9 @@ struct EngineThread {
     last_sound: Instant,
     current: Option<Current>,
     progression: Option<Progression>,
+    midi_voice: Preset,
+    /// MIDI files read lately, by path and modified time.
+    clips: VecDeque<(PathBuf, Option<SystemTime>, Arc<Clip>)>,
 }
 
 fn build_stream<T>(device: &cpal::Device, config: &cpal::StreamConfig, mixer: Arc<Mutex<Mixer>>, events: Sender<MixEvent>) -> Result<cpal::Stream, String>
@@ -606,6 +660,8 @@ impl EngineThread {
             last_sound: Instant::now(),
             current: None,
             progression: None,
+            midi_voice: Preset::Keys,
+            clips: VecDeque::new(),
         }
     }
 
@@ -659,13 +715,14 @@ impl EngineThread {
         let mut m = self.mixer.lock();
         let ev = match m.current() {
             Some(v) => {
-                let sr = v.src.rate as f64;
+                // Seconds of the file per frame.
+                let sr = v.src.rate as f64 / v.time_scale;
                 PlaybackEvent {
                     id: Some(v.id),
                     state,
                     timeline: v.pos / sr,
                     length: v.src.frames as f64 / sr,
-                    rate: v.speed(),
+                    rate: v.speed() * v.time_scale,
                     reverse: v.src.reverse,
                     region_start: v.src.start as f64 / sr,
                     region_end: v.src.end as f64 / sr,
@@ -709,10 +766,11 @@ impl EngineThread {
         let Some(cur) = &self.current else { return };
         let shaped = Arc::new(shape(&cur.raw.data, cur.raw.rate, &cur.params));
         let start = match at {
-            Some(t) => shaped.frame_for(t.clamp(shaped.start as f64 / shaped.rate as f64, shaped.end as f64 / shaped.rate as f64)),
+            Some(t) => shaped.frame_for((t / cur.time_scale).clamp(shaped.start as f64 / shaped.rate as f64, shaped.end as f64 / shaped.rate as f64)),
             None => 0.0,
         };
         let mut voice = Voice::new(cur.id, shaped, cur.params.clone(), start, cur.looping);
+        voice.time_scale = cur.time_scale;
         if paused {
             voice.target = 0.0;
         }
@@ -723,22 +781,74 @@ impl EngineThread {
 
     fn current_time(&mut self) -> Option<(f64, bool)> {
         let mut m = self.mixer.lock();
-        m.current().map(|v| (v.src.original_time(v.pos), v.target == 0.0))
+        m.current().map(|v| (v.src.original_time(v.pos) * v.time_scale, v.target == 0.0))
     }
 
-    fn play(&mut self, id: i64, path: PathBuf, start: Option<f64>, looping: bool, params: ProcessParams) {
+    fn play(&mut self, id: i64, path: PathBuf, start: Option<f64>, looping: bool, params: ProcessParams, midi: Option<MidiPlay>) {
         if self.output.is_none() {
             self.open_output();
         }
         let Some(rate) = self.output_rate() else { return };
-        match self.buffer_for(&path, rate) {
-            Ok(raw) => {
-                self.current = Some(Current { id, raw, params, looping });
+        let current = match midi {
+            Some(m) => self.midi_current(id, &path, looping, params, m, rate),
+            None => self.buffer_for(&path, rate).map(|raw| Current { id, raw, params, looping, time_scale: 1.0, midi: None }),
+        };
+        match current {
+            Ok(c) => {
+                self.current = Some(c);
                 self.restart(start, false);
                 self.emit_state("playing");
             }
             Err(e) => self.emit_error(Some(id), &format!("Can't play this file: {e}")),
         }
+    }
+
+    fn clip_for(&mut self, path: &Path) -> Result<Arc<Clip>, String> {
+        let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        if let Some((_, _, c)) = self.clips.iter().find(|(p, m, _)| p == path && *m == mtime) {
+            return Ok(c.clone());
+        }
+        let clip = Arc::new(midi::read_file(path)?);
+        self.clips.push_front((path.to_path_buf(), mtime, clip.clone()));
+        self.clips.truncate(16);
+        Ok(clip)
+    }
+
+    /// A MIDI file rendered for playing: its notes on the chosen voice, its drums on the kit's one-shots.
+    fn midi_current(&mut self, id: i64, path: &Path, looping: bool, params: ProcessParams, m: MidiPlay, rate: u32) -> Result<Current, String> {
+        let clip = self.clip_for(path)?;
+        let drums = Drums::of(&clip, m.category.as_deref());
+        let used: HashSet<DrumRole> = clip.notes.iter().filter(|n| drums.is_drum(n)).map(|n| DrumRole::of(n.key)).collect();
+        let kit = m
+            .kit
+            .into_iter()
+            .filter(|(role, _)| used.contains(role))
+            // A one-shot that can't be read leaves its drum silent rather than the whole preview.
+            .filter_map(|(role, p)| self.buffer_for(&p, rate).ok().map(|b| (role, b)))
+            .collect();
+        let (setup, time_scale) = midi_setup(&clip, &params, looping, self.midi_voice);
+        let midi = MidiCurrent { clip, drums, kit, requested: params, setup };
+        Ok(Current { id, raw: render_midi(&midi, rate), params: midi_voice_params(&setup), looping, time_scale, midi: Some(midi) })
+    }
+
+    /// Renders the MIDI file that's playing again when the tempo, pitch, voice or looping changed,
+    /// and carries on from the same place.
+    fn refresh_midi(&mut self) {
+        let Some(rate) = self.output_rate() else { return };
+        let Some((t, paused)) = self.current_time() else { return };
+        let voice = self.midi_voice;
+        let Some(cur) = self.current.as_mut() else { return };
+        let Some(m) = cur.midi.as_mut() else { return };
+        let (setup, time_scale) = midi_setup(&m.clip, &m.requested, cur.looping, voice);
+        if setup == m.setup && time_scale == cur.time_scale {
+            return;
+        }
+        m.setup = setup;
+        cur.raw = render_midi(m, rate);
+        cur.params = midi_voice_params(&setup);
+        cur.time_scale = time_scale;
+        self.restart(Some(t), paused);
+        self.emit_state_if_active();
     }
 
     fn emit_state_if_active(&self) {
@@ -753,6 +863,11 @@ impl EngineThread {
 
     fn set_params(&mut self, params: ProcessParams) {
         let Some(cur) = self.current.as_mut() else { return };
+        if let Some(m) = cur.midi.as_mut() {
+            m.requested = params;
+            self.refresh_midi();
+            return;
+        }
         let old = std::mem::replace(&mut cur.params, params.clone());
         let Some((t, paused)) = self.current_time() else { return };
         let same_kind = self.mixer.lock().current().map(|v| v.render.kind()) == Some(render_kind(&params));
@@ -858,7 +973,7 @@ impl EngineThread {
 
     fn handle(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::Play { id, path, start, looping, params } => self.play(id, path, start, looping, params),
+            Cmd::Play { id, path, start, looping, params, midi } => self.play(id, path, start, looping, params, midi),
             Cmd::Pause => {
                 if let Some(v) = self.mixer.lock().current() {
                     v.target = 0.0;
@@ -883,11 +998,20 @@ impl EngineThread {
             Cmd::SetLoop(looping) => {
                 if let Some(c) = self.current.as_mut() {
                     c.looping = looping;
+                    // A MIDI file's last notes ring into its start only when it loops.
+                    if c.midi.is_some() {
+                        self.refresh_midi();
+                        return;
+                    }
                 }
                 if let Some(v) = self.mixer.lock().current() {
                     v.looping = looping;
                 }
                 self.emit_state_if_active();
+            }
+            Cmd::SetMidiVoice(preset) => {
+                self.midi_voice = preset;
+                self.refresh_midi();
             }
             Cmd::SetParams(params) => self.set_params(params),
             Cmd::SetClick(on) => {
@@ -1021,6 +1145,30 @@ mod tests {
         assert!((rms - 0.354).abs() < 0.02, "{rms}");
         let same = to_stereo(&[0.1, 0.2, 0.3, 0.4], 2, 48_000, 48_000).unwrap();
         assert_eq!(same.data, vec![0.1, 0.2, 0.3, 0.4]);
+    }
+
+    #[test]
+    fn midi_plays_its_beats_at_the_tempo_heard_and_reports_file_time() {
+        let clip = Clip { notes: Vec::new(), tempo: Some(100.0), beats: 8.0, bar_beats: 4.0, tracks: 1 };
+        // From 100 to 120 BPM, up a whole tone: as `computeProcessing` sends it.
+        let p = ProcessParams { rate: 1.2, semitones: 2.0, beat: Some(0.6), ..Default::default() };
+        let (setup, time_scale) = midi_setup(&clip, &p, true, Preset::Pad);
+        assert!((setup.seconds_per_beat - 0.5).abs() < 1e-12);
+        assert_eq!((setup.semitones, setup.preset, setup.looping, time_scale), (2, Preset::Pad, true, 1.2));
+        // No tempo from the UI: the file's own.
+        let (setup, time_scale) = midi_setup(&clip, &ProcessParams::default(), false, Preset::Keys);
+        assert!((setup.seconds_per_beat - 0.6).abs() < 1e-12);
+        assert_eq!(time_scale, 1.0);
+
+        // Rendered at 120 BPM, eight beats take four seconds; the voice reports them as the file's 4.8.
+        let m = MidiCurrent { clip: Arc::new(clip), drums: Drums::None, kit: Vec::new(), requested: p.clone(), setup: midi_setup(&Clip { tempo: Some(100.0), beats: 8.0, bar_beats: 4.0, ..Default::default() }, &p, true, Preset::Keys).0 };
+        let raw = render_midi(&m, 48_000);
+        assert_eq!(raw.data.len(), 2 * 4 * 48_000);
+        let mut v = Voice::new(1, Arc::new(shape(&raw.data, 48_000, &midi_voice_params(&m.setup))), midi_voice_params(&m.setup), 0.0, true);
+        v.time_scale = 1.2;
+        let file_seconds = v.src.frames as f64 / (v.src.rate as f64 / v.time_scale);
+        assert!((file_seconds - 4.8).abs() < 1e-9);
+        assert_eq!(v.beat(), Some(0.5), "the click follows the beats heard");
     }
 
     #[test]

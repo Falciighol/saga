@@ -10,6 +10,28 @@ use std::sync::LazyLock;
 pub enum Kind {
     OneShot = 0,
     Loop = 1,
+    /// A MIDI file: notes, not audio. Set by the file type alone, never guessed.
+    Midi = 2,
+}
+
+impl Kind {
+    /// From the stored `kind` column.
+    pub fn from_db(v: i64) -> Kind {
+        match v {
+            1 => Kind::Loop,
+            2 => Kind::Midi,
+            _ => Kind::OneShot,
+        }
+    }
+
+    /// The name the frontend uses (`Kind` in types.ts).
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::OneShot => "oneshot",
+            Kind::Loop => "loop",
+            Kind::Midi => "midi",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,6 +172,10 @@ pub const CATEGORIES: &[(&str, &[&str])] = &[
     ),
     // Melodic loops that don't say which instrument plays them.
     ("Melody", &["melody", "melodies", "melodic", "hook", "hooks", "motif"]),
+    // MIDI files only, so no words: audio named "chords" or "arp" stays Synth. `midi::category`
+    // picks these for MIDI files.
+    ("Chords", &[]),
+    ("Arp", &[]),
     (
         "Drums",
         &[

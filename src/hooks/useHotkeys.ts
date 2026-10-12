@@ -7,7 +7,7 @@ import { usePlayer } from "../store/player";
 import { usePrefs } from "../store/prefs";
 import { editFor, stepPitch, useEdits, useProject } from "../store/project";
 import { useTapTempo } from "../components/ProjectControls";
-import { findSimilar, removeFromCollection, renameTargets, reveal, toggleLoop } from "../lib/actions";
+import { findSimilar, openEditor, removeFromCollection, renameTargets, reveal, toggleLoop } from "../lib/actions";
 import { stepScale } from "../lib/scale";
 import { auditionChord, chordNotes, labScale, playChord, playScale, stopNotes, stopProgression, toggleProgression, useLab } from "../store/lab";
 import { scaleChords } from "../lib/theory";
@@ -197,7 +197,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         browse.toggleFavorite(row);
       } else if ((e.key === "e" || e.key === "E") && row && !ui.mini) {
         if (editing) useEditor.getState().close();
-        else useEditor.getState().open(row.id);
+        else openEditor(row);
       } else if ((e.key === "m" || e.key === "M") && !ui.mini && !editing) {
         ui.toggleView();
       } else if ((e.key === "h" || e.key === "H") && !ui.mini) {
@@ -205,7 +205,8 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       } else if ((e.key === "g" || e.key === "G") && row && !ui.mini) {
         findSimilar(row);
       } else if ((e.key === "r" || e.key === "R") && e.shiftKey) {
-        if (row) useEdits.getState().update(row.id, { reverse: !editFor(row.id).reverse });
+        // A MIDI file plays forwards only.
+        if (row && row.kind !== "midi") useEdits.getState().update(row.id, { reverse: !editFor(row.id).reverse });
       } else if (e.key === "r" || e.key === "R") {
         stepRecording();
       } else if (e.key === "[" || e.key === "]") {

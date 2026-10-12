@@ -1,6 +1,6 @@
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AudioLines, Copy, FolderSearch, FolderPlus, Gauge, KeyRound, ListMinus, Music2, Pause, PenLine, Play, Plus, Star, X } from "lucide-react";
+import { AudioLines, Copy, Drum, FolderSearch, FolderPlus, Gauge, KeyRound, ListMinus, Music2, Pause, PenLine, Play, Plus, Star, X } from "lucide-react";
 import { create } from "zustand";
 import type { MenuItem } from "../components/Menu";
 import { usePrompt } from "../components/Prompt";
@@ -9,13 +9,14 @@ import { targetIds, targetRows, useBrowse } from "../store/browse";
 import { useLab } from "../store/lab";
 import { useLibrary } from "../store/library";
 import { useEditor } from "../store/editor";
-import { shouldLoop, usePlayer } from "../store/player";
+import { playerPosition, shouldLoop, usePlayer } from "../store/player";
 import { usePrefs } from "../store/prefs";
 import { isTake, useRecord } from "../store/record";
 import { useSimilar } from "../store/similar";
 import { useUi } from "../store/ui";
 import { toast } from "../store/toasts";
-import { api, errorMessage } from "./api";
+import { api, errorMessage, type SynthPreset } from "./api";
+import { DRUM_LABELS, DRUM_ROLES } from "./midi";
 import { computeProcessing } from "./processing";
 import { fileFor } from "./renders";
 import { editFor, useProject } from "../store/project";
@@ -23,7 +24,7 @@ import { modKey, revealLabel } from "./platform";
 import { keyName } from "./keys";
 import { useRename } from "../components/Rename";
 import { COLLECTION_COLORS } from "./theme";
-import type { KeyChange, SampleRow, TempoChange } from "./types";
+import type { DrumRole, KeyChange, KitSlot, SampleRow, TempoChange } from "./types";
 
 // ---- dragging samples out to a DAW or Finder ----
 
@@ -240,7 +241,7 @@ export function pickedMenu(): MenuItem[] {
  *  which would otherwise keep the sample from repeating. */
 export function toggleLoop(row: SampleRow) {
   const next = !shouldLoop(row);
-  usePrefs.getState().set({ ...(row.kind === "loop" ? { loopLoops: next } : { loopShots: next }), ...(next ? { playNext: false } : {}) });
+  usePrefs.getState().set({ ...(row.kind === "oneshot" ? { loopShots: next } : { loopLoops: next }), ...(next ? { playNext: false } : {}) });
   const player = usePlayer.getState();
   if (player.id === row.id) player.setLooping(next);
 }
@@ -283,6 +284,50 @@ export async function playNextAfter(id: number | null) {
   }
 }
 
+/** What Find similar, the editor and the key finder say about a MIDI file: they work from the sound. */
+export const NOT_FOR_MIDI = "Not for MIDI files yet";
+
+/** Opens the editor on a sample; a MIDI file has nothing for it to edit yet. */
+export function openEditor(row: SampleRow) {
+  if (row.kind === "midi") toast(NOT_FOR_MIDI, "info");
+  else useEditor.getState().open(row.id);
+}
+
+/** The voice MIDI files' notes play on; one that's playing changes at once. */
+export function setMidiVoice(preset: SynthPreset) {
+  usePrefs.getState().set({ midiVoice: preset });
+  // Harmless if it fails: the next MIDI file played takes the setting anyway.
+  api.setMidiVoice(preset).catch(() => {});
+}
+
+/** Plays the sample again from where it is, so a MIDI file picks up a new drum kit. */
+function replayIfPlaying(row: SampleRow) {
+  const s = usePlayer.getState();
+  if (s.id === row.id && s.status === "playing") s.play(row, playerPosition(s));
+}
+
+/** Sets the one-shot a drum sound plays in MIDI previews (null: Saga's choice). Returns the kit as it is now. */
+export async function setMidiKit(role: DrumRole, sampleId: number | null): Promise<KitSlot[] | null> {
+  try {
+    const slots = await api.setMidiKit(role, sampleId);
+    const playing = usePlayer.getState().row;
+    if (playing?.kind === "midi") replayIfPlaying(playing);
+    return slots;
+  } catch (e) {
+    toast(errorMessage(e));
+    return null;
+  }
+}
+
+/** "Use for MIDI drums ›" on a one-shot: the drum sound it plays when MIDI files preview. */
+export function midiDrumsSubmenu(row: SampleRow): MenuItem[] {
+  return DRUM_ROLES.map((role) => ({
+    label: DRUM_LABELS[role],
+    onSelect: () =>
+      void setMidiKit(role, row.id).then((slots) => slots && toast(`${row.name} plays the ${DRUM_LABELS[role].toLowerCase()} in MIDI files`, "info")),
+  }));
+}
+
 /** Opens a Lab tool on this sample: the key finder, or the tuner for a one-shot. */
 export function openInLab(row: SampleRow, index: number, tool: "finder" | "tempo") {
   useBrowse.getState().selectRow(row, index, { play: false });
@@ -294,6 +339,10 @@ export function openInLab(row: SampleRow, index: number, tool: "finder" | "tempo
 /** Shows the sound map with the samples that sound most like this one. An unsaved take isn't on the map, so it's
  *  compared the way a dropped file is. */
 export function findSimilar(row: SampleRow) {
+  if (row.kind === "midi") {
+    toast(NOT_FOR_MIDI, "info");
+    return;
+  }
   if (useUi.getState().mini) useUi.getState().setMini(false);
   useUi.getState().setView("map");
   if (isTake(row)) useSimilar.getState().fromFile(row.path, "Unsaved take");
@@ -399,6 +448,7 @@ export function sampleMenu(row: SampleRow, index: number): MenuItem[] {
   const player = usePlayer.getState();
   const playing = player.id === row.id && player.status === "playing";
   const view = browse.view;
+  const midi = row.kind === "midi";
   return [
     {
       label: playing ? "Pause" : "Play",
@@ -415,9 +465,15 @@ export function sampleMenu(row: SampleRow, index: number): MenuItem[] {
       hint: "F",
       onSelect: () => browse.toggleFavorite(row),
     },
-    { label: "Find similar sounds", icon: <SimilarIcon size={14} />, hint: "G", onSelect: () => findSimilar(row) },
-    { label: "Find its key", icon: <Music2 size={14} />, onSelect: () => openInLab(row, index, "finder") },
-    ...(row.kind === "oneshot" ? [{ label: "Tune it to the key", icon: <AudioLines size={14} />, onSelect: () => openInLab(row, index, "tempo") } as MenuItem] : []),
+    // Both listen to the sound, which a MIDI file doesn't have.
+    { label: "Find similar sounds", icon: <SimilarIcon size={14} />, hint: "G", disabled: midi, onSelect: () => findSimilar(row) },
+    { label: "Find its key", icon: <Music2 size={14} />, disabled: midi, onSelect: () => openInLab(row, index, "finder") },
+    ...(row.kind === "oneshot"
+      ? [
+          { label: "Tune it to the key", icon: <AudioLines size={14} />, onSelect: () => openInLab(row, index, "tempo") } as MenuItem,
+          { label: "Use for MIDI drums", icon: <Drum size={14} />, submenu: midiDrumsSubmenu(row) } as MenuItem,
+        ]
+      : []),
     { label: "Add to collection", icon: <FolderPlus size={14} />, submenu: collectionSubmenu([row.id]) },
     "separator",
     { label: "Key", icon: <KeyRound size={14} />, submenu: keySubmenu([row.id], [row]) },

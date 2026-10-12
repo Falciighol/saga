@@ -2,8 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Aspect,
+  ClipView,
   Collection,
   DirNode,
+  DrumRole,
   Facets,
   FileDates,
   FolderCandidate,
@@ -12,6 +14,7 @@ import type {
   InstalledFont,
   KeyChange,
   Kind,
+  KitSlot,
   LibraryStats,
   MapLayout,
   MapMatches,
@@ -135,6 +138,14 @@ export const api = {
   /** Writes a progression as a MIDI clip for dragging out; returns its path. */
   saveMidi: (notes: Sequence["notes"], beats: number, bpm: number, name: string, label: string) =>
     invoke<string>("save_midi", { notes, beats, bpm, name, label }),
+  /** A MIDI file's notes and drum hits, for the preview's note view. */
+  midiClip: (id: number) => invoke<ClipView>("midi_clip", { id }),
+  /** The one-shot each drum sound plays in MIDI previews, and the others that could. */
+  midiKit: () => invoke<KitSlot[]>("midi_kit"),
+  /** Picks the one-shot a drum sound plays (null: Saga's choice); returns the kit as it is now. */
+  setMidiKit: (role: DrumRole, sampleId: number | null) => invoke<KitSlot[]>("set_midi_kit", { role, sampleId }),
+  /** The voice MIDI files' notes play on. */
+  setMidiVoice: (preset: SynthPreset) => invoke<void>("set_midi_voice", { preset }),
   /** A render of the processed sample. Made ahead of time it waits in Saga's cache; `keep` puts it in the saved sounds folder. */
   renderSample: (id: number, params: ProcessParams, label: string, keep: boolean) => invoke<string>("render_sample", { id, params, label, keep }),
   rendersUsage: () => invoke<RendersUsage>("renders_usage"),

@@ -45,7 +45,7 @@ export function useLoopOn(row: Pick<SampleRow, "kind"> | null): boolean {
 
 function loopsIn(p: Pick<PrefValues, "playNext" | "loopLoops" | "loopShots">, row: Pick<SampleRow, "kind">): boolean {
   if (p.playNext) return false;
-  return row.kind === "loop" ? p.loopLoops : p.loopShots;
+  return row.kind === "oneshot" ? p.loopShots : p.loopLoops;
 }
 
 export function paramsFor(row: SampleRow): ProcessParams {

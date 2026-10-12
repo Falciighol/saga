@@ -2,7 +2,7 @@
 //!
 //! Besides free words, the search box understands:
 //! `bpm:120-128`, `bpm:>140`, `key:Am`, `key:Am+` (with compatible keys), `key:8A`,
-//! `is:loop`, `is:oneshot`, `is:fav`, `is:mono`, `is:stereo`, `cat:kick`, `tag:warm`,
+//! `is:loop`, `is:oneshot`, `is:midi`, `is:fav`, `is:mono`, `is:stereo`, `cat:kick`, `tag:warm`,
 //! `-tag:808`, `len:<2s`, `len:1-4s`, `ext:wav` and `-word` to exclude a word.
 
 use crate::keys::{fitting_keys, parse_user_key, pc_mask, scale_notes, Key, Mode, MIN_SCALE_FIT};
@@ -151,6 +151,7 @@ pub fn parse_search(base: &Filters) -> ParsedSearch {
                 match value.to_ascii_lowercase().as_str() {
                     "loop" | "loops" => f.kind = Some("loop".into()),
                     "oneshot" | "oneshots" | "one-shot" | "shot" | "hit" => f.kind = Some("oneshot".into()),
+                    "midi" | "mid" => f.kind = Some("midi".into()),
                     "fav" | "favs" | "favorite" | "favourite" | "starred" => f.favorites = true,
                     "mono" => f.channels = Some(1),
                     "stereo" => f.channels = Some(2),
@@ -158,14 +159,20 @@ pub fn parse_search(base: &Filters) -> ParsedSearch {
                 }
                 known.then_some(())
             }
-            "cat" | "category" => CATEGORIES
-                .iter()
-                .find(|(name, words)| name.eq_ignore_ascii_case(value) || words.contains(&value.to_lowercase().as_str()))
-                .map(|(name, _)| {
+            "cat" | "category" => {
+                // The category of that name, and the first one using it as a word: `cat:chords`
+                // finds MIDI chords and audio named "chords" (which is Synth) alike.
+                let word = value.to_lowercase();
+                let named = CATEGORIES.iter().find(|(name, _)| name.eq_ignore_ascii_case(value));
+                let worded = CATEGORIES.iter().find(|(_, words)| words.contains(&word.as_str()));
+                let found: Vec<&str> = named.into_iter().chain(worded).map(|(name, _)| *name).collect();
+                for name in &found {
                     if !f.categories.iter().any(|c| c == name) {
                         f.categories.push(name.to_string());
                     }
-                }),
+                }
+                (!found.is_empty()).then_some(())
+            }
             "tag" => {
                 let t = normalize_tag(value);
                 (!t.is_empty()).then(|| if neg { f.exclude_tags.push(t) } else { f.tags.push(t) })
@@ -231,7 +238,10 @@ pub fn build_where(p: &ParsedSearch, omit: Omit, now: i64) -> Where {
         match f.kind.as_deref() {
             Some("loop") => w.push("s.kind = 1".into()),
             Some("oneshot") => w.push("s.kind = 0".into()),
-            _ => {}
+            Some("midi") => w.push("s.kind = 2".into()),
+            // "All" means all audio: MIDI files have their own tab, so a search for a kick never
+            // turns up a drum pattern.
+            _ => w.push("s.kind != 2".into()),
         }
     }
     if omit != Omit::Categories && !f.categories.is_empty() {

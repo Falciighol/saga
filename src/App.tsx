@@ -68,6 +68,7 @@ export default function App() {
     api.progress().then((p) => useLibrary.getState().setProgress(p)).catch(() => {});
     void initDragIcon();
     void api.setVolume(usePrefs.getState().volume);
+    void api.setMidiVoice(usePrefs.getState().midiVoice);
     startBrowsing();
     const stopParamsSync = startParamsSync();
     const stopUpdateChecks = startUpdateChecks();

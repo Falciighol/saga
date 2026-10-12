@@ -21,7 +21,7 @@ component / store
   ↳ faked by src/dev/mockBackend.ts for `npm run dev` in a browser
 ```
 
-- Today there are 83 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
+- Today there are 87 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
   that way. Steps for adding a command are in [ipc-contract.md](ipc-contract.md).
 - Argument names: Tauri turns camelCase JS keys into snake_case Rust parameters
   (`sourceId` → `source_id`). Struct payloads use `#[serde(rename_all = "camelCase")]`.
@@ -85,11 +85,21 @@ Rust: audio.rs (live voices) and render.rs (offline), both on dsp.rs
 Changing `ProcessParams` means changing processing.ts, dsp.rs, the `ipc_tests` bodies and the
 mock, all together.
 
+MIDI files take the same path with their own branch: `computeProcessing` → `midiProcessing` (whole
+semitones, the project tempo in beats, no half/double time). `api.play` makes `commands::play` add
+the kit (`kit::sounds`) and the row's category, and audio.rs `midi_current` renders the file to
+audio with `midi_audio::render` at `midi_setup`'s tempo and pitch; the voice reports positions in
+seconds at the file's own tempo (`Voice::time_scale`). `render_sample` on a MIDI row writes a `.mid`
+through `render::render_midi_to` → `midi::rewrite`, keyed by `midi_render_key`.
+
 ## 5. Store → side-effect links
 
 | Action | Also does |
 | --- | --- |
-| `useUi.setView(v)` | closes the editor (`useEditor.close`) |
+| `useUi.setView(v)` | closes the editor (`useEditor.close`); opening the map from the MIDI tab goes back to All (MIDI files aren't on it) |
+| `useBrowse.setKind(k)` | crossing between MIDI and the audio tabs clears the category chips; into MIDI it also clears the channels, format and sample-rate filters |
+| `setMidiVoice(p)` (actions) | writes `prefs.midiVoice`, then `api.setMidiVoice` (a playing MIDI file renders again); also sent once at startup in `App.tsx` |
+| `setMidiKit(role, id)` (actions) | `api.setMidiKit`, then plays a playing MIDI file again from where it is, so it picks up the new one-shot |
 | `useUi.toggleView` / `toggleLab` | `setView` between list and map, or list and lab |
 | `useUi.setMini(true)` | closes the editor, then `api.setWindowMode(mini, prefs.miniOnTop)` |
 | `useUi.setOnTop` | writes `prefs.miniOnTop`, then calls `setWindowMode` if mini |
@@ -128,6 +138,10 @@ whether an action applies to the picked set or the selected row. `editFor` / `us
 | `progressions.ts` | `sequence.rs`, `midi.rs` | a progression as played and as a MIDI clip |
 | `changelog.ts` `parseChangelog`, `isKeys` | `scripts/changelog.mjs` `section`, `isKeys` | CHANGELOG.md headings and key spelling (Node, not Rust) |
 | `types.ts` `RecordSource`, `TakeOptions`, `TakeStatus`, `RecordSources`… | `capture.rs`, `takes.rs`, `commands.rs` `RecordSettings` | the Record panel's sources, options, live status and settings |
+| `processing.ts` `midiProcessing` | `render.rs` `midi_change`, `audio.rs` `midi_setup` | how a MIDI file is heard and written: whole semitones, `beat`/`rate` → the tempo |
+| `lib/midi.ts` `parseRoll`, `DRUM_ROLES`; `mockMidi.ts` `encodeRoll` | `midi.rs` `roll`, `DrumRole::ALL` | the list's piano roll bytes and the drum order they count in |
+| `types.ts` `ClipView`, `ClipNote`, `DrumRole`, `KitSlot`, `KitSample` | `midi.rs`, `kit.rs`, `model.rs` | a MIDI file's notes and the drum kit |
+| `TypeBar.tsx` `MIDI_ORDER` | `midi.rs` `NAME_CATEGORIES`, `notes_category`; `meta.rs` `Chords`, `Arp` | the categories MIDI files get |
 
 Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it here.
 
@@ -141,7 +155,8 @@ Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it 
 | `saga-lab` | localStorage (`store/lab.ts`, `partialize` whitelist) | Lab tool, scale, sketch, ideas |
 | per-sample edits | memory only (`useEdits`) | gone on restart, by design |
 | `library.db` | `app_data_dir` (SQLite + FTS5, `db.rs`) | schema in `SCHEMA`, new `samples` columns in `ADDED_COLUMNS` |
-| DB `settings` table | `output_device`, `saved_sounds_dir` (`SAVED_SOUNDS_SETTING`), `excluded_folder_names` (`EXCLUDED_NAMES_SETTING`, JSON), `take_format`, `takes_retention`, `record_shortcut` (`capture.rs` constants) | backend-owned settings |
+| DB `settings` table | `output_device`, `saved_sounds_dir` (`SAVED_SOUNDS_SETTING`), `excluded_folder_names` (`EXCLUDED_NAMES_SETTING`, JSON), `take_format`, `takes_retention`, `record_shortcut` (`capture.rs` constants), `midi_kit` (`kit::MIDI_KIT_SETTING`, JSON drum sound → sample id) | backend-owned settings |
+| MIDI preview voice | `saga-prefs` `midiVoice`, sent to the engine (`set_midi_voice`) | a UI preference the engine needs for rendering |
 | unsaved takes | `app_data_dir/Takes` (a hidden source, `sources.hidden = 1`, kept out of every browse query by `db::VISIBLE`), `Takes/.incoming` while recording | cleared only as Settings › Recording says, always to the Trash |
 | saved takes | `<saved root>/Recordings`, a library folder like Variations | never auto-deleted |
 | scratch renders | `app_cache_dir/renders` | pruned (`SCRATCH_MAX_AGE` 7 days, `SCRATCH_MAX_BYTES` 500 MB) |

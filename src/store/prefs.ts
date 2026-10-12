@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { SynthPreset } from "../lib/api";
 import type { MonoChoice, SansChoice } from "../lib/fonts";
 import type { Accent, ThemePref } from "../lib/theme";
 import type { ColumnPref } from "../lib/listColumns";
@@ -35,6 +36,8 @@ export interface PrefValues {
   loopLoops: boolean;
   /** Loop one-shots while previewing. */
   loopShots: boolean;
+  /** The Lab voice MIDI files' notes play on in previews (drums play one-shots from the library). */
+  midiVoice: SynthPreset;
   mapColor: MapColor;
   mapArrange: MapArrange;
   mapDrag: MapDrag;
@@ -88,6 +91,7 @@ export const DEFAULT_PREFS: PrefValues = {
   playNext: false,
   loopLoops: true,
   loopShots: false,
+  midiVoice: "keys",
   mapColor: "category",
   mapArrange: "timbre",
   mapDrag: "audition",

@@ -86,9 +86,9 @@ export function fmtSeconds(s: number): string {
 /** Marks values detected from the audio, which are estimates. */
 export const ESTIMATE = "≈";
 
-/** Whether a sample's tempo is worth showing: a loop's, or one set by hand. */
+/** Whether a sample's tempo is worth showing: a loop's or a MIDI file's, or one set by hand. */
 export function hasTempo(row: { kind: string; bpm: number | null; bpmSource: string | null }): boolean {
-  return !!row.bpm && (row.kind === "loop" || row.bpmSource === "user");
+  return !!row.bpm && (row.kind === "loop" || row.kind === "midi" || row.bpmSource === "user");
 }
 
 /** A loop's tempo for lists: "124", "≈123.8" when detected, or "—". */
@@ -114,14 +114,15 @@ export function soundSummary(row: {
   return [row.category ?? "Uncategorized", fmtLength(row.duration), keyText(row), fmtDb(row.loudness, "LUFS") || fmtDb(row.peakDb, "dB peak")].filter(Boolean).join(" · ");
 }
 
-export function sourceHint(what: "Tempo" | "Key", source: string | null): string | undefined {
+/** Where a value came from, for tooltips. `midi`: the row is a MIDI file, whose estimates come from its notes. */
+export function sourceHint(what: "Tempo" | "Key", source: string | null, midi = false): string | undefined {
   switch (source) {
     case "metadata":
-      return `${what} from the file's loop data`;
+      return midi ? `${what} from the MIDI file` : `${what} from the file's loop data`;
     case "name":
       return `${what} from the file name`;
     case "audio":
-      return `${what} detected from the audio — worth checking`;
+      return midi ? `${what} worked out from the notes — worth checking` : `${what} detected from the audio — worth checking`;
     case "user":
       return `${what} set by you`;
     default:

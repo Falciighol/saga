@@ -188,6 +188,9 @@ function finishTake(s: Session, rearm: boolean) {
     playCount: 0,
     created: now,
     added: now,
+    beats: null,
+    barBeats: null,
+    roll: null,
   };
   TAKES.unshift(row);
   void emit("take-landed", { id, recovered: false });

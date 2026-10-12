@@ -32,6 +32,14 @@ pub struct AudioInfo {
     pub sound: Option<Sound>,
 }
 
+/// What reading a file gave: an audio file's analysis, or a MIDI file's notes summed up.
+#[derive(Debug, Clone)]
+pub enum Analyzed {
+    /// Boxed: a sound's description is far larger than a MIDI file's summary.
+    Audio(Box<AudioInfo>),
+    Midi(crate::midi::MidiInfo),
+}
+
 pub fn analyze(path: &Path) -> Result<AudioInfo, String> {
     let mut blocks: Vec<f32> = Vec::new();
     let mut block_size = 0usize;

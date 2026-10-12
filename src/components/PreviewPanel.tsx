@@ -1,9 +1,12 @@
 import { Download, FolderPlus, FolderSearch, ListEnd, Minus, Pause, Play, Plus, Repeat, SlidersHorizontal, Star, Trash2, Volume2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useElementSize } from "../hooks/useElementSize";
+import { useMidiClip } from "../hooks/useMidiClip";
 import { usePalette } from "../hooks/useTheme";
-import { askProjectKey, collectionSubmenu, dragOut, dragSample, findSimilar, keySubmenu, reveal, setPlayNext, tempoSubmenu, toggleLoop } from "../lib/actions";
+import { askProjectKey, collectionSubmenu, dragOut, dragSample, findSimilar, keySubmenu, NOT_FOR_MIDI, openEditor, reveal, setPlayNext, tempoSubmenu, toggleLoop } from "../lib/actions";
 import { api, errorMessage } from "../lib/api";
 import { barsCount, ESTIMATE, fmtBpm, fmtChannels, fmtClock, fmtDb, fmtRate, hasTempo, sourceHint } from "../lib/format";
+import { midiFacts, parseRoll } from "../lib/midi";
 import { modKey, revealLabel } from "../lib/platform";
 import { projectKeyLabel } from "../lib/keys";
 import { DEFAULT_EDIT, keyLabel, type Processing } from "../lib/processing";
@@ -12,13 +15,13 @@ import { usePixelRatio } from "../lib/scale";
 import type { SampleRow } from "../lib/types";
 import { decodePeaks, setupCanvas, toBars } from "../lib/waveform";
 import { useBrowse } from "../store/browse";
-import { useEditor } from "../store/editor";
 import { isTake, useIsTake, useRecord } from "../store/record";
 import { playerPosition, shouldLoop, timelinePosition, useLoopOn, usePlayer } from "../store/player";
 import { usePrefs } from "../store/prefs";
 import { pitchStep, stepPitch, useEdit, useEdits, useProject } from "../store/project";
 import { toast } from "../store/toasts";
 import { openMenuBelow, type MenuItem } from "./Menu";
+import { KitButton, MidiSound, NoteView } from "./NoteView";
 import { Popover } from "./Popover";
 import { cx, Divider, IconButton, SectionLabel, Switch } from "./ui";
 import { SimilarIcon } from "./ViewToggle";
@@ -34,24 +37,6 @@ export function useElementWidth<T extends HTMLElement>() {
     return () => ro.disconnect();
   }, []);
   return [ref, width] as const;
-}
-
-/** Like useElementWidth, for things that also give way vertically (the preview waveform). */
-function useElementSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => {
-      const width = Math.floor(e.contentRect.width);
-      const height = Math.floor(e.contentRect.height);
-      setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, size] as const;
 }
 
 export function ReverseIcon({ size = 16 }: { size?: number }) {
@@ -567,6 +552,11 @@ function TempoReadout({ row, processing }: { row: SampleRow; processing: Process
     );
   }
   const menu = (el: HTMLElement) => {
+    // A MIDI file plays its beats at the project tempo, so half time and stretching don't come into it.
+    if (row.kind === "midi") {
+      openMenuBelow(el, tempoSubmenu([row.id], [row]));
+      return;
+    }
     const items: MenuItem[] = [
       { label: "Half or double time, whichever fits the project", checked: edit.multiplier === "auto", onSelect: () => update(row.id, { multiplier: "auto" }) },
       { label: `Play at half time (${fmtBpm(row.bpm! / 2)})`, checked: edit.multiplier === 0.5, onSelect: () => update(row.id, { multiplier: 0.5 }) },
@@ -589,7 +579,14 @@ function TempoReadout({ row, processing }: { row: SampleRow; processing: Process
   // The speed is hidden next to the tempo when the panel is narrow, so the tooltip always carries it.
   const speed = changed ? `Playing at ×${processing.rate.toFixed(3)}${processing.mode === "repitch" ? ", like tape" : ""}. ` : "";
   const half = counted ? `Counted at ${processing.multiplier === 0.5 ? "half" : "double"} time (${fmtBpm(processing.sourceBpm!, fixed)} BPM). ` : "";
-  const about = row.bpmSource === "audio" ? `${sourceHint("Tempo", "audio")}. Half and double time, and setting it yourself, are in this menu.` : row.bpmSource === "user" ? `${sourceHint("Tempo", "user")}. Tempo options` : "Tempo options";
+  const about =
+    row.kind === "midi"
+      ? `${sourceHint("Tempo", row.bpmSource, true) ?? "Tempo"}. Click to set it yourself.`
+      : row.bpmSource === "audio"
+        ? `${sourceHint("Tempo", "audio")}. Half and double time, and setting it yourself, are in this menu.`
+        : row.bpmSource === "user"
+          ? `${sourceHint("Tempo", "user")}. Tempo options`
+          : "Tempo options";
   return (
     <button type="button" onClick={(e) => menu(e.currentTarget)} className="flex h-7 items-center gap-2 rounded-md px-1.5 hover:bg-raised" title={half + speed + about}>
       <span className="font-mono text-body whitespace-nowrap tabular">
@@ -787,26 +784,31 @@ function PreviewBody({ row, state, processing, retry, tags, short }: { row: Samp
   const edit = useEdit(row.id);
   const update = useEdits((s) => s.update);
   const reset = useEdits((s) => s.reset);
-  const openEditor = useEditor((s) => s.open);
   const take = useIsTake(row);
 
   const playing = status === "playing" || status === "loading";
   const loopOn = shouldLoop(row);
   const segments = row.dir.split("/").filter(Boolean);
+  const midi = row.kind === "midi";
+  const clip = useMidiClip(row);
+  const midiNotes = clip?.notes ?? parseRoll(row.roll);
   // Counted at the tempo the ruler and beat grid use, so half time reads the same in both places.
   const bars = barsCount(row.duration, processing.sourceBpm);
   const edited = edit !== DEFAULT_EDIT;
   // Length and loudness come before the format details, so a cut-off line loses the least useful part, and the
   // format details are hidden first when the panel narrows.
-  const meta = [
-    { text: row.ext.toUpperCase() },
-    { text: bars ? `${bars} ${bars === 1 ? "bar" : "bars"}` : "" },
-    { text: fmtDb(row.loudness, "LUFS") || fmtDb(row.peakDb, "dB peak") },
-    { text: fmtRate(row.sampleRate), detail: true },
-    { text: row.bitDepth ? `${row.bitDepth}-bit` : "", detail: true },
-    { text: fmtChannels(row.channels), detail: true },
-  ].filter((m) => m.text);
+  const meta = midi
+    ? midiFacts(row, clip).map((text) => ({ text, detail: false }))
+    : [
+        { text: row.ext.toUpperCase() },
+        { text: bars ? `${bars} ${bars === 1 ? "bar" : "bars"}` : "" },
+        { text: fmtDb(row.loudness, "LUFS") || fmtDb(row.peakDb, "dB peak") },
+        { text: fmtRate(row.sampleRate), detail: true },
+        { text: row.bitDepth ? `${row.bitDepth}-bit` : "", detail: true },
+        { text: fmtChannels(row.channels), detail: true },
+      ].filter((m) => m.text);
   const action = "flex h-8 shrink-0 items-center gap-2 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text";
+  const disabledAction = "disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text2";
   // The tempo, pitch and key labels and dividers, which come back when that group has a line to itself (see below).
   const fitLabel = "@max-[1000px]/preview:hidden @max-[820px]/preview:block @max-[560px]/preview:hidden";
   // Below these widths a labelled button keeps only its icon; the label stays for screen readers.
@@ -852,11 +854,18 @@ function PreviewBody({ row, state, processing, retry, tags, short }: { row: Samp
               Revert edits
             </button>
           )}
-          <button type="button" onClick={() => findSimilar(row)} title="Find samples that sound like this one (G)" className={cx(action, "@max-[980px]/preview:w-8 @max-[980px]/preview:justify-center @max-[980px]/preview:px-0")}>
+          {/* Both work from the sound, which a MIDI file doesn't have yet. */}
+          <button
+            type="button"
+            disabled={midi}
+            onClick={() => findSimilar(row)}
+            title={midi ? NOT_FOR_MIDI : "Find samples that sound like this one (G)"}
+            className={cx(action, disabledAction, "@max-[980px]/preview:w-8 @max-[980px]/preview:justify-center @max-[980px]/preview:px-0")}
+          >
             <SimilarIcon />
             <span className="@max-[980px]/preview:sr-only">Find similar</span>
           </button>
-          <button type="button" onClick={() => openEditor(row.id)} title="Edit and sync (E)" className={cx(action, iconOnly)}>
+          <button type="button" disabled={midi} onClick={() => openEditor(row)} title={midi ? NOT_FOR_MIDI : "Edit and sync (E)"} className={cx(action, disabledAction, iconOnly)}>
             <SlidersHorizontal size={15} strokeWidth={1.75} />
             <span className="@max-[860px]/preview:sr-only">Edit</span>
           </button>
@@ -898,7 +907,7 @@ function PreviewBody({ row, state, processing, retry, tags, short }: { row: Samp
         </div>
       </div>
 
-      <BigWaveform row={row} processing={processing} state={state} ruler={!short} />
+      {midi ? <NoteView row={row} processing={processing} state={state} ruler={!short} /> : <BigWaveform row={row} processing={processing} state={state} ruler={!short} />}
 
       {/* Steps down as the panel narrows: the volume slider becomes a button below 1100px, the section labels and
           the speed go below 1000px, and below 820px tempo, pitch and key move to a line of their own, where the
@@ -924,9 +933,12 @@ function PreviewBody({ row, state, processing, retry, tags, short }: { row: Samp
             <IconButton label={PLAY_NEXT_LABEL} active={playNext} aria-pressed={playNext} onClick={() => setPlayNext(!playNext)}>
               <ListEnd size={16} strokeWidth={1.75} />
             </IconButton>
-            <IconButton label="Reverse (⇧R)" active={edit.reverse} aria-pressed={edit.reverse} onClick={() => update(row.id, { reverse: !edit.reverse })}>
-              <ReverseIcon />
-            </IconButton>
+            {/* A MIDI file plays forwards only. */}
+            {!midi && (
+              <IconButton label="Reverse (⇧R)" active={edit.reverse} aria-pressed={edit.reverse} onClick={() => update(row.id, { reverse: !edit.reverse })}>
+                <ReverseIcon />
+              </IconButton>
+            )}
           </div>
         </div>
         <Divider className="@max-[820px]/preview:hidden" />
@@ -947,7 +959,7 @@ function PreviewBody({ row, state, processing, retry, tags, short }: { row: Samp
               type="button"
               onClick={(e) => openMenuBelow(e.currentTarget, keySubmenu([row.id], [row]))}
               className="flex h-7 items-center rounded-md px-1.5 font-mono text-body whitespace-nowrap hover:bg-raised"
-              title={[sourceHint("Key", row.keySource), "Click to set the key yourself"].filter(Boolean).join(". ")}
+              title={[sourceHint("Key", row.keySource, row.kind === "midi"), "Click to set the key yourself"].filter(Boolean).join(". ")}
             >
               {processing.keyFrom
                 ? `${row.keySource === "audio" ? ESTIMATE : ""}${processing.keyTo && processing.keyTo !== processing.keyFrom ? `${processing.keyFrom} → ${processing.keyTo}` : processing.keyFrom}`
@@ -962,6 +974,16 @@ function PreviewBody({ row, state, processing, retry, tags, short }: { row: Samp
               />
             </span>
           </div>
+          {midi && midiNotes.length > 0 && (
+            <>
+              <Divider className={fitLabel} />
+              <div className="flex items-center gap-2">
+                <SectionLabel className={fitLabel}>Sound</SectionLabel>
+                {midiNotes.some((n) => !n.drum) && <MidiSound />}
+                {midiNotes.some((n) => n.drum) && <KitButton row={row} />}
+              </div>
+            </>
+          )}
         </div>
         <div className="flex flex-1 items-center justify-end gap-3">
           <Clock row={row} />

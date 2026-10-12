@@ -255,6 +255,21 @@ impl Batch {
     }
 }
 
+/// Plays notes into a buffer ahead of time (stereo, interleaved, frames counted from its start),
+/// with no limit on how many sound at once: a MIDI file's preview. Each note rings out after its
+/// hold, as far as the buffer goes.
+pub fn render_notes(notes: &[Scheduled], preset: Preset, rate: u32, out: &mut [f32]) {
+    let frames = out.len() / 2;
+    for s in notes {
+        let start = s.frame as usize;
+        if start >= frames {
+            continue;
+        }
+        let mut n = Note::new(s.note, s.hold, s.velocity, preset, rate, seed());
+        n.render(&mut out[start * 2..], frames - start, rate as f32);
+    }
+}
+
 pub struct Synth {
     notes: Vec<Note>,
 }

@@ -280,7 +280,12 @@ export const useBrowse = create<BrowseState>((set, get) => {
       textTimer = window.setTimeout(run, 140);
     },
     setKind: (kind) => {
-      set({ kind });
+      // MIDI files and samples have categories of their own, so a chip picked on one side goes when crossing over.
+      // MIDI files have no channels, format or sample rate either, so those filters would hide every one.
+      const crossing = (kind === "midi") !== (get().kind === "midi");
+      if (!crossing) set({ kind });
+      else if (kind !== "midi") set({ kind, categories: [] });
+      else set((s) => ({ kind, categories: [], filters: { ...s.filters, channels: null, formats: [], sampleRates: [] } }));
       run();
     },
     toggleCategory: (category, additive) => {
