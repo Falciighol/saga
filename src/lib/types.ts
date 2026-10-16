@@ -123,6 +123,62 @@ export interface KitSlot {
   candidates: KitSample[]
 }
 
+/** Where MIDI files play. Mirrors `MidiOutput` in midi_out.rs. */
+export interface MidiOutput {
+  /** MIDI files go out through a port instead of playing on Saga's sounds. */
+  enabled: boolean
+  /** The port they go to, by name; null for the port Saga makes. */
+  port: string | null
+  /** 1–16 sends every message on that channel; null keeps the file's own channels. */
+  channel: number | null
+}
+
+/** Where MIDI files can go out to. Mirrors `MidiPorts` in commands.rs. */
+export interface MidiPorts {
+  /** Ports by name: other apps' inputs, synths, loopback ports. */
+  ports: string[]
+  /** Saga can make its own port, which DAWs list as an input (macOS). */
+  ownPort: boolean
+  current: MidiOutput
+}
+
+/** Whether the project tempo follows a DAW, and where its clock comes in. Mirrors `MidiClock` in midi_clock.rs. */
+export interface MidiClock {
+  /** The project tempo follows the MIDI clock that comes in. */
+  follow: boolean
+  /** The port it comes in on, by name; null for the port Saga makes. */
+  port: string | null
+}
+
+/** Where a DAW's MIDI clock can come in. Mirrors `MidiInputs` in commands.rs. */
+export interface MidiInputs {
+  /** Ports by name that clock can come in on: other apps' outputs, loopback ports, MIDI interfaces. */
+  ports: string[]
+  /** Saga can make its own port, which DAWs list as a MIDI output (macOS). */
+  ownPort: boolean
+  current: MidiClock
+  /** Whether the DAW's clock is coming in; changes after this come as `daw-clock` events. */
+  status: ClockStatus
+}
+
+/** A tempo heard from a DAW, the `daw-tempo` event. Mirrors `DawTempo` in midi_clock.rs. */
+export interface DawTempo {
+  bpm: number
+}
+
+/**
+ * What Saga hears of the DAW's clock: not listening, listening with nothing come in yet, clock coming in (the DAW
+ * plays), or clock that came in and stopped. Mirrors `ClockState` in midi_clock.rs.
+ */
+export type ClockState = 'off' | 'waiting' | 'running' | 'stopped'
+
+/** Whether the DAW's clock is coming in, and the tempo last heard in it: the `daw-clock` event. Mirrors `ClockStatus` in midi_clock.rs. */
+export interface ClockStatus {
+  state: ClockState
+  /** The tempo last heard since Saga started listening; it stays when the DAW stops. */
+  bpm: number | null
+}
+
 /** A tempo set by hand, or back to what Saga found. Mirrors `TempoChange` in model.rs. */
 export type TempoChange = { to: 'bpm'; bpm: number } | { to: 'noTempo' } | { to: 'detected' }
 

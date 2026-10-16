@@ -17,13 +17,15 @@ Write for producers, not developers: say what changed for them, not which file c
 # Changelog
 
 ## Unreleased
-MIDI files join your library: find them, hear them in your project's tempo and key, and drag them into your DAW as you heard them.
+MIDI files join your library: find them, hear them in your project's tempo and key, even on the instruments in your DAW, and drag them in as you heard them.
 
 ### New
 - **MIDI files in your library**: a new MIDI tab lists the `.mid` files in your folders with their tempo, key, length in bars and what they play (chords, melody, bass, drums or an arp), with a small piano roll for each. They stay out of All, so a search for a kick never turns up a drum pattern.
 - **Hear MIDI on real sounds**: notes play on Keys, Pad or Pluck, and drum parts play kicks, snares and hats from your own library. Kit shows which; right-click any one-shot › Use for MIDI drums to pick it.
+- **Hear MIDI on your own instruments**: click DAW under Sound and a MIDI file's notes go to your DAW's selected track, so chords and melodies play on the patch you picked there. On a Mac your DAW sees Saga as a MIDI input; on Windows, send through a loopMIDI port. Settings › MIDI out has the port, the channel and a test chord.
 - **MIDI that fits your track**: Sync plays a MIDI file at the project tempo and Match key transposes it. Drag it out and you get a new `.mid` of exactly what you heard; your file is never touched.
 - **Search MIDI**: `is:midi`, and `cat:chords` for chord progressions.
+- **Follow your DAW's tempo**: turn it on in Settings › MIDI out and the project tempo follows the MIDI clock your DAW sends while it plays, so Sync and MIDI files keep to its tempo without you typing it in. On a Mac, send clock to Saga; on Windows, to a loopMIDI port. Settings shows the steps for Logic, Ableton, Cubase and FL Studio and says whether clock is coming in, and a DAW mark by the project tempo lights up while it does. It's MIDI on your computer, so nothing goes over the network.
 
 ### Fixed
 - A take you saved or dragged into your DAW right after recording now gets its tempo, key and sound described. Before, it could be left without them for good. A sample renamed while Saga was still listening to it is fixed the same way.

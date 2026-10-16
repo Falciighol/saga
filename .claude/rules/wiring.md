@@ -21,7 +21,7 @@ component / store
   ↳ faked by src/dev/mockBackend.ts for `npm run dev` in a browser
 ```
 
-- Today there are 87 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
+- Today there are 92 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
   that way. Steps for adding a command are in [ipc-contract.md](ipc-contract.md).
 - Argument names: Tauri turns camelCase JS keys into snake_case Rust parameters
   (`sourceId` → `source_id`). Struct payloads use `#[serde(rename_all = "camelCase")]`.
@@ -47,6 +47,8 @@ component / store
 | `take-notice` | `capture.rs` | `TakeNotice` | `useRecord.onNotice` | a toast, with Open settings for a missing permission |
 | `record-shortcut` | `lib.rs` global shortcut handler | none | `stepRecording(true)` (store/record) | the shortcut from anywhere steps arm → record → stop |
 | `quit-requested` | `lib.rs` (`CloseRequested` / `ExitRequested` with unsaved takes set to go on quit) | count | `askAboutTakes` in `App.tsx` → `api.quitApp` | asks before unsaved takes go to the Trash |
+| `daw-tempo` | `midi_clock.rs` (the `saga-midi-clock` thread, through `OnTempo` from `lib.rs`), only while following and only when the fitted tempo settles on a new one | `DawTempo` | `followDawTempo` (store/midiClock) | `useProject.bpm` (clamped; dropped when following is off, skipped when equal), which `startParamsSync` sends on |
+| `daw-clock` | `midi_clock.rs` (the same thread, through `OnStatus`), when what's heard changes: listening starts or stops, clock comes in, stops (`0xFC`) or goes quiet for `QUIET`, or a new tempo is passed on | `ClockStatus` | `useMidiClock.onStatus` | the status line in Settings › MIDI out (and its setup steps opening while waiting), the DAW mark on `TempoControl`. `midi_inputs` carries the status as it is when Settings or App loads |
 
 The listeners are set up once in `App.tsx` (`events.*` from `api.ts`) and removed on unmount. A
 new event needs an `events.onX` wrapper in `api.ts`, a payload type that mirrors the Rust one, and
@@ -92,6 +94,18 @@ audio with `midi_audio::render` at `midi_setup`'s tempo and pitch; the voice rep
 seconds at the file's own tempo (`Voice::time_scale`). `render_sample` on a MIDI row writes a `.mid`
 through `render::render_midi_to` → `midi::rewrite`, keyed by `midi_render_key`.
 
+With MIDI out on (`Cmd::SetMidiOutput`), audio.rs `send_midi` takes the place of `midi_current`: the
+same `midi_setup` tempo and semitones build a `midi_out::Part` (drums never moved, all on the chosen
+channel), and the `saga-midi-out` thread sends it on a `Transport` (beats against an `Instant`). The
+engine keeps a `Sending` instead of `current`, answers pause, seek, loop and `set_params` itself, and
+reports positions the way a voice would. The thread says `Ended` / `Failed` back over `OutEvent`. No
+audio device is opened for it. Dragging is unchanged: the same `.mid` as heard.
+
+Following the DAW's tempo only ever sets `useProject.bpm` (the `daw-tempo` event), so it reaches
+preview, MIDI out and renders the way a typed tempo does. Each change re-renders a playing MIDI file
+(audio.rs `refresh_midi`), which is why `midi_clock::TempoFinder` passes a tempo on only once it
+settles and has really moved.
+
 ## 5. Store → side-effect links
 
 | Action | Also does |
@@ -100,6 +114,10 @@ through `render::render_midi_to` → `midi::rewrite`, keyed by `midi_render_key`
 | `useBrowse.setKind(k)` | crossing between MIDI and the audio tabs clears the category chips; into MIDI it also clears the channels, format and sample-rate filters |
 | `setMidiVoice(p)` (actions) | writes `prefs.midiVoice`, then `api.setMidiVoice` (a playing MIDI file renders again); also sent once at startup in `App.tsx` |
 | `setMidiKit(role, id)` (actions) | `api.setMidiKit`, then plays a playing MIDI file again from where it is, so it picks up the new one-shot |
+| `setMidiOutput(change)` (actions) | merges into `useMidiOut.output`, `api.setMidiOutput` (reverted with a toast if refused); turning MIDI out on or off plays a playing MIDI file again from where it is, the new way (the engine stopped it if it was going out) |
+| `useMidiOut.load()` | on App mount, when Settings opens and when the Port list is focused; `api.midiOutputs`. An answer that left before a `setOutput` updates only the ports |
+| `setMidiClock(change)` (actions) | merges into `useMidiClock.clock`, `api.setMidiClock` (reverted with a toast if refused). The tempo itself arrives as `daw-tempo` |
+| `useMidiClock.load()` | on App mount, when Settings opens and when the Clock from list is focused; `api.midiInputs`. An answer that left before a `setClock` updates only the ports |
 | `useUi.toggleView` / `toggleLab` | `setView` between list and map, or list and lab |
 | `useUi.setMini(true)` | closes the editor, then `api.setWindowMode(mini, prefs.miniOnTop)` |
 | `useUi.setOnTop` | writes `prefs.miniOnTop`, then calls `setWindowMode` if mini |
@@ -141,6 +159,8 @@ whether an action applies to the picked set or the selected row. `editFor` / `us
 | `processing.ts` `midiProcessing` | `render.rs` `midi_change`, `audio.rs` `midi_setup` | how a MIDI file is heard and written: whole semitones, `beat`/`rate` → the tempo |
 | `lib/midi.ts` `parseRoll`, `DRUM_ROLES`; `mockMidi.ts` `encodeRoll` | `midi.rs` `roll`, `DrumRole::ALL` | the list's piano roll bytes and the drum order they count in |
 | `types.ts` `ClipView`, `ClipNote`, `DrumRole`, `KitSlot`, `KitSample` | `midi.rs`, `kit.rs`, `model.rs` | a MIDI file's notes and the drum kit |
+| `types.ts` `MidiOutput`, `MidiPorts`; `store/midiOut.ts` `OWN_PORT_NAME`; `mockBackend.ts` `set_midi_output` checks | `midi_out.rs` `MidiOutput`, `PORT_NAME`, `check`; `commands.rs` `MidiPorts` | MIDI out's choice, Saga's port name and what makes a choice valid |
+| `types.ts` `MidiClock`, `MidiInputs`, `DawTempo`, `ClockState`, `ClockStatus`; `mockBackend.ts` `set_midi_clock` checks | `midi_clock.rs` `MidiClock`, `DawTempo`, `ClockState`, `ClockStatus`, `check`; `commands.rs` `MidiInputs` | following the DAW's tempo: the choice, the events, what's heard and what makes a choice valid |
 | `TypeBar.tsx` `MIDI_ORDER` | `midi.rs` `NAME_CATEGORIES`, `notes_category`; `meta.rs` `Chords`, `Arp` | the categories MIDI files get |
 
 Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it here.
@@ -155,7 +175,7 @@ Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it 
 | `saga-lab` | localStorage (`store/lab.ts`, `partialize` whitelist) | Lab tool, scale, sketch, ideas |
 | per-sample edits | memory only (`useEdits`) | gone on restart, by design |
 | `library.db` | `app_data_dir` (SQLite + FTS5, `db.rs`) | schema in `SCHEMA`, new `samples` columns in `ADDED_COLUMNS` |
-| DB `settings` table | `output_device`, `saved_sounds_dir` (`SAVED_SOUNDS_SETTING`), `excluded_folder_names` (`EXCLUDED_NAMES_SETTING`, JSON), `take_format`, `takes_retention`, `record_shortcut` (`capture.rs` constants), `midi_kit` (`kit::MIDI_KIT_SETTING`, JSON drum sound → sample id) | backend-owned settings |
+| DB `settings` table | `output_device`, `saved_sounds_dir` (`SAVED_SOUNDS_SETTING`), `excluded_folder_names` (`EXCLUDED_NAMES_SETTING`, JSON), `take_format`, `takes_retention`, `record_shortcut` (`capture.rs` constants), `midi_kit` (`kit::MIDI_KIT_SETTING`, JSON drum sound → sample id), `midi_output` (`midi_out::MIDI_OUTPUT_SETTING`, JSON `MidiOutput`; read at startup to make Saga's port), `midi_clock` (`midi_clock::MIDI_CLOCK_SETTING`, JSON `MidiClock`; read at startup to listen again) | backend-owned settings |
 | MIDI preview voice | `saga-prefs` `midiVoice`, sent to the engine (`set_midi_voice`) | a UI preference the engine needs for rendering |
 | unsaved takes | `app_data_dir/Takes` (a hidden source, `sources.hidden = 1`, kept out of every browse query by `db::VISIBLE`), `Takes/.incoming` while recording | cleared only as Settings › Recording says, always to the Trash |
 | saved takes | `<saved root>/Recordings`, a library folder like Variations | never auto-deleted |
@@ -174,6 +194,23 @@ mixer thread, `crossbeam` command channel, emits `playback` / `lab-transport`), 
 cached `SoundIndex` and map `Layouts` (rebuilt when `Db::changes()` moves). Commands borrow
 `State<'_, AppState>` and are all `async`. Blocking file or decode work goes in
 `tauri::async_runtime::spawn_blocking`.
+
+MIDI out runs on its own `saga-midi-out` thread (not lowered: it keeps time), started with the engine
+(`MidiOut`, reachable as `Engine::midi_out()`). It touches MIDI only once MIDI out is on: Saga's own
+port is made then and kept while it's on; a picked port opens on first send and closes after
+`RELEASE_PORT_AFTER`. It waits on `recv_deadline` for the next message, asks Windows for a 1 ms timer
+only while a part plays, and `quit()` (from `RunEvent::Exit`) lets go of every note before Saga exits.
+
+Following the DAW's tempo runs on a `saga-midi-clock` thread (lowered: timing comes from the port's
+timestamps, not from when the thread wakes; `Stamps` checks them against arrival over the first
+`CHECK_OVER` and times ticks by arrival instead when they're in the wrong units, as FL Studio's are on a Mac), started in `lib.rs::run` as `AppState.clock`
+(`midi_clock::ClockIn`). It touches MIDI only while following is on, and then listens the whole time:
+on macOS Saga's own destination "Saga" (named like MIDI out's source, which `midi_out::ports` and
+`midi_clock::ports` leave out of each other's lists), on Windows the picked port. midir calls back on
+its own thread; the callback only forwards clock bytes (`Feed`, tagged with the listening's serial so a
+port that was closed can't mix in) to the thread, which owns the `TempoFinder` and emits `daw-tempo`. It also
+keeps the `ClockStatus` (shared with `ClockIn::status` for `midi_inputs`) and emits `daw-clock` when it changes; while
+clock runs it waits with `recv_timeout(QUIET)`, so a DAW that stops without sending stop still shows as stopped.
 
 The Record panel's source runs on its own `saga-capture` thread (not lowered: it has to keep up with
 the device), fed by the audio callback through recycled buffers (`capture::Sink`, no allocation).

@@ -276,11 +276,28 @@ pub struct Note {
     pub channel: u8,
 }
 
+/// Controllers that are part of how a file is played, kept so MIDI sent out sounds like the file:
+/// modulation, breath, expression and the three pedals. Volume, pan, bank and program changes are
+/// left out, since they'd change the instrument and mix you set up in your DAW.
+pub const PLAYED_CONTROLLERS: [u8; 6] = [1, 2, 11, 64, 66, 67];
+
+/// A played controller (see `PLAYED_CONTROLLERS`), channel pressure or pitch bend, timed in beats
+/// from the start of the file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Control {
+    pub start: f64,
+    /// The status byte, channel included.
+    pub status: u8,
+    pub data: [u8; 2],
+}
+
 /// What Saga needs of a MIDI file.
 #[derive(Debug, Clone, Default)]
 pub struct Clip {
     /// By start, then note.
     pub notes: Vec<Note>,
+    /// By start.
+    pub controls: Vec<Control>,
     /// The file's first tempo, in BPM, if it has one.
     pub tempo: Option<f64>,
     /// Length in beats: whole bars, at least one.
@@ -307,6 +324,7 @@ fn clip_of(smf: &Smf) -> Clip {
     // Format 2 files hold separate patterns one after another; the first one stands for the file.
     let tracks = if smf.format == 2 { &smf.tracks[..1] } else { &smf.tracks[..] };
     let mut notes = Vec::new();
+    let mut controls = Vec::new();
     let mut tempo: Option<(u64, f64)> = None;
     let mut signature: Option<(u64, f64)> = None;
     let mut end = 0u64;
@@ -332,6 +350,10 @@ fn clip_of(smf: &Smf) -> Clip {
                                 close(&mut notes, on, e.tick, ch, *key, v);
                             }
                         }
+                        0xB0 if !PLAYED_CONTROLLERS.contains(key) => {}
+                        0xB0 | 0xD0 | 0xE0 if controls.len() < MAX_NOTES => {
+                            controls.push(Control { start: e.tick as f64 / tpb, status: *status, data: [*key, *vel] });
+                        }
                         _ => {}
                     }
                 }
@@ -356,11 +378,13 @@ fn clip_of(smf: &Smf) -> Clip {
         }
     }
     notes.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.key.cmp(&b.key)));
+    // Stable, so each track's controllers stay in their order.
+    controls.sort_by(|a, b| a.start.total_cmp(&b.start));
     let last = notes.iter().map(|n| n.start + n.length).fold(0.0, f64::max);
     let bar_beats = signature.map_or(4.0, |s| s.1);
     // Round up to the bar, forgiving a note-off or end a hair past the bar line.
     let bars = (((end as f64 / tpb).max(last) - 1.0 / 32.0) / bar_beats).ceil().max(1.0);
-    Clip { notes, tempo: tempo.map(|t| t.1), beats: bars * bar_beats, bar_beats, tracks: tracks.len() }
+    Clip { notes, controls, tempo: tempo.map(|t| t.1), beats: bars * bar_beats, bar_beats, tracks: tracks.len() }
 }
 
 // ---- drums ----
@@ -660,7 +684,7 @@ pub fn view(clip: &Clip, drums: Drums) -> ClipView {
 // ---- rewriting for dragging out ----
 
 /// A note moved by `semitones`, folded back by octaves past the ends of the MIDI range.
-fn shift(key: u8, semitones: i32) -> u8 {
+pub fn shift(key: u8, semitones: i32) -> u8 {
     let mut k = key as i32 + semitones;
     while k > 127 {
         k -= 12;
@@ -908,6 +932,28 @@ mod tests {
     }
 
     #[test]
+    fn keeps_the_controllers_a_performance_needs_and_nothing_that_sets_up_the_instrument() {
+        let t = track(
+            &[
+                // Program change, volume and bank select: left out.
+                (0, &[0xC1, 5]),
+                (0, &[0xB1, 7, 100]),
+                (0, &[0xB1, 0, 1]),
+                (0, &[0x91, 60, 100]),
+                (0, &[0xB1, 64, 127]),
+                (240, &[0xE1, 0, 0x50]),
+                (240, &[0xD1, 40]),
+                (0, &[0x81, 60, 0]),
+                (480, &[0xB1, 64, 0]),
+            ],
+            Some(0),
+        );
+        let c = read(&file(0, 480, &[t])).unwrap();
+        let got: Vec<(f64, u8, [u8; 2])> = c.controls.iter().map(|k| (k.start, k.status, k.data)).collect();
+        assert_eq!(got, vec![(0.0, 0xB1, [64, 127]), (0.5, 0xE1, [0, 0x50]), (1.0, 0xD1, [40, 0]), (2.0, 0xB1, [64, 0])]);
+    }
+
+    #[test]
     fn pairs_repeated_notes_in_order_and_ends_held_ones_with_the_track() {
         let t = track(&[(0, &[0x90, 60, 100]), (240, &[0x90, 60, 80]), (240, &[0x80, 60, 0]), (240, &[0x80, 60, 0]), (0, &[0x90, 72, 100])], Some(960));
         let c = read(&file(0, 480, &[t])).unwrap();
@@ -942,7 +988,7 @@ mod tests {
     }
 
     fn clip(notes: Vec<Note>) -> Clip {
-        Clip { notes, tempo: None, beats: 4.0, bar_beats: 4.0, tracks: 1 }
+        Clip { notes, tempo: None, beats: 4.0, bar_beats: 4.0, tracks: 1, ..Default::default() }
     }
 
     #[test]

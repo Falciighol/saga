@@ -6,6 +6,8 @@ use crate::dsp::ProcessParams;
 use crate::indexer::skip_name;
 use crate::kit::{self, KitSlot};
 use crate::midi::{self, DrumRole};
+use crate::midi_clock::{self, ClockStatus, MidiClock};
+use crate::midi_out::{self, MidiOutput};
 use crate::model::*;
 use crate::record::{self, EmitLevel};
 use crate::render::{self, file_name, free_path, render_key, render_name, render_to, write_once};
@@ -415,6 +417,99 @@ pub async fn set_midi_kit(state: State<'_, AppState>, role: DrumRole, sample_id:
 pub async fn set_midi_voice(state: State<'_, AppState>, preset: Preset) -> CmdResult<()> {
     state.engine.send(Cmd::SetMidiVoice(preset));
     Ok(())
+}
+
+/// Where MIDI files can go out to. Mirrors `MidiPorts` in src/lib/types.ts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MidiPorts {
+    /// Ports by name: other apps' inputs, synths, loopback ports.
+    ports: Vec<String>,
+    /// Saga can make its own port, which DAWs list as an input (macOS).
+    own_port: bool,
+    current: MidiOutput,
+}
+
+/// The ports MIDI files can go out to, and the choice in Settings.
+#[tauri::command]
+pub async fn midi_outputs(state: State<'_, AppState>) -> CmdResult<MidiPorts> {
+    let ports = tauri::async_runtime::spawn_blocking(midi_out::ports).await.map_err(err)?;
+    Ok(MidiPorts { ports, own_port: midi_out::OWN_PORT, current: midi_out::saved(&state.db) })
+}
+
+/// Held while MIDI out changes, so the port, the saved setting and the engine always agree.
+static CHANGING_MIDI_OUTPUT: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// Sends MIDI files out to another app (a DAW, a synth) instead of playing them on Saga's sounds,
+/// or back. A MIDI file going out stops when this is turned off; the UI plays it again.
+#[tauri::command]
+pub async fn set_midi_output(state: State<'_, AppState>, output: MidiOutput) -> CmdResult<()> {
+    let (db, engine) = (state.db.clone(), state.engine.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _one = CHANGING_MIDI_OUTPUT.lock();
+        midi_out::check(&output)?;
+        let before = midi_out::saved(&db);
+        engine.midi_out().configure(output.clone()).inspect_err(|_| {
+            // The choice wasn't taken up, so the port stays as it was.
+            let _ = engine.midi_out().configure(before);
+        })?;
+        let json = serde_json::to_string(&output).map_err(err)?;
+        db.set_setting(midi_out::MIDI_OUTPUT_SETTING, Some(&json)).map_err(err)?;
+        engine.send(Cmd::SetMidiOutput(output));
+        Ok(())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Plays a short chord through MIDI out, so you can check your DAW hears Saga.
+#[tauri::command]
+pub async fn test_midi_output(state: State<'_, AppState>) -> CmdResult<()> {
+    let port = state.engine.midi_out().clone();
+    tauri::async_runtime::spawn_blocking(move || port.test()).await.map_err(err)?
+}
+
+/// Where a DAW's MIDI clock can come in. Mirrors `MidiInputs` in src/lib/types.ts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MidiInputs {
+    /// Ports by name that clock can come in on: other apps' outputs, loopback ports, MIDI interfaces.
+    ports: Vec<String>,
+    /// Saga can make its own port, which DAWs list as a MIDI output (macOS).
+    own_port: bool,
+    current: MidiClock,
+    /// Whether the DAW's clock is coming in; changes after this come as `daw-clock` events.
+    status: ClockStatus,
+}
+
+/// The ports a DAW's MIDI clock can come in on, and whether the project tempo follows it.
+#[tauri::command]
+pub async fn midi_inputs(state: State<'_, AppState>) -> CmdResult<MidiInputs> {
+    let ports = tauri::async_runtime::spawn_blocking(midi_clock::ports).await.map_err(err)?;
+    Ok(MidiInputs { ports, own_port: midi_out::OWN_PORT, current: midi_clock::saved(&state.db), status: state.clock.status() })
+}
+
+/// Held while following the DAW's tempo changes, so the port and the saved setting always agree.
+static CHANGING_MIDI_CLOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// Makes the project tempo follow the MIDI clock a DAW sends, or stop, or listens on another port.
+/// The tempo comes to the UI as `daw-tempo` events, and whether clock is coming in as `daw-clock`.
+#[tauri::command]
+pub async fn set_midi_clock(state: State<'_, AppState>, clock: MidiClock) -> CmdResult<()> {
+    let (db, listener) = (state.db.clone(), state.clock.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _one = CHANGING_MIDI_CLOCK.lock();
+        midi_clock::check(&clock)?;
+        let before = midi_clock::saved(&db);
+        listener.configure(clock.clone()).inspect_err(|_| {
+            // The choice wasn't taken up, so Saga listens where it did before.
+            let _ = listener.configure(before);
+        })?;
+        let json = serde_json::to_string(&clock).map_err(err)?;
+        db.set_setting(midi_clock::MIDI_CLOCK_SETTING, Some(&json)).map_err(err)
+    })
+    .await
+    .map_err(err)?
 }
 
 fn stem_of(path: &Path) -> String {

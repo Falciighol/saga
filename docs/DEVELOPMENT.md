@@ -72,8 +72,10 @@ Covers key and name parsing, keys that fit a scale, how well a pitch profile fit
 metadata, analysis, resampling and mixing, search and filters, indexing a real folder end to
 end, stretch and repitch accuracy, regions, crossfades and reverse, the metronome, the Lab
 synth's tuning and envelopes, progressions landing with the click and following a loop's beats,
-MIDI clips, renders, tempo, key and pitch detection, similarity, the map layout, and every
-frontend command through Tauri's IPC layer (with the exact JSON the frontend sends).
+MIDI clips, MIDI out's timing and letting go of notes (through a fake port), the DAW's tempo from
+synthetic MIDI clock (jitter, Windows' millisecond stamps, tempo changes, ramps, stop), renders, tempo, key
+and pitch detection, similarity, the map layout, and every frontend command through Tauri's IPC
+layer (with the exact JSON the frontend sends).
 
 To check the name parser against your own library (names only, nothing is decoded):
 
@@ -88,6 +90,15 @@ similarity quality against your own tagged samples (decodes a few hundred files,
 ```bash
 cd src-tauri && SAGA_SCAN_DIR="/path/to/samples" cargo test --release --lib detect::report -- --ignored --nocapture
 cd src-tauri && SAGA_SCAN_DIR="/path/to/samples" cargo test --release --lib sounds::report -- --ignored --nocapture
+```
+
+On a Mac, these make Saga's real MIDI ports: the first listens to MIDI out the way a DAW does, the
+second sends a clock to the port Saga follows the DAW's tempo on, the way a DAW does (they need the
+Mac's MIDI server, so they're left out of the usual run):
+
+```bash
+cd src-tauri && cargo test --lib midi_out -- --ignored
+cd src-tauri && cargo test --lib midi_clock -- --ignored
 ```
 
 ## Layout
@@ -111,6 +122,10 @@ src-tauri/src
   midi.rs      Standard MIDI Files: writing Lab progressions; reading library files (notes, tempo,
                key, length, category, the list's piano roll); rewriting one transposed or re-tempoed
   midi_audio.rs  MIDI previews: a file rendered to audio with the Lab's voices and the kit's one-shots
+  midi_out.rs  MIDI out: a MIDI file sent to a DAW through Saga's own port (macOS) or a picked one,
+               timed on its own thread, with every held note let go on stop
+  midi_clock.rs  following the DAW's tempo: MIDI clock heard on Saga's own port (macOS) or a picked
+               one, the tempo fitted from the ticks' timestamps and passed on only when it settles
   kit.rs       the drum kit MIDI previews play: a one-shot from the library for each drum sound
   decode.rs    Symphonia streaming decode (WAV, AIFF, FLAC, MP3, OGG, M4A, CAF)
   chunks.rs    ACID / smpl / Apple Loops / CAF metadata
@@ -132,13 +147,15 @@ src
                player, prefs, project (tempo/key/scale, and per-sample edits), editor, ui
                (list/map/lab, mini player), similar, soundmap, lab, updates, whatsNew (the card
                after an update and the What's new dialog), record (the Record panel, the live
-               waveform, takes), toasts
+               waveform, takes), midiOut (MIDI out's port and channel, kept by the backend), midiClock
+               (following the DAW's tempo and its port, kept by the backend), toasts
   hooks/       useHotkeys (every app-wide keyboard shortcut), useTheme (theme, fonts, size),
                useElementSize, useMidiClip (a MIDI file's notes for the preview)
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
                tempo & tuning, side panels
   components/record/  the Record panel, its live stage, controls and takes, and the mini player strip
-  components/settings/  Settings sections in files of their own (Recording)
+  components/settings/  Settings sections in files of their own (Recording, MIDI out with following
+               the DAW's tempo)
   components/  UI; shared buttons, switches, chips and labels are in ui.tsx, menus in Menu.tsx; the
                list's columns (cells, header, the Columns menu) in ListColumns.tsx; the What's new
                card and dialog in WhatsNew.tsx; a MIDI file's preview (note view, Sound, Kit) in

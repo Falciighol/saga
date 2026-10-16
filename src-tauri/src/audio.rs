@@ -1,12 +1,14 @@
 //! Preview playback. Decodes a file, resamples it to the output device, then plays it through
 //! the same shaping, repitching and time-stretching used for renders, with short fades so
 //! switching samples or changing settings never clicks. A MIDI file is first rendered to audio at
-//! the tempo and pitch it's heard at (see `midi_audio`), then plays the same way.
+//! the tempo and pitch it's heard at (see `midi_audio`), then plays the same way, unless MIDI out
+//! is on: then its notes go to another app (see `midi_out`) and no audio is opened for it.
 
 use crate::decode::decode;
 use crate::dsp::{hermite, make_stretcher, resample_rates, shape, ProcessParams, Shaped};
 use crate::midi::{self, Clip, DrumRole, Drums};
 use crate::midi_audio::{self, Setup};
+use crate::midi_out::{self, MidiOut, MidiOutput, OutEvent, Transport};
 use crate::sequence::{due, follow, start_grid, Grid, LoopBeats, Sequence, TransportEvent};
 use crate::synth::{Batch, NoteEvent, Preset, Scheduled, Synth};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -440,6 +442,9 @@ pub enum Cmd {
     SetDevice(Option<String>),
     /// The voice MIDI files' notes play on.
     SetMidiVoice(Preset),
+    /// Whether MIDI files go out to another app, and on which channel. The port itself is
+    /// `MidiOut`'s business.
+    SetMidiOutput(MidiOutput),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -471,22 +476,32 @@ impl PlaybackEvent {
 pub type EmitPlayback = Arc<dyn Fn(PlaybackEvent) + Send + Sync>;
 pub type EmitTransport = Arc<dyn Fn(TransportEvent) + Send + Sync>;
 
+#[derive(Clone)]
 pub struct Engine {
     tx: Sender<Cmd>,
+    midi_out: MidiOut,
 }
 
 impl Engine {
     pub fn start(device: Option<String>, volume: f32, emit: EmitPlayback, emit_transport: EmitTransport) -> Engine {
         let (tx, rx) = unbounded::<Cmd>();
+        let (out_tx, out_rx) = unbounded::<OutEvent>();
+        let midi_out = MidiOut::start(out_tx.clone());
+        let out = Outbound { port: midi_out.clone(), events: out_rx, _keep_open: out_tx };
         std::thread::Builder::new()
             .name("saga-audio".into())
-            .spawn(move || EngineThread::new(device, volume, emit, emit_transport).run(rx))
+            .spawn(move || EngineThread::new(device, volume, emit, emit_transport, out).run(rx))
             .expect("spawn audio thread");
-        Engine { tx }
+        Engine { tx, midi_out }
     }
 
     pub fn send(&self, cmd: Cmd) {
         let _ = self.tx.send(cmd);
+    }
+
+    /// MIDI out's port and timing, for Settings and for quitting.
+    pub fn midi_out(&self) -> &MidiOut {
+        &self.midi_out
     }
 }
 
@@ -547,6 +562,66 @@ fn midi_voice_params(setup: &Setup) -> ProcessParams {
     ProcessParams { beat: Some(setup.seconds_per_beat), ..Default::default() }
 }
 
+/// The engine's end of MIDI out.
+struct Outbound {
+    port: MidiOut,
+    events: Receiver<OutEvent>,
+    /// Keeps `events` from ever closing, which would wake the engine's loop without end.
+    _keep_open: Sender<OutEvent>,
+}
+
+/// A MIDI file going out through MIDI out (see `midi_out`). It takes the place of `current`.
+struct Sending {
+    id: i64,
+    /// Which part the MIDI thread is sending, so word that one ended isn't taken for another.
+    serial: u64,
+    clip: Arc<Clip>,
+    drums: Drums,
+    /// The parameters the UI sent, the same as for a MIDI file played as audio.
+    requested: ProcessParams,
+    looping: bool,
+    /// The tempo and semitones it goes out at.
+    setup: Setup,
+    /// See `Voice::time_scale`.
+    time_scale: f64,
+    transport: Transport,
+}
+
+impl Sending {
+    /// Where it is, in beats from the start of the file.
+    fn beat(&self, now: Instant) -> f64 {
+        let b = self.transport.beat_at(now).max(0.0);
+        if self.clip.beats > 0.0 {
+            b % self.clip.beats
+        } else {
+            0.0
+        }
+    }
+
+    /// Seconds per beat at the file's own tempo, which positions count in.
+    fn file_beat(&self) -> f64 {
+        self.setup.seconds_per_beat * self.time_scale
+    }
+
+    /// The same as a voice playing the file would say.
+    fn event(&self, state: &'static str) -> PlaybackEvent {
+        let fb = self.file_beat();
+        let length = self.clip.beats * fb;
+        PlaybackEvent {
+            id: Some(self.id),
+            state,
+            timeline: self.beat(Instant::now()) * fb,
+            length,
+            rate: self.time_scale,
+            reverse: false,
+            region_start: 0.0,
+            region_end: length,
+            looping: self.looping,
+            message: None,
+        }
+    }
+}
+
 /// The Lab's progression while it plays.
 struct Progression {
     seq: Sequence,
@@ -575,6 +650,10 @@ struct EngineThread {
     midi_voice: Preset,
     /// MIDI files read lately, by path and modified time.
     clips: VecDeque<(PathBuf, Option<SystemTime>, Arc<Clip>)>,
+    out: Outbound,
+    midi_output: MidiOutput,
+    sending: Option<Sending>,
+    serial: u64,
 }
 
 fn build_stream<T>(device: &cpal::Device, config: &cpal::StreamConfig, mixer: Arc<Mutex<Mixer>>, events: Sender<MixEvent>) -> Result<cpal::Stream, String>
@@ -644,7 +723,7 @@ pub fn load_stereo(path: &Path, out_rate: Option<u32>) -> Result<(Vec<f32>, u32,
 }
 
 impl EngineThread {
-    fn new(device: Option<String>, volume: f32, emit: EmitPlayback, emit_transport: EmitTransport) -> EngineThread {
+    fn new(device: Option<String>, volume: f32, emit: EmitPlayback, emit_transport: EmitTransport, out: Outbound) -> EngineThread {
         let (events_tx, events_rx) = bounded(64);
         EngineThread {
             device,
@@ -662,6 +741,10 @@ impl EngineThread {
             progression: None,
             midi_voice: Preset::Keys,
             clips: VecDeque::new(),
+            out,
+            midi_output: MidiOutput::default(),
+            sending: None,
+            serial: 0,
         }
     }
 
@@ -712,6 +795,10 @@ impl EngineThread {
     }
 
     fn emit_state(&self, state: &'static str) {
+        if let Some(s) = &self.sending {
+            (self.emit)(s.event(state));
+            return;
+        }
         let mut m = self.mixer.lock();
         let ev = match m.current() {
             Some(v) => {
@@ -785,6 +872,11 @@ impl EngineThread {
     }
 
     fn play(&mut self, id: i64, path: PathBuf, start: Option<f64>, looping: bool, params: ProcessParams, midi: Option<MidiPlay>) {
+        self.stop_sending();
+        let midi = match midi {
+            Some(m) if self.midi_output.enabled => return self.send_midi(id, &path, start, looping, params, m),
+            m => m,
+        };
         if self.output.is_none() {
             self.open_output();
         }
@@ -851,7 +943,140 @@ impl EngineThread {
         self.emit_state_if_active();
     }
 
+    /// Sends a MIDI file out instead of rendering it: no audio device is opened for it.
+    fn send_midi(&mut self, id: i64, path: &Path, start: Option<f64>, looping: bool, params: ProcessParams, m: MidiPlay) {
+        // Whatever was playing stops, as when another sample starts.
+        self.current = None;
+        self.mixer.lock().release_all();
+        let clip = match self.clip_for(path) {
+            Ok(c) => c,
+            Err(e) => return self.emit_error(Some(id), &format!("Can't play this file: {e}")),
+        };
+        let drums = Drums::of(&clip, m.category.as_deref());
+        let (setup, time_scale) = midi_setup(&clip, &params, looping, self.midi_voice);
+        let beat = start.map_or(0.0, |t| t / (setup.seconds_per_beat * time_scale)).clamp(0.0, clip.beats);
+        let transport = Transport { at: Instant::now(), beat, per_second: 1.0 / setup.seconds_per_beat, paused: false };
+        self.serial += 1;
+        let s = Sending { id, serial: self.serial, clip, drums, requested: params, looping, setup, time_scale, transport };
+        self.out.port.play(s.serial, Arc::new(self.part_of(&s)), transport, looping);
+        self.sending = Some(s);
+        self.emit_state("playing");
+    }
+
+    fn part_of(&self, s: &Sending) -> midi_out::Part {
+        midi_out::part(&s.clip, s.drums, s.setup.semitones, self.midi_output.channel)
+    }
+
+    /// Lets go of the MIDI file going out, if there is one.
+    fn stop_sending(&mut self) {
+        if self.sending.take().is_some() {
+            self.out.port.stop();
+        }
+    }
+
+    /// Sends the file going out again from where it is, after its notes changed: a new key or channel.
+    fn resend(&mut self) {
+        let now = Instant::now();
+        let Some(s) = self.sending.as_ref() else { return };
+        let part = Arc::new(self.part_of(s));
+        let Some(s) = self.sending.as_mut() else { return };
+        let beat = s.beat(now);
+        s.transport = Transport { at: now, beat, per_second: 1.0 / s.setup.seconds_per_beat, paused: s.transport.paused };
+        self.out.port.play(s.serial, part, s.transport, s.looping);
+    }
+
+    /// The transport and play controls for a MIDI file going out. Returns false for anything else.
+    fn handle_sending(&mut self, cmd: &Cmd) -> bool {
+        let now = Instant::now();
+        let voice = self.midi_voice;
+        let Some(s) = self.sending.as_mut() else { return false };
+        let per_second = s.transport.per_second;
+        match cmd {
+            Cmd::Pause => {
+                s.transport = s.transport.from(now, per_second, true);
+                self.out.port.jump(s.transport, s.looping);
+                self.emit_state("paused");
+            }
+            Cmd::Resume => {
+                s.transport = s.transport.from(now, per_second, false);
+                self.out.port.retime(s.transport, s.looping);
+                self.emit_state("playing");
+            }
+            Cmd::Stop => {
+                self.stop_sending();
+                self.emit_state("stopped");
+            }
+            Cmd::Seek(seconds) => {
+                let beat = (seconds / s.file_beat()).clamp(0.0, s.clip.beats);
+                s.transport = Transport { at: now, beat, ..s.transport };
+                self.out.port.jump(s.transport, s.looping);
+                self.emit_state_if_active();
+            }
+            Cmd::SetLoop(looping) => {
+                s.looping = *looping;
+                s.transport = s.transport.from(now, per_second, s.transport.paused);
+                self.out.port.retime(s.transport, s.looping);
+                self.emit_state_if_active();
+            }
+            Cmd::SetParams(params) => {
+                s.requested = params.clone();
+                let (setup, time_scale) = midi_setup(&s.clip, &s.requested, s.looping, voice);
+                let notes_moved = setup.semitones != s.setup.semitones;
+                let retimed = setup.seconds_per_beat != s.setup.seconds_per_beat;
+                s.setup = setup;
+                s.time_scale = time_scale;
+                if notes_moved {
+                    self.resend();
+                } else if retimed {
+                    s.transport = s.transport.from(now, 1.0 / setup.seconds_per_beat, s.transport.paused);
+                    self.out.port.retime(s.transport, s.looping);
+                }
+                self.emit_state_if_active();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn set_midi_output(&mut self, o: MidiOutput) {
+        let channel_changed = o.channel != self.midi_output.channel;
+        self.midi_output = o;
+        if self.sending.is_none() {
+            return;
+        }
+        if !self.midi_output.enabled {
+            // The UI plays it again on Saga's sounds.
+            self.stop_sending();
+            self.emit_state("stopped");
+        } else if channel_changed {
+            self.resend();
+        }
+    }
+
+    fn out_event(&mut self, ev: OutEvent) {
+        let serial = match &ev {
+            OutEvent::Ended(s) | OutEvent::Failed(s, _) => *s,
+        };
+        let Some(id) = self.sending.as_ref().filter(|s| s.serial == serial).map(|s| s.id) else { return };
+        self.sending = None;
+        match ev {
+            OutEvent::Ended(_) => (self.emit)(PlaybackEvent::bare(Some(id), "ended", None)),
+            OutEvent::Failed(_, e) => self.emit_error(Some(id), &e),
+        }
+    }
+
+    /// Says playback stopped because the audio output went away or changed. A MIDI file going out
+    /// to MIDI out doesn't use it, so it carries on and nothing is said.
+    fn emit_audio_stopped(&self) {
+        if self.sending.is_none() {
+            self.emit_state("stopped");
+        }
+    }
+
     fn emit_state_if_active(&self) {
+        if let Some(s) = &self.sending {
+            return self.emit_state(if s.transport.paused { "paused" } else { "playing" });
+        }
         let state = {
             let mut m = self.mixer.lock();
             m.current().map(|v| if v.target == 0.0 { "paused" } else { "playing" })
@@ -972,6 +1197,9 @@ impl EngineThread {
     }
 
     fn handle(&mut self, cmd: Cmd) {
+        if self.handle_sending(&cmd) {
+            return;
+        }
         match cmd {
             Cmd::Play { id, path, start, looping, params, midi } => self.play(id, path, start, looping, params, midi),
             Cmd::Pause => {
@@ -1013,6 +1241,7 @@ impl EngineThread {
                 self.midi_voice = preset;
                 self.refresh_midi();
             }
+            Cmd::SetMidiOutput(o) => self.set_midi_output(o),
             Cmd::SetParams(params) => self.set_params(params),
             Cmd::SetClick(on) => {
                 self.click = on;
@@ -1045,13 +1274,14 @@ impl EngineThread {
                 m.synth.clear();
                 drop(m);
                 self.output = None;
-                self.emit_state("stopped");
+                self.emit_audio_stopped();
             }
         }
     }
 
     fn run(mut self, rx: Receiver<Cmd>) {
         let events_rx = self.events_rx.clone();
+        let out_rx = self.out.events.clone();
         loop {
             let idle = if self.progression.is_some() { SEQUENCE_TICK } else { Duration::from_secs(5) };
             select! {
@@ -1085,9 +1315,14 @@ impl EngineThread {
                             m.synth.clear();
                             drop(m);
                             self.output = None;
-                            self.emit_state("stopped");
+                            self.emit_audio_stopped();
                         }
                         Err(_) => break,
+                    }
+                }
+                recv(out_rx) -> ev => {
+                    if let Ok(ev) = ev {
+                        self.out_event(ev);
                     }
                 }
                 default(idle) => {}
@@ -1149,7 +1384,7 @@ mod tests {
 
     #[test]
     fn midi_plays_its_beats_at_the_tempo_heard_and_reports_file_time() {
-        let clip = Clip { notes: Vec::new(), tempo: Some(100.0), beats: 8.0, bar_beats: 4.0, tracks: 1 };
+        let clip = Clip { tempo: Some(100.0), beats: 8.0, bar_beats: 4.0, tracks: 1, ..Default::default() };
         // From 100 to 120 BPM, up a whole tone: as `computeProcessing` sends it.
         let p = ProcessParams { rate: 1.2, semitones: 2.0, beat: Some(0.6), ..Default::default() };
         let (setup, time_scale) = midi_setup(&clip, &p, true, Preset::Pad);
@@ -1169,6 +1404,24 @@ mod tests {
         let file_seconds = v.src.frames as f64 / (v.src.rate as f64 / v.time_scale);
         assert!((file_seconds - 4.8).abs() < 1e-9);
         assert_eq!(v.beat(), Some(0.5), "the click follows the beats heard");
+    }
+
+    #[test]
+    fn a_midi_file_going_out_says_where_it_is_as_a_voice_playing_it_would() {
+        let clip = Arc::new(Clip { tempo: Some(100.0), beats: 8.0, bar_beats: 4.0, tracks: 1, ..Default::default() });
+        // At 120 BPM from 100, so two beats a second.
+        let p = ProcessParams { rate: 1.2, beat: Some(0.6), ..Default::default() };
+        let (setup, time_scale) = midi_setup(&clip, &p, true, Preset::Keys);
+        let now = Instant::now();
+        let started = now.checked_sub(Duration::from_secs(5)).unwrap();
+        let transport = Transport { at: started, beat: 0.0, per_second: 1.0 / setup.seconds_per_beat, paused: true };
+        let mut s = Sending { id: 4, serial: 1, clip, drums: Drums::None, requested: p, looping: true, setup, time_scale, transport };
+        let paused = s.event("paused");
+        assert_eq!((paused.id, paused.timeline, paused.region_end, paused.rate), (Some(4), 0.0, 4.8, 1.2));
+        // Five seconds in: ten beats, so two beats into the loop's second pass, in seconds of the file.
+        s.transport.paused = false;
+        let e = s.event("playing");
+        assert!((e.timeline - 1.2).abs() < 0.05 && e.length == 4.8 && e.looping, "{e:?}");
     }
 
     #[test]

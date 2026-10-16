@@ -12,6 +12,9 @@ import type {
   Facets,
   Filters,
   KeyChange,
+  ClockStatus,
+  MidiClock,
+  MidiOutput,
   PitchProfile,
   QueryRequest,
   SampleRow,
@@ -209,6 +212,21 @@ const MIDI = buildMidi(AUDIO_ROWS.length + 1, mockDates)
 const ALL_ROWS = [...AUDIO_ROWS, ...MIDI.rows]
 /** Drum sounds picked by hand for MIDI previews. */
 const kitPicks = new Map<DrumRole, number>()
+/** MIDI out, as Settings left it. Mirrors the default of `MidiOutput` in midi_out.rs. */
+let midiOutput: MidiOutput = { enabled: false, port: null, channel: 1 }
+/** Saga makes its own port on a Mac; on Windows a port has to come from loopMIDI. */
+const MOCK_OWN_PORT = !/Windows/.test(navigator.userAgent)
+const MOCK_MIDI_PORTS = MOCK_OWN_PORT ? ['IAC Driver Bus 1', 'Prophet Rev2'] : ['loopMIDI Port', 'Prophet Rev2']
+/** Following the DAW's tempo, as Settings left it. Mirrors the default of `MidiClock` in midi_clock.rs. */
+let midiClock: MidiClock = { follow: false, port: null }
+const MOCK_CLOCK_PORTS = MOCK_OWN_PORT ? ['IAC Driver Bus 1', 'KeyStep Pro'] : ['loopMIDI Port', 'Saga clock', 'KeyStep Pro']
+/** The pretend DAW that sends clock once Saga follows it: its timers, and what Saga hears of it. */
+const dawClock: number[] = []
+let clockStatus: ClockStatus = { state: 'off', bpm: null }
+function hearClock(status: ClockStatus) {
+  clockStatus = status
+  void emit('daw-clock', status)
+}
 /** Everything in the library: all rows but the ones in excluded folders or removed sources. */
 let ROWS = ALL_ROWS
 
@@ -905,6 +923,47 @@ export function installMockBackend() {
           if (args.sampleId == null) kitPicks.delete(args.role as DrumRole)
           else kitPicks.set(args.role as DrumRole, args.sampleId as number)
           return mockKit(ROWS, kitPicks)
+        case 'midi_outputs':
+          return { ports: MOCK_MIDI_PORTS, ownPort: MOCK_OWN_PORT, current: midiOutput }
+        case 'set_midi_output': {
+          // The same checks as `midi_out::check`.
+          const o = args.output as MidiOutput
+          if (o.channel != null && (o.channel < 1 || o.channel > 16)) throw new Error('MIDI channels go from 1 to 16')
+          if (o.enabled && o.port == null && !MOCK_OWN_PORT)
+            throw new Error("Windows can't make a MIDI port for Saga. Pick a port to send to, like one made with loopMIDI.")
+          if (o.enabled && o.port != null && !MOCK_MIDI_PORTS.includes(o.port))
+            throw new Error(`Couldn't find the MIDI port “${o.port}”. Is it connected, and is the app that makes it running?`)
+          midiOutput = o
+          return null
+        }
+        case 'test_midi_output':
+          if (!midiOutput.enabled) throw new Error('Turn on MIDI out first')
+          return null
+        case 'midi_inputs':
+          return { ports: MOCK_CLOCK_PORTS, ownPort: MOCK_OWN_PORT, current: midiClock, status: clockStatus }
+        case 'set_midi_clock': {
+          // The same checks as `midi_clock::check`.
+          const c = args.clock as MidiClock
+          if (c.follow && c.port == null && !MOCK_OWN_PORT)
+            throw new Error("Windows can't make a MIDI port for Saga. Pick the port your DAW sends clock to, like one made with loopMIDI.")
+          if (c.follow && c.port != null && !MOCK_CLOCK_PORTS.includes(c.port))
+            throw new Error(`Couldn't find the MIDI port “${c.port}”. Is it connected, and is the app that makes it running?`)
+          midiClock = c
+          // A DAW that's pressed play a few seconds after Saga starts listening, plays at 124 BPM (its tempo arrives a
+          // couple of beats in) and stops a while later.
+          dawClock.forEach((t) => window.clearTimeout(t))
+          hearClock({ state: c.follow ? 'waiting' : 'off', bpm: null })
+          if (c.follow) {
+            const at = (ms: number, then: () => void) => dawClock.push(window.setTimeout(then, ms))
+            at(4000, () => hearClock({ state: 'running', bpm: null }))
+            at(5000, () => {
+              void emit('daw-tempo', { bpm: 124 })
+              hearClock({ state: 'running', bpm: 124 })
+            })
+            at(20000, () => hearClock({ state: 'stopped', bpm: 124 }))
+          }
+          return null
+        }
         case 'index_progress':
           return { scanning: false, found: 0, done: 812, total: 2400, watching: 3, refreshing: true }
         case 'find_similar': {

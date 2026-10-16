@@ -51,13 +51,14 @@ import { usePixelRatio } from '../lib/scale'
 import type { SampleRow } from '../lib/types'
 import { decodePeaks, setupCanvas, toBars } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
+import { useMidiOut } from '../store/midiOut'
 import { isTake, useIsTake, useRecord } from '../store/record'
 import { playerPosition, shouldLoop, timelinePosition, useLoopOn, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { pitchStep, stepPitch, useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
 import { openMenuBelow, type MenuItem } from './Menu'
-import { KitButton, MidiSound, NoteView } from './NoteView'
+import { DawButton, KitButton, MidiSound, NoteView } from './NoteView'
 import { Popover } from './Popover'
 import { cx, Divider, IconButton, SectionLabel, Switch } from './ui'
 import { SimilarIcon } from './ViewToggle'
@@ -970,6 +971,7 @@ function PreviewBody({
   const midi = row.kind === 'midi'
   const clip = useMidiClip(row)
   const midiNotes = clip?.notes ?? parseRoll(row.roll)
+  const sendingOut = useMidiOut((s) => s.output?.enabled ?? false)
   // Counted at the tempo the ruler and beat grid use, so half time reads the same in both places.
   const bars = barsCount(row.duration, processing.sourceBpm)
   const edited = edit !== DEFAULT_EDIT
@@ -1193,8 +1195,9 @@ function PreviewBody({
               <Divider className={fitLabel} />
               <div className="flex items-center gap-2">
                 <SectionLabel className={fitLabel}>Sound</SectionLabel>
-                {midiNotes.some((n) => !n.drum) && <MidiSound />}
-                {midiNotes.some((n) => n.drum) && <KitButton row={row} />}
+                {!sendingOut && midiNotes.some((n) => !n.drum) && <MidiSound />}
+                {!sendingOut && midiNotes.some((n) => n.drum) && <KitButton row={row} />}
+                <DawButton />
               </div>
             </>
           )}

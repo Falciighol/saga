@@ -16,6 +16,12 @@ import type {
   Kind,
   KitSlot,
   LibraryStats,
+  ClockStatus,
+  DawTempo,
+  MidiClock,
+  MidiInputs,
+  MidiOutput,
+  MidiPorts,
   MapLayout,
   MapMatches,
   PitchProfile,
@@ -145,6 +151,16 @@ export const api = {
   setMidiKit: (role: DrumRole, sampleId: number | null) => invoke<KitSlot[]>('set_midi_kit', { role, sampleId }),
   /** The voice MIDI files' notes play on. */
   setMidiVoice: (preset: SynthPreset) => invoke<void>('set_midi_voice', { preset }),
+  /** The ports MIDI files can go out to, and the choice in Settings. */
+  midiOutputs: () => invoke<MidiPorts>('midi_outputs'),
+  /** Sends MIDI files to another app (a DAW) instead of playing them on Saga's sounds, or back. */
+  setMidiOutput: (output: MidiOutput) => invoke<void>('set_midi_output', { output }),
+  /** A short chord through MIDI out, to check the DAW hears it. */
+  testMidiOutput: () => invoke<void>('test_midi_output'),
+  /** The ports a DAW's MIDI clock can come in on, and whether the project tempo follows it. */
+  midiInputs: () => invoke<MidiInputs>('midi_inputs'),
+  /** Makes the project tempo follow a DAW's MIDI clock, or stop, or listens on another port. */
+  setMidiClock: (clock: MidiClock) => invoke<void>('set_midi_clock', { clock }),
   /** A render of the processed sample. Made ahead of time it waits in Saga's cache; `keep` puts it in the saved sounds folder. */
   renderSample: (id: number, params: ProcessParams, label: string, keep: boolean) =>
     invoke<string>('render_sample', { id, params, label, keep }),
@@ -230,7 +246,11 @@ export const events = {
   /** The global record shortcut was pressed, wherever focus was. */
   onRecordShortcut: (cb: () => void): Promise<UnlistenFn> => listen('record-shortcut', () => cb()),
   /** The window is closing with unsaved takes that go to the Trash on quit: ask first. The payload is how many. */
-  onQuitRequested: (cb: (unsaved: number) => void): Promise<UnlistenFn> => listen<number>('quit-requested', (e) => cb(e.payload))
+  onQuitRequested: (cb: (unsaved: number) => void): Promise<UnlistenFn> => listen<number>('quit-requested', (e) => cb(e.payload)),
+  /** A DAW's MIDI clock settled on a new tempo; only sent while the project tempo follows it. */
+  onDawTempo: (cb: (e: DawTempo) => void): Promise<UnlistenFn> => listen<DawTempo>('daw-tempo', (e) => cb(e.payload)),
+  /** Clock from the DAW started or stopped coming in, or its tempo changed; also when Saga starts or stops listening. */
+  onDawClock: (cb: (e: ClockStatus) => void): Promise<UnlistenFn> => listen<ClockStatus>('daw-clock', (e) => cb(e.payload))
 }
 
 export function errorMessage(e: unknown): string {

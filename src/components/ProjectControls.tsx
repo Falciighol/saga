@@ -8,19 +8,13 @@ import type { ProjectKey } from '../lib/processing'
 import { isPlain, scaleById } from '../lib/theory'
 import { usePrefs } from '../store/prefs'
 import { useUi } from '../store/ui'
-import { useProject } from '../store/project'
+import { clockSummary, useMidiClock } from '../store/midiClock'
+import { clampBpm, useProject } from '../store/project'
 import { toast } from '../store/toasts'
 import { KeyWheel } from './KeyWheel'
 import { Popover } from './Popover'
 import { GripIcon } from './PreviewPanel'
 import { cx, Kbd, Switch } from './ui'
-
-const MIN_BPM = 30
-const MAX_BPM = 300
-
-export function clampBpm(v: number): number {
-  return Math.round(Math.min(MAX_BPM, Math.max(MIN_BPM, v)) * 100) / 100
-}
 
 /** Tap tempo: averages the last few intervals, restarting after a 2-second pause. */
 export function useTapTempo(onTempo: (bpm: number) => void) {
@@ -83,6 +77,7 @@ export function TempoControl({ compact }: { compact?: boolean }) {
           )}
         />
         <span className="text-micro text-text3">BPM</span>
+        <FollowingDaw />
       </label>
       {!compact && (
         <button
@@ -95,6 +90,33 @@ export function TempoControl({ compact }: { compact?: boolean }) {
         </button>
       )}
     </div>
+  )
+}
+
+/**
+ * Says the project tempo follows the DAW while that's on: filled while its clock comes in, outlined while Saga waits for
+ * it, so a tempo typed by hand isn't a surprise when the DAW plays again and sets its own.
+ */
+function FollowingDaw() {
+  const follow = useMidiClock((s) => s.clock?.follow ?? false)
+  const status = useMidiClock((s) => s.status)
+  if (!follow) return null
+  const heard = status.state === 'running'
+  // Until clock comes in, say where the setup steps are.
+  const unheard = status.state === 'waiting' || status.state === 'off'
+  const label = `${clockSummary(status)}${unheard ? ' The steps for your DAW are in Settings › MIDI out.' : ''}`
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cx(
+        'rounded px-1 py-px font-mono text-[9.5px] leading-tight font-semibold tracking-wide',
+        heard ? 'bg-accent-soft text-accent-ink' : 'border border-line2 text-text3'
+      )}
+    >
+      DAW
+    </span>
   )
 }
 

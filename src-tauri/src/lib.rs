@@ -20,6 +20,8 @@ mod map;
 mod meta;
 mod midi;
 mod midi_audio;
+mod midi_clock;
+mod midi_out;
 mod model;
 mod query;
 mod record;
@@ -72,6 +74,8 @@ pub struct AppState {
     pub full_window: Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>>,
     /// The interface zoom from Settings; window sizes grow with it.
     pub ui_scale: Mutex<f64>,
+    /// Follows a DAW's tempo from its MIDI clock, when that's on in Settings.
+    pub clock: midi_clock::ClockIn,
 }
 
 /// The setting that holds a chosen saved sounds folder; absent for the default.
@@ -90,7 +94,17 @@ impl AppState {
         self.music_dir.join("Saga")
     }
 
-    pub fn new(db: Arc<Db>, indexer: Arc<Indexer>, engine: Engine, drag_icon: PathBuf, music_dir: PathBuf, scratch_renders: PathBuf, takes: takes::Takes) -> AppState {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        db: Arc<Db>,
+        indexer: Arc<Indexer>,
+        engine: Engine,
+        clock: midi_clock::ClockIn,
+        drag_icon: PathBuf,
+        music_dir: PathBuf,
+        scratch_renders: PathBuf,
+        takes: takes::Takes,
+    ) -> AppState {
         AppState {
             db,
             indexer,
@@ -109,6 +123,7 @@ impl AppState {
             last_recording: Default::default(),
             full_window: Default::default(),
             ui_scale: Mutex::new(1.0),
+            clock,
         }
     }
 }
@@ -212,6 +227,11 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::midi_kit,
             commands::set_midi_kit,
             commands::set_midi_voice,
+            commands::midi_outputs,
+            commands::set_midi_output,
+            commands::test_midi_output,
+            commands::midi_inputs,
+            commands::set_midi_clock,
             commands::render_sample,
             commands::renders_usage,
             commands::clear_renders,
@@ -395,6 +415,27 @@ pub fn run() {
                 }),
             );
 
+            // Saga's own MIDI port is made at startup when MIDI out is on, so DAWs can list it.
+            let midi_output = midi_out::saved(&db);
+            if midi_output.enabled {
+                engine.midi_out().configure_later(midi_output.clone());
+                engine.send(audio::Cmd::SetMidiOutput(midi_output));
+            }
+            // And the one a DAW sends clock to, when the project tempo follows it.
+            let (handle, status_handle) = (app.handle().clone(), app.handle().clone());
+            let clock = midi_clock::ClockIn::start(
+                Arc::new(move |bpm| {
+                    let _ = handle.emit("daw-tempo", midi_clock::DawTempo { bpm });
+                }),
+                Arc::new(move |status| {
+                    let _ = status_handle.emit("daw-clock", status);
+                }),
+            );
+            let following = midi_clock::saved(&db);
+            if following.follow {
+                clock.configure_later(following);
+            }
+
             let cache_dir = app.path().app_cache_dir()?;
             std::fs::create_dir_all(&cache_dir)?;
             let drag_icon = cache_dir.join("drag-icon.png");
@@ -412,7 +453,7 @@ pub fn run() {
             let takes_dir = data_dir.join("Takes");
             std::fs::create_dir_all(takes_dir.join(capture::INCOMING_DIR))?;
             let takes = takes::Takes { source: db.takes_source(&takes_dir.to_string_lossy())?, dir: takes_dir };
-            let state = AppState::new(db, indexer.clone(), engine, drag_icon, music_dir, scratch, takes);
+            let state = AppState::new(db, indexer.clone(), engine, clock, drag_icon, music_dir, scratch, takes);
             if let Some(shortcut) = state.db.get_setting(capture::RECORD_SHORTCUT_SETTING) {
                 if let Err(e) = register_record_shortcut(app.handle(), None, Some(&shortcut)) {
                     eprintln!("saga: {e}");
@@ -434,10 +475,12 @@ pub fn run() {
                 api.prevent_exit();
             }
         }
-        // A take being recorded is kept, not cut off.
+        // A take being recorded is kept, not cut off, and no note sent to a DAW is left hanging.
         RunEvent::Exit => {
             if let Some(state) = app.try_state::<AppState>() {
                 state.capture.stop();
+                state.engine.midi_out().quit();
+                state.clock.quit();
             }
         }
         _ => {}
@@ -511,7 +554,8 @@ mod ipc_tests {
         let takes_dir = data.path().join("Takes");
         std::fs::create_dir_all(&takes_dir).unwrap();
         let takes = takes::Takes { source: db.takes_source(&takes_dir.to_string_lossy()).unwrap(), dir: takes_dir.clone() };
-        app.manage(AppState::new(db, indexer.clone(), engine, data.path().join("icon.png"), data.path().join("Music"), data.path().join("cache/renders"), takes));
+        let clock = midi_clock::ClockIn::start(Arc::new(|_| {}), Arc::new(|_| {}));
+        app.manage(AppState::new(db, indexer.clone(), engine, clock, data.path().join("icon.png"), data.path().join("Music"), data.path().join("cache/renders"), takes));
         let w = WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
 
         let lib_path = lib.path().to_string_lossy().to_string();
@@ -903,6 +947,32 @@ mod ipc_tests {
         assert_eq!(picked[0]["chosen"], true);
         assert_eq!(call(&w, "set_midi_kit", json!({ "role": "kick", "sampleId": null })).unwrap()[0]["chosen"], false);
         assert!(call(&w, "set_midi_voice", json!({ "preset": "pad" })).is_ok());
+
+        // MIDI out: off until it's turned on, with a channel MIDI has and a port that's there.
+        let outputs = call(&w, "midi_outputs", json!({})).unwrap();
+        assert_eq!(outputs["current"], json!({ "enabled": false, "port": null, "channel": 1 }));
+        assert_eq!((outputs["ownPort"].clone(), outputs["ports"].is_array()), (json!(cfg!(unix)), true));
+        assert_eq!(call(&w, "test_midi_output", json!({})), Err(json!("Turn on MIDI out first")));
+        assert_eq!(call(&w, "set_midi_output", json!({ "output": { "enabled": false, "port": null, "channel": 17 } })), Err(json!("MIDI channels go from 1 to 16")));
+        let missing = call(&w, "set_midi_output", json!({ "output": { "enabled": true, "port": "No Such Port", "channel": 1 } })).unwrap_err();
+        assert!(missing.as_str().unwrap().contains("“No Such Port”"), "{missing}");
+        // Off, any port is remembered, here with the file's own channels.
+        let kept = json!({ "enabled": false, "port": "No Such Port", "channel": null });
+        call(&w, "set_midi_output", json!({ "output": kept.clone() })).unwrap();
+        assert_eq!(call(&w, "midi_outputs", json!({})).unwrap()["current"], kept);
+
+        // Following the DAW's tempo: off until it's turned on, and only on a port that's there.
+        let inputs = call(&w, "midi_inputs", json!({})).unwrap();
+        assert_eq!(inputs["current"], json!({ "follow": false, "port": null }));
+        assert_eq!(inputs["status"], json!({ "state": "off", "bpm": null }), "nothing is heard while it's off");
+        assert_eq!((inputs["ownPort"].clone(), inputs["ports"].is_array()), (json!(cfg!(unix)), true));
+        let missing = call(&w, "set_midi_clock", json!({ "clock": { "follow": true, "port": "No Such Port" } })).unwrap_err();
+        assert!(missing.as_str().unwrap().contains("“No Such Port”"), "{missing}");
+        assert_eq!(call(&w, "midi_inputs", json!({})).unwrap()["current"]["follow"], false, "a refused choice isn't saved");
+        // Off, any port is remembered.
+        let kept = json!({ "follow": false, "port": "No Such Port" });
+        call(&w, "set_midi_clock", json!({ "clock": kept.clone() })).unwrap();
+        assert_eq!(call(&w, "midi_inputs", json!({})).unwrap()["current"], kept);
 
         // At 120 BPM (from 100) and up a whole tone, as `computeProcessing` sends it.
         let heard = json!({

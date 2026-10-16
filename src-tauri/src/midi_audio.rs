@@ -127,7 +127,7 @@ mod tests {
     const RATE: u32 = 48_000;
 
     fn clip(notes: Vec<Note>, beats: f64) -> Clip {
-        Clip { notes, tempo: None, beats, bar_beats: 4.0, tracks: 1 }
+        Clip { notes, tempo: None, beats, bar_beats: 4.0, tracks: 1, ..Default::default() }
     }
 
     fn note(key: u8, start: f64, length: f64, channel: u8) -> Note {

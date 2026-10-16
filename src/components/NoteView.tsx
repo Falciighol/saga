@@ -1,9 +1,9 @@
-import { Drum } from 'lucide-react'
+import { Cable, Drum } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useElementSize } from '../hooks/useElementSize'
 import { useMidiClip } from '../hooks/useMidiClip'
 import { usePalette } from '../hooks/useTheme'
-import { setMidiKit, setMidiVoice } from '../lib/actions'
+import { setMidiKit, setMidiOutput, setMidiVoice } from '../lib/actions'
 import { api } from '../lib/api'
 import { DRUM_INITIALS, DRUM_LABELS, drumsIn, parseRoll, secondsPerBeat, type RollNote } from '../lib/midi'
 import { drawRoll, rollLayout } from '../lib/noteRoll'
@@ -12,6 +12,7 @@ import type { RenderState } from '../lib/renders'
 import { usePixelRatio } from '../lib/scale'
 import type { ClipView, DrumRole, KitSlot, SampleRow } from '../lib/types'
 import { setupCanvas } from '../lib/waveform'
+import { channelLabel, needsPort, OWN_PORT_NAME, useMidiOut } from '../store/midiOut'
 import { playerPosition, useLoopOn, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { openMenuBelow, type MenuItem } from './Menu'
@@ -240,6 +241,50 @@ export function MidiSound() {
         { value: 'pluck', label: 'Pluck', title: 'Plucked string' }
       ]}
     />
+  )
+}
+
+/**
+ * Sends a MIDI file's notes to your DAW, to hear them on the instrument of its selected track, or back to Saga's
+ * sounds. With no port to send to yet (Windows can't make one for Saga), it asks which first.
+ */
+export function DawButton() {
+  const output = useMidiOut((s) => s.output)
+  if (!output) return null
+  const on = output.enabled
+
+  const pickPort = async (el: HTMLElement) => {
+    await useMidiOut.getState().load()
+    const { ports } = useMidiOut.getState()
+    openMenuBelow(
+      el,
+      ports.length
+        ? ports.map((port) => ({ label: port, onSelect: () => void setMidiOutput({ enabled: true, port }) }))
+        : [{ label: 'No MIDI ports. Make one with loopMIDI, then pick it here.', disabled: true }]
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={(e) => {
+        if (!on && needsPort(useMidiOut.getState())) void pickPort(e.currentTarget)
+        else void setMidiOutput({ enabled: !on })
+      }}
+      title={
+        on
+          ? `The notes go to your DAW through “${output.port ?? OWN_PORT_NAME}” on ${channelLabel(output.channel).toLowerCase()}. Click to hear them on Saga's sounds.`
+          : 'Send the notes to your DAW, to hear them on the instrument of its selected track'
+      }
+      className={cx(
+        'flex h-7 items-center gap-1.5 rounded-md border px-2 text-small',
+        on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line2 text-text2 hover:bg-raised hover:text-text'
+      )}
+    >
+      <Cable size={14} strokeWidth={1.75} aria-hidden="true" />
+      DAW
+    </button>
   )
 }
 

@@ -22,6 +22,7 @@ import { useConfirm } from './Prompt'
 import { chooseFolders } from './Sidebar'
 import { InstalledFontPicker, type FontList } from './InstalledFontPicker'
 import { cx, IconButton, Kbd, SectionLabel, Segmented, Switch } from './ui'
+import { MidiOutSection } from './settings/MidiOutSection'
 import { RecordingSection } from './settings/RecordingSection'
 
 function Row({ label, hint, block, children }: { label: string; hint?: string; block?: boolean; children: ReactNode }) {
@@ -665,6 +666,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 </select>
               </Row>
             </section>
+
+            <MidiOutSection />
 
             <section>
               <div className="flex items-center justify-between pb-2">

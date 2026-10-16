@@ -24,6 +24,8 @@ import { SimilarIcon } from '../components/ViewToggle'
 import { targetIds, targetRows, useBrowse } from '../store/browse'
 import { useLab } from '../store/lab'
 import { useLibrary } from '../store/library'
+import { useMidiClock } from '../store/midiClock'
+import { useMidiOut } from '../store/midiOut'
 import { useEditor } from '../store/editor'
 import { playerPosition, shouldLoop, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
@@ -40,7 +42,7 @@ import { modKey, revealLabel } from './platform'
 import { keyName } from './keys'
 import { useRename } from '../components/Rename'
 import { COLLECTION_COLORS } from './theme'
-import type { DrumRole, KeyChange, KitSlot, SampleRow, TempoChange } from './types'
+import type { DrumRole, KeyChange, KitSlot, MidiClock, MidiOutput, SampleRow, TempoChange } from './types'
 
 // ---- dragging samples out to a DAW or Finder ----
 
@@ -366,6 +368,46 @@ export async function setMidiKit(role: DrumRole, sampleId: number | null): Promi
     toast(errorMessage(e))
     return null
   }
+}
+
+/**
+ * Sends MIDI files to another app (your DAW) instead of playing them on Saga's sounds, or back, or changes the port or
+ * channel. A MIDI file that's playing carries on from where it is, the new way. Returns whether it was taken up.
+ */
+export async function setMidiOutput(change: Partial<MidiOutput>): Promise<boolean> {
+  const before = useMidiOut.getState().output ?? { enabled: false, port: null, channel: 1 }
+  const next = { ...before, ...change }
+  // Read before the change: switching over stops the file in the engine, and the player hears of that soon after.
+  const player = usePlayer.getState()
+  const switching = next.enabled !== before.enabled && player.row?.kind === 'midi' && player.status === 'playing'
+  useMidiOut.getState().setOutput(next)
+  try {
+    await api.setMidiOutput(next)
+  } catch (e) {
+    useMidiOut.getState().setOutput(before)
+    toast(errorMessage(e))
+    return false
+  }
+  if (switching && player.row) player.play(player.row, playerPosition(player))
+  return true
+}
+
+/**
+ * Makes the project tempo follow your DAW's MIDI clock, or stop, or listens on another port. The tempo itself arrives
+ * as `daw-tempo` events (`followDawTempo`). Returns whether it was taken up.
+ */
+export async function setMidiClock(change: Partial<MidiClock>): Promise<boolean> {
+  const before = useMidiClock.getState().clock ?? { follow: false, port: null }
+  const next = { ...before, ...change }
+  useMidiClock.getState().setClock(next)
+  try {
+    await api.setMidiClock(next)
+  } catch (e) {
+    useMidiClock.getState().setClock(before)
+    toast(errorMessage(e))
+    return false
+  }
+  return true
 }
 
 /** "Use for MIDI drums ›" on a one-shot: the drum sound it plays when MIDI files preview. */

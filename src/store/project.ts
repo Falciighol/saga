@@ -4,6 +4,14 @@ import { computeProcessing, DEFAULT_EDIT, type Edit, type Project, type ProjectK
 import { plainScale, scaleById, scaleStep, type Scale } from '../lib/theory'
 import type { SampleRow } from '../lib/types'
 
+const MIN_BPM = 30
+const MAX_BPM = 300
+
+/** A project tempo Saga can play at: 30 to 300 BPM, to a hundredth. */
+export function clampBpm(v: number): number {
+  return Math.round(Math.min(MAX_BPM, Math.max(MIN_BPM, v)) * 100) / 100
+}
+
 interface ProjectStore extends Project {
   set: (patch: Partial<Project>) => void
 }

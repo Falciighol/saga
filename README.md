@@ -24,7 +24,7 @@ and Intel) or Windows.
 - **It plays in your key.** Set a project tempo and key once, and loops follow while you
   audition. Drag one into your DAW and you get exactly what you heard.
 - **It stays out of your DAW's way.** Analysis runs at low priority on half your CPU cores, and
-  audio devices are only held while you preview or record.
+  audio devices and MIDI ports are only held while you preview or record, or follow your DAW's tempo.
 - **It's private.** Everything happens on your computer. The only thing Saga fetches from the
   internet is the update check, and you can turn that off.
 
@@ -119,6 +119,23 @@ wheel.
   semitones.
 - **The key as MIDI**: drag the tile in the key popup into your DAW for a clip that runs up the
   project key's scale, with a bar for each related key if you want them.
+- **Follow your DAW's tempo**: turn it on in Settings › **MIDI out** and the project tempo follows
+  the MIDI clock your DAW sends while it plays, so Sync and MIDI files keep to its tempo without you
+  typing it in. A new tempo comes through about two beats after it settles. Settings says whether
+  clock is coming in, and a **DAW** mark by the project tempo lights up while it does. It's MIDI on
+  your computer: nothing goes over the network. Send clock from your DAW to **Saga** (Settings
+  lists these steps too):
+  - **Logic Pro**: File › Project Settings › Synchronization › MIDI, tick **Clock** in the
+    **Saga** row (leave MTC and MMC off). Logic sends clock only while it plays, so press play once
+    after changing its tempo.
+  - **Ableton Live**: Settings › Link, Tempo & MIDI, turn on Sync for the **Saga** output.
+  - **Cubase**: Transport › Project Synchronization Setup, tick **Saga** under MIDI Clock
+    Destinations.
+  - **FL Studio**: Options › MIDI settings, pick **Saga** under Output and turn on Send master sync.
+  - **Windows**: Windows can't make a port for an app, so make a second port with
+    [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) just for clock (one port for
+    both would loop the clock back into your DAW with Saga's notes). Pick it under **Clock from**,
+    and send clock to it as above.
 
 ### Shape it, then drag it
 
@@ -146,6 +163,21 @@ chords, melody, bass, drums or an arp. A small piano roll stands in for the wave
   preview, or in Settings), and drum parts play one-shots from your own library. **Kit** shows
   which kick, snare and hats they use; click one to pick another, or right-click any one-shot ›
   **Use for MIDI drums**.
+- **Hear it in your DAW**: click **DAW** under **Sound** and the notes go to your DAW instead, so
+  they play on the instrument of its selected track, the way Cubase's MediaBay does. Pause, seek,
+  loop, Sync and Match key work as usual, and stopping lets go of every note. Set it up once in
+  Settings › **MIDI out**:
+  - **macOS**: Saga makes a MIDI input for your DAW named **Saga**. Logic and Cubase play it on
+    the selected track as soon as it's there. In Ableton Live, turn on Track for **Saga** under
+    Settings › Link, Tempo & MIDI, then arm the track or set its Monitor to In.
+  - **Windows**: Windows can't make a port for an app, so make one with
+    [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) (free), pick it in Saga,
+    and turn it on as a MIDI input in your DAW.
+  - Everything goes out on channel 1, which suits most tracks; pick **The file's own channels**
+    for a General MIDI synth. **Play a chord** checks that your DAW hears Saga. If the track is
+    recording, your DAW records what Saga sends.
+  - To play at your DAW's tempo without typing it in, turn on **Follow your DAW's tempo** too
+    (see [Fits your track while you listen](#fits-your-track-while-you-listen)).
 - **Fit it**: Sync plays it at the project tempo and Match key transposes it, like a loop. Drums
   are never transposed.
 - **Drag it**: you get exactly what you heard, written as a new `.mid` in `Music/Saga/Renders` with

@@ -27,6 +27,8 @@ import { api, errorMessage, events } from './lib/api'
 import { isTextInput } from './lib/platform'
 import { startBrowsing, useBrowse } from './store/browse'
 import { useLibrary } from './store/library'
+import { followDawTempo, useMidiClock } from './store/midiClock'
+import { useMidiOut } from './store/midiOut'
 import { useEditor } from './store/editor'
 import { startParamsSync, usePlayer } from './store/player'
 import { usePrefs } from './store/prefs'
@@ -72,6 +74,8 @@ export default function App() {
     void initDragIcon()
     void api.setVolume(usePrefs.getState().volume)
     void api.setMidiVoice(usePrefs.getState().midiVoice)
+    void useMidiOut.getState().load()
+    void useMidiClock.getState().load()
     startBrowsing()
     const stopParamsSync = startParamsSync()
     const stopUpdateChecks = startUpdateChecks()
@@ -98,7 +102,9 @@ export default function App() {
       events.onTakeLanded((e) => useRecord.getState().onLanded(e)),
       events.onTakeNotice((e) => useRecord.getState().onNotice(e)),
       events.onRecordShortcut(() => stepRecording(true)),
-      events.onQuitRequested(askAboutTakes)
+      events.onQuitRequested(askAboutTakes),
+      events.onDawTempo(followDawTempo),
+      events.onDawClock((e) => useMidiClock.getState().onStatus(e))
     ]
 
     // A desktop app shouldn't offer the web view's Reload/Inspect menu.

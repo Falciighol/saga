@@ -108,7 +108,7 @@ fn set_thread_qos(qos_class: u32) {
 
 /// Background work should never compete with the DAW for CPU: on macOS, run it at
 /// "utility" quality of service so the scheduler favors efficiency cores and real-time threads.
-fn lower_thread_priority() {
+pub(crate) fn lower_thread_priority() {
     #[cfg(target_os = "macos")]
     set_thread_qos(0x11); // QOS_CLASS_UTILITY
 }
