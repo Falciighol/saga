@@ -32,6 +32,9 @@
   --accent-wave: #9d8cff;
   --on-accent: #131018;
   --accent-soft: rgba(157, 140, 255, 0.14);
+  /* The brand gradient follows whichever accent is picked: a lighter tint into a deeper shade of it. */
+  --accent-grad-from: color-mix(in srgb, var(--accent-ink) 62%, white);
+  --accent-grad-to: color-mix(in srgb, var(--accent-ink) 78%, #1a0f3a);
   --overlay: rgba(6, 7, 8, 0.6);
   --rec: #f0444f;
   --rec-soft: rgba(240, 68, 79, 0.16);
@@ -279,4 +282,12 @@ input[type='range'] {
 [data-drop-target='true'] {
   background: var(--accent-soft) !important;
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Gradient-filled text for the Saga wordmark. */
+.accent-gradient-text {
+  background-image: linear-gradient(100deg, var(--accent-grad-from), var(--accent-grad-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }

@@ -1,5 +1,5 @@
 import { PictureInPicture2, Search, Settings2, X } from 'lucide-react'
-import { forwardRef } from 'react'
+import { forwardRef, useId } from 'react'
 import { fmtCount } from '../lib/format'
 import { isMac, isWindows, modKey } from '../lib/platform'
 import { useBrowse } from '../store/browse'
@@ -12,8 +12,15 @@ import { UpdateIndicator } from './UpdateIndicator'
 import { WindowControls } from './WindowControls'
 
 export function Logo({ size = 18 }: { size?: number }) {
+  const gradId = useId()
   return (
-    <svg width={size} height={size} viewBox="174 174.5 731 731" aria-hidden="true" className="fill-text">
+    <svg width={size} height={size} viewBox="174 174.5 731 731" aria-hidden="true" fill={`url(#${gradId})`}>
+      <defs>
+        <linearGradient id={gradId} x1="174" y1="174.5" x2="905" y2="905.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="var(--accent-grad-from)" />
+          <stop offset="1" stopColor="var(--accent-grad-to)" />
+        </linearGradient>
+      </defs>
       <path d="M843 431.47C843 414.228 856.879 400.25 874 400.25C891.121 400.25 905 414.228 905 431.47L905 735.03C905 752.272 891.121 766.25 874 766.25C856.879 766.25 843 752.272 843 735.03L843 431.47Z" />
       <path d="M731 320.523C731 303.251 745.103 289.25 762.5 289.25C779.897 289.25 794 303.251 794 320.523L794 843.977C794 861.249 779.897 875.25 762.5 875.25C745.103 875.25 731 861.249 731 843.977L731 320.523Z" />
       <path d="M619 520.646C619 507.173 633.103 496.25 650.5 496.25C667.897 496.25 682 507.173 682 520.646L682 757.854C682 771.327 667.897 782.25 650.5 782.25C633.103 782.25 619 771.327 619 757.854L619 520.646Z" />
@@ -38,7 +45,7 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
     >
       <div data-tauri-drag-region className="flex w-58 shrink-0 items-center gap-2.5" style={{ paddingLeft: isMac ? 90 : 16 }}>
         <Logo size={22} />
-        <span data-tauri-drag-region className="text-[16px] font-semibold tracking-[-0.01em]">
+        <span data-tauri-drag-region className="accent-gradient-text text-[16px] font-semibold tracking-[-0.01em]">
           Saga
         </span>
       </div>

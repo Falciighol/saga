@@ -128,43 +128,13 @@ impl AppState {
     }
 }
 
-/// A small waveform glyph for drag previews, generated so no binary asset is needed.
+/// The app icon, shown under the pointer while a sample is dragged out. Taken from the bundle's own icon
+/// so the drag preview always matches the current logo.
+const DRAG_ICON: &[u8] = include_bytes!("../icons/64x64.png");
+
+/// Writes the drag preview where the drag plugin can read it (it takes a file path, not bytes).
 fn write_drag_icon(path: &Path) -> Result<(), String> {
-    const S: u32 = 64;
-    let mut rgba = vec![0u8; (S * S * 4) as usize];
-    let bars = [10, 18, 30, 44, 26, 38, 52, 34, 22, 40, 28, 16, 8];
-    let bar_w = 2u32;
-    let gap = 2u32;
-    let total = bars.len() as u32 * (bar_w + gap) - gap;
-    let x0 = (S - total) / 2;
-    for y in 0..S {
-        for x in 0..S {
-            let i = ((y * S + x) * 4) as usize;
-            // Rounded square background.
-            let (dx, dy) = ((x as f32 - 31.5).abs() - 24.0, (y as f32 - 31.5).abs() - 24.0);
-            let dist = dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - 6.0;
-            if dist <= 0.0 {
-                rgba[i..i + 4].copy_from_slice(&[27, 29, 33, 235]);
-            }
-        }
-    }
-    for (b, &h) in bars.iter().enumerate() {
-        let bx = x0 + b as u32 * (bar_w + gap);
-        let top = 32 - h / 2 * 38 / 52;
-        let bottom = 32 + h / 2 * 38 / 52;
-        for y in top..=bottom {
-            for x in bx..bx + bar_w {
-                let i = ((y * S + x) * 4) as usize;
-                rgba[i..i + 4].copy_from_slice(&[236, 234, 230, 255]);
-            }
-        }
-    }
-    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), S, S);
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    let mut w = enc.write_header().map_err(|e| e.to_string())?;
-    w.write_image_data(&rgba).map_err(|e| e.to_string())
+    std::fs::write(path, DRAG_ICON).map_err(|e| e.to_string())
 }
 
 /// Registers every command the frontend calls.

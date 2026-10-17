@@ -29,6 +29,7 @@ MIDI files join your library: find them, hear them in your project's tempo and k
 
 ### Fixed
 - A take you saved or dragged into your DAW right after recording now gets its tempo, key and sound described. Before, it could be left without them for good. A sample renamed while Saga was still listening to it is fixed the same way.
+- Dragging a sound out now shows the Saga logo under the pointer instead of the old waveform picture.
 
 ## 1.0.5 — 2026-10-10
 ### Good to know
