@@ -16,7 +16,7 @@ Write for producers, not developers: say what changed for them, not which file c
 
 # Changelog
 
-## Unreleased
+## 1.0.6 — 2026-10-17
 MIDI files join your library: find them, hear them in your project's tempo and key, even on the instruments in your DAW, and drag them in as you heard them.
 
 ### New
