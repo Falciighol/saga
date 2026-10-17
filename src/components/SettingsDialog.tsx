@@ -503,8 +503,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 onChange={(theme) => prefs.set({ theme })}
                 options={[
                   { value: 'system', label: 'System' },
-                  { value: 'dark', label: 'Graphite dark' },
-                  { value: 'light', label: 'Graphite light' }
+                  { value: 'dark', label: 'Black dark' },
+                  { value: 'light', label: 'Paper light' }
                 ]}
               />
             </Row>

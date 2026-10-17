@@ -28,7 +28,7 @@ MIDI files join your library: find them, hear them in your project's tempo and k
 - **Follow your DAW's tempo**: turn it on in Settings › MIDI out and the project tempo follows the MIDI clock your DAW sends while it plays, so Sync and MIDI files keep to its tempo without you typing it in. On a Mac, send clock to Saga; on Windows, to a loopMIDI port. Settings shows the steps for Logic, Ableton, Cubase and FL Studio and says whether clock is coming in, and a DAW mark by the project tempo lights up while it does. It's MIDI on your computer, so nothing goes over the network.
 
 ### Improved
-- **A fresh look**: Saga has a new design, calmer and easier to read. The light theme is warm paper and the dark theme is soft graphite, every accent was retuned, and all text is easy to read in both themes. Buttons, menus, dialogs and panels now look and behave the same everywhere, from the list to the Lab.
+- **A fresh look**: Saga has a new design, calmer and easier to read. The light theme is warm paper and the dark theme is true black, every accent was retuned, and all text is easy to read in both themes. Buttons, menus, dialogs and panels now look and behave the same everywhere, from the list to the Lab.
 - Saga opens straight into your theme and accent, without a flash of the default colors.
 - **Clearer project controls**: Sync is now one toggle with its name on it, the project key shows an arrow because it opens a picker, and the Tap button counts the beats of a bar as you tap (with `T` too).
 - Text fields like search and the tempo show the same focus ring as every other control, and the category chips have room to show theirs.

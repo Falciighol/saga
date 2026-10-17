@@ -16,9 +16,9 @@
    (the dark theme with the violet accent). Font files only load once something uses them, so bundling the unchosen ones
    costs nothing at runtime. */
 :root {
-  --bg: #0e0f13;
-  --chrome: #0e0f13;
-  --panel: #171a1d;
+  --bg: #000000;
+  --chrome: #000000;
+  --panel: #0e0e10;
   --raised: rgb(255 255 255 / 0.04);
   --raised2: rgb(255 255 255 / 0.08);
   --seg: rgb(255 255 255 / 0.12);

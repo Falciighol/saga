@@ -118,6 +118,10 @@ export interface Palette {
   shadow: string
 }
 
+// The dark theme sits on true black, with cards a step above it, so OLED screens switch their pixels off.
+const OLED_BG = '#000000'
+const OLED_PANEL = '#0e0e10'
+
 const status = (r: Ramp, ink: 300 | 700) => ({ ink: hex(r[ink]), soft: rgba(r[500], 0.12) })
 
 export function palette(theme: ResolvedTheme, accent: Accent): Palette {
@@ -131,9 +135,9 @@ export function palette(theme: ResolvedTheme, accent: Accent): Palette {
   const tint = dark ? '255 255 255' : '40 32 16'
 
   return {
-    bg: dark ? s(950) : s(100),
-    chrome: dark ? s(950) : s(50),
-    panel: dark ? s(900) : s(50),
+    bg: dark ? OLED_BG : s(100),
+    chrome: dark ? OLED_BG : s(50),
+    panel: dark ? OLED_PANEL : s(50),
     raised: `rgb(${tint} / ${dark ? 0.04 : 0.05})`,
     raised2: `rgb(${tint} / 0.08)`,
     seg: dark ? 'rgb(255 255 255 / 0.12)' : s(50),
