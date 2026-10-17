@@ -65,7 +65,8 @@ function FilterChips() {
   if (length) chips.push(chip('len', length, () => setFilters({ durMin: null, durMax: null }), true))
   for (const t of f.tags) chips.push(chip(`t-${t}`, t, () => setFilters({ tags: f.tags.filter((x) => x !== t) })))
   return (
-    <div className="flex h-6.5 items-center gap-1">
+    <div className="flex items-center gap-2">
+      <KindSwitch />
       <div className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto">{chips}</div>
       <div className="flex-1" />
       <span className="shrink-0 font-mono text-micro text-text3 tabular">{total == null ? '' : fmtCount(total)}</span>
@@ -324,13 +325,10 @@ const MiniBrowse = forwardRef<HTMLInputElement>(function MiniBrowse(_, searchRef
           onChange={setText}
           shortcut={`${modKey}K`}
         />
-        {/* Tight enough that tempo, key, Sync and all three kinds fit the mini player's 400px. */}
         <div className="flex items-center gap-1">
           <TempoControl compact />
           <KeyControl compact />
           <SyncSwitch compact />
-          <div className="flex-1" />
-          <KindSwitch />
         </div>
         <FilterChips />
       </div>
