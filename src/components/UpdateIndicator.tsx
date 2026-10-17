@@ -42,7 +42,7 @@ export function UpdateIndicator() {
         disabled={installing}
         onClick={() => void useUpdates.getState().restart()}
       >
-        <Download size={16} strokeWidth={1.75} className={cx('text-accent-ink', installing && 'animate-soft-pulse')} />
+        <Download strokeWidth={1.75} className={cx('text-accent-ink', installing && 'animate-soft-pulse')} />
       </IconButton>
     )
   }

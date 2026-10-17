@@ -12,63 +12,84 @@
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 
-/* Palette and font values are set on :root by src/lib/theme.ts and src/lib/fonts.ts; these are first-paint fallbacks.
-   Font files only load once something uses them, so bundling the unchosen ones costs nothing at runtime. */
+/* Palette and font values are set on :root by src/lib/theme.ts and src/lib/fonts.ts; these are first-paint fallbacks
+   (the dark theme with the violet accent). Font files only load once something uses them, so bundling the unchosen ones
+   costs nothing at runtime. */
 :root {
-  --bg: #0f1012;
-  --panel: #131417;
-  --raised: #1b1d21;
-  --raised2: #25282d;
-  --seg: #2c3036;
-  --line: #222529;
-  --line2: #31353b;
-  --text: #eceae6;
-  --text2: #a6a9af;
-  --text3: #868a91;
-  --wave: #4a4f57;
-  --wave2: #747981;
-  --accent: #9d8cff;
-  --accent-ink: #9d8cff;
-  --accent-wave: #9d8cff;
-  --on-accent: #131018;
-  --accent-soft: rgba(157, 140, 255, 0.14);
-  /* The brand gradient follows whichever accent is picked: a lighter tint into a deeper shade of it. */
-  --accent-grad-from: color-mix(in srgb, var(--accent-ink) 62%, white);
-  --accent-grad-to: color-mix(in srgb, var(--accent-ink) 78%, #1a0f3a);
-  --overlay: rgba(6, 7, 8, 0.6);
+  --bg: #0e0f13;
+  --chrome: #0e0f13;
+  --panel: #171a1d;
+  --raised: rgb(255 255 255 / 0.04);
+  --raised2: rgb(255 255 255 / 0.08);
+  --seg: rgb(255 255 255 / 0.12);
+  --line: rgb(255 255 255 / 0.06);
+  --line2: rgb(255 255 255 / 0.1);
+  --line3: rgb(255 255 255 / 0.16);
+  --text: #f3f1eb;
+  --text2: #d3d2d1;
+  --text3: #acacac;
+  --text4: #939494;
+  --accent: #9d91f1;
+  --accent-hover: #bdb7fb;
+  --accent-ink: #bdb7fb;
+  --accent-soft: rgb(157 145 241 / 0.14);
+  --accent-wave: #9d91f1;
+  --on-accent: #0e0f13;
+  --success: #99d0a7;
+  --success-soft: rgb(51 158 91 / 0.12);
+  --danger: #fea697;
+  --danger-soft: rgb(225 78 61 / 0.12);
+  --danger-fill: #f27664;
+  --warning: #e0ba80;
+  --warning-soft: rgb(177 123 0 / 0.12);
+  --info: #8ecae9;
+  --info-soft: rgb(0 147 198 / 0.12);
+  --wave: #4e5052;
+  --wave2: #939494;
   --rec: #f0444f;
-  --rec-soft: rgba(240, 68, 79, 0.16);
+  --rec-soft: rgb(240 68 79 / 0.16);
   --on-rec: #ffffff;
-  --shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
-  /* Black keys on the Lab keyboard; darker than any surface in either theme. */
   --key-black: #0b0c0e;
   --key-black-text: #868a91;
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow: 0 18px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
+  /* The wordmark's gradient follows whichever accent is picked: a lighter tint into a deeper shade of it. */
+  --accent-grad-from: color-mix(in srgb, var(--accent-ink) 62%, white);
+  --accent-grad-to: color-mix(in srgb, var(--accent-ink) 78%, #1a0f3a);
   --sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   color-scheme: dark;
 }
 
-:root[data-theme='light'] {
-  --key-black: #2a2b2e;
-  --key-black-text: #c9c7c1;
-}
-
 @theme inline {
   --color-bg: var(--bg);
+  --color-chrome: var(--chrome);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
   --color-raised2: var(--raised2);
   --color-seg: var(--seg);
   --color-line: var(--line);
   --color-line2: var(--line2);
+  --color-line3: var(--line3);
   --color-text: var(--text);
   --color-text2: var(--text2);
   --color-text3: var(--text3);
+  --color-text4: var(--text4);
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
-  --color-accent-wave: var(--accent-wave);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-wave: var(--accent-wave);
   --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fill: var(--danger-fill);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-rec: var(--rec);
   --color-rec-soft: var(--rec-soft);
   --color-on-rec: var(--on-rec);
@@ -76,11 +97,17 @@
   --font-sans: var(--sans);
   --font-mono: var(--mono);
 
+  /* Five sizes. Hierarchy comes from weight, not more sizes. */
   --text-micro: 11px;
+  --text-micro--line-height: 14px;
   --text-small: 12px;
-  --text-ui: 12.5px;
+  --text-small--line-height: 16px;
   --text-body: 13px;
+  --text-body--line-height: 18px;
   --text-title: 15px;
+  --text-title--line-height: 20px;
+  --text-display: 20px;
+  --text-display--line-height: 26px;
 
   --shadow-pop: var(--shadow);
 }
@@ -132,23 +159,30 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+/*
+ * The focus ring every control shares. It sits in the base layer so a component's utilities can change it: text fields
+ * (fieldClass) draw the same ring around the whole field, and `outline-none` turns it off where focus shows another way.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 
-input:focus-visible {
-  outline: none;
-}
+  /* A bare input sits inside a field or a row that shows its focus. */
+  input:focus-visible {
+    outline: none;
+  }
 
-/* A panel that takes focus when it opens, so Tab starts inside it, doesn't draw a ring around itself. */
-[role='dialog'][tabindex='-1']:focus-visible {
-  outline: none;
-}
+  /* A panel that takes focus when it opens, so Tab starts inside it, doesn't draw a ring around itself. */
+  [role='dialog'][tabindex='-1']:focus-visible {
+    outline: none;
+  }
 
-/* Menu rows show focus with their hover fill, the way native menus do, instead of a ring. */
-[role='menu'] > button:focus-visible {
-  outline: none;
+  /* Menu rows show focus with their hover fill, the way native menus do, instead of a ring. */
+  [role='menu'] > button:focus-visible {
+    outline: none;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -169,7 +203,8 @@ input:focus-visible {
   background: transparent;
 }
 
-input[type='range'] {
+input[type='range'],
+input[type='checkbox'] {
   accent-color: var(--accent);
 }
 

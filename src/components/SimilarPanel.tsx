@@ -1,4 +1,4 @@
-import { ChevronDown, FileAudio, Mic, Pause, Play, Square } from 'lucide-react'
+import { ChevronDown, FileAudio, Mic } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { dragSample, sampleMenu } from '../lib/actions'
 import { fmtCount, soundSummary } from '../lib/format'
@@ -9,25 +9,11 @@ import { usePrefs } from '../store/prefs'
 import { useSimilar } from '../store/similar'
 import { useSoundMap } from '../store/soundmap'
 import { openContextMenu, openMenuBelow } from './Menu'
-import { cx, SectionLabel, Segmented } from './ui'
-import { SimilarIcon } from './ViewToggle'
+import { Bar, Button, cx, floating, GripIcon, IconButton, PlayButton, SectionLabel, Segmented, SimilarIcon } from './ui'
 import { MiniWave } from './Waveforms'
 
 /** Room for a waveform inside the panel's padding. */
 const WAVE_WIDTH = 288
-
-function GripIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" className="fill-current">
-      <circle cx="9" cy="6" r="1.8" />
-      <circle cx="15" cy="6" r="1.8" />
-      <circle cx="9" cy="12" r="1.8" />
-      <circle cx="15" cy="12" r="1.8" />
-      <circle cx="9" cy="18" r="1.8" />
-      <circle cx="15" cy="18" r="1.8" />
-    </svg>
-  )
-}
 
 function where(row: SampleRow): string {
   const segs = row.dir.split('/').filter(Boolean)
@@ -39,7 +25,7 @@ function Target() {
   const status = usePlayer((s) => (target?.kind === 'sample' && s.id === target.row.id ? s.status : 'idle'))
   if (!target) {
     return (
-      <p className="m-0 text-ui leading-snug text-text3">
+      <p className="m-0 text-body leading-snug text-text3">
         Click a sound on the map, choose Find similar on any sample, or hum, beatbox or play something into the mic.
       </p>
     )
@@ -71,26 +57,15 @@ function Target() {
       onContextMenu={(e) => openContextMenu(e, sampleMenu(row, -1))}
     >
       <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          aria-label={`${playing ? 'Pause' : 'Play'} ${row.name}`}
-          onClick={() => usePlayer.getState().toggle(row)}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent"
-        >
-          {playing ? (
-            <Pause size={12} fill="currentColor" strokeWidth={0} />
-          ) : (
-            <Play size={12} fill="currentColor" strokeWidth={0} className="translate-x-px" />
-          )}
-        </button>
+        <PlayButton transport playing={playing} name={row.name} onClick={() => usePlayer.getState().toggle(row)} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-body font-semibold" title={row.name}>
             {row.name}
           </span>
           <span className="truncate text-small text-text3">{where(row)}</span>
         </div>
-        <span title="Drag into your DAW" className="grid h-8 w-6 shrink-0 cursor-grab place-items-center text-text3">
-          <GripIcon />
+        <span title="Drag into your DAW" className="grid h-8 w-6 shrink-0 cursor-grab place-items-center">
+          <GripIcon className="fill-text4" />
         </span>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -110,13 +85,13 @@ function Hovered() {
   if (!hovered) return null
   const { row, color } = hovered
   return (
-    <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex flex-col gap-2 rounded-[10px] border border-line2 bg-raised p-3 shadow-pop">
+    <div className={cx(floating, 'pointer-events-none absolute inset-x-2 bottom-2 z-10 flex flex-col gap-2 p-3')}>
       <div className="flex flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1.5 text-ui font-semibold">
+        <span className="flex min-w-0 items-center gap-1.5 text-body font-semibold">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
           <span className="truncate">
             {row.name}
-            <span className="font-normal text-text3">.{row.ext}</span>
+            <span className="font-normal text-text4">.{row.ext}</span>
           </span>
         </span>
         <span className="truncate text-small text-text3">{where(row)}</span>
@@ -153,46 +128,39 @@ function Result({ item, index, active }: { item: SimilarItem; index: number; act
       onClick={() => useSimilar.getState().select(index, { play: true })}
       className={cx(
         'group flex h-12 items-center gap-2 pr-3 pl-2.5',
-        active ? 'bg-raised' : 'hover:bg-raised/60',
+        active ? 'bg-accent-soft ring-1 ring-accent/50 ring-inset' : 'hover:bg-raised',
         !row.online && 'opacity-45'
       )}
     >
-      <button
-        type="button"
-        aria-label={`${playing ? 'Pause' : 'Play'} ${row.name}`}
+      <PlayButton
+        size="sm"
+        playing={playing}
+        name={row.name}
         onClick={(e) => {
           e.stopPropagation()
           useSimilar.getState().select(index, { play: false })
           usePlayer.getState().toggle(row)
         }}
-        className={cx(
-          'grid h-7 w-7 shrink-0 place-items-center rounded-full',
-          playing || active ? 'text-accent-ink' : 'text-text3 hover:text-text'
-        )}
-      >
-        {playing ? <Pause size={12} fill="currentColor" strokeWidth={0} /> : <Play size={12} fill="currentColor" strokeWidth={0} />}
-      </button>
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-ui" title={row.name}>
+        <span className="truncate text-body" title={row.name}>
           {row.name}
         </span>
-        <span className="truncate text-micro text-text3">{where(row)}</span>
+        <span className="truncate text-small text-text3">{where(row)}</span>
       </div>
-      <button
-        type="button"
-        aria-label={`Find sounds similar to ${row.name}`}
+      <IconButton
+        size="sm"
+        label={`Find sounds similar to ${row.name}`}
         title="Find sounds like this one"
         onClick={(e) => {
           e.stopPropagation()
           useSimilar.getState().find(row)
         }}
-        className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-text3 opacity-0 group-hover:opacity-100 hover:bg-raised2 hover:text-text focus-visible:opacity-100"
+        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       >
-        <SimilarIcon size={14} />
-      </button>
-      <div className="h-1 w-11 shrink-0 overflow-hidden rounded-full bg-raised2" aria-hidden="true">
-        <div className="h-1 bg-accent-wave" style={{ width: `${Math.round(item.score * 100)}%` }} />
-      </div>
+        <SimilarIcon />
+      </IconButton>
+      <Bar value={item.score} className="w-11" />
       <span
         className="w-[30px] shrink-0 text-right font-mono text-small text-text2 tabular"
         title="Similarity: 1 is identical, 0 is as different as two random samples"
@@ -207,30 +175,22 @@ function RecordButton() {
   const recording = useSimilar((s) => s.recording)
   if (recording) {
     return (
-      <button
-        type="button"
-        onClick={() => void useSimilar.getState().stopRecording()}
-        title="Stop and search"
-        className="flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-accent px-2.5 text-ui text-text"
-      >
-        <Square size={11} fill="currentColor" strokeWidth={0} className="shrink-0 text-accent-ink" />
-        <span className="whitespace-nowrap">Listening… {recording.seconds.toFixed(1)} s</span>
-        <span className="h-1 w-10 shrink-0 overflow-hidden rounded-full bg-raised2" aria-hidden="true">
-          <span className="block h-1 bg-accent" style={{ width: `${Math.min(100, Math.sqrt(recording.level) * 180)}%` }} />
-        </span>
-      </button>
+      <Button variant="soft" onClick={() => void useSimilar.getState().stopRecording()} title="Stop and search" className="min-w-0 flex-1">
+        <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[2px] bg-current" />
+        Listening… {recording.seconds.toFixed(1)} s
+        <Bar value={Math.sqrt(recording.level) * 1.8} className="w-10" />
+      </Button>
     )
   }
   return (
-    <button
-      type="button"
+    <Button
       onClick={() => void useSimilar.getState().startRecording()}
       title="Hum, beatbox or play a sound, then click again to find samples like it"
-      className="flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-line2 px-2.5 text-ui text-text2 hover:bg-raised hover:text-text"
+      className="min-w-0 flex-1"
     >
-      <Mic size={15} strokeWidth={1.75} className="shrink-0" />
+      <Mic strokeWidth={1.75} />
       <span className="truncate">Find by recording</span>
-    </button>
+    </Button>
   )
 }
 
@@ -239,8 +199,9 @@ function ScopeButton() {
   const sources = useLibrary((s) => s.sources)
   const current = sources.find((s) => s.id === sourceId)
   return (
-    <button
-      type="button"
+    <Button
+      aria-haspopup="menu"
+      className="max-w-[132px]"
       onClick={(e) =>
         openMenuBelow(
           e.currentTarget,
@@ -252,11 +213,10 @@ function ScopeButton() {
           'right'
         )
       }
-      className="flex h-8 max-w-[132px] shrink-0 items-center gap-1.5 rounded-lg border border-line2 px-2.5 text-ui text-text2 hover:bg-raised hover:text-text"
     >
       <span className="truncate">{current?.name ?? 'All sources'}</span>
-      <ChevronDown size={12} strokeWidth={2.25} className="shrink-0" />
-    </button>
+      <ChevronDown strokeWidth={2.25} className="text-text3" />
+    </Button>
   )
 }
 
@@ -271,7 +231,7 @@ export function SimilarPanel() {
   const aspect = usePrefs((s) => s.similarAspect)
 
   return (
-    <aside aria-label="Similar sounds" data-similar-drop="true" className="flex w-[320px] shrink-0 flex-col border-l border-line bg-panel">
+    <aside aria-label="Similar sounds" data-similar-drop="true" className="flex w-[320px] shrink-0 flex-col border-l border-line bg-chrome">
       <div className="flex flex-col gap-3 border-b border-line px-4 pt-4 pb-3">
         <SectionLabel>Similar to</SectionLabel>
         <Target />
@@ -302,14 +262,14 @@ export function SimilarPanel() {
           {!items.length && target && (
             <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
               {loading ? (
-                <span className="animate-soft-pulse text-ui text-text3">Finding similar sounds…</span>
+                <span className="animate-soft-pulse text-body text-text3">Finding similar sounds…</span>
               ) : (
-                <span className="text-ui text-text3">{message ?? 'Nothing sounds much like this yet.'}</span>
+                <span className="text-body text-text3">{message ?? 'Nothing sounds much like this yet.'}</span>
               )}
             </div>
           )}
           {!target && (
-            <div className="flex flex-col items-center gap-1 px-6 py-10 text-center text-ui text-text3">
+            <div className="flex flex-col items-center gap-1 px-6 py-10 text-center text-body text-text3">
               <span>You can also drop any audio file here to find samples that sound like it.</span>
             </div>
           )}

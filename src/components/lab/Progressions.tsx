@@ -1,4 +1,4 @@
-import { ChevronDown, Play, Square } from 'lucide-react'
+import { ChevronDown, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { dragOut } from '../../lib/actions'
 import { errorMessage } from '../../lib/api'
@@ -48,9 +48,8 @@ import {
 import { useProject } from '../../store/project'
 import { toast } from '../../store/toasts'
 import { openContextMenu, openMenuBelow, type MenuItem } from '../Menu'
-import { GripIcon, MetronomeIcon } from '../PreviewPanel'
 import { usePrompt } from '../Prompt'
-import { cx, Divider, IconButton, Segmented, SectionLabel } from '../ui'
+import { Button, cx, Divider, GripIcon, IconButton, MetronomeIcon, NavItem, Segmented, SectionLabel } from '../ui'
 import { ViewToggle } from '../ViewToggle'
 import { ChordCard, FUNCTION_COLORS, FUNCTION_LABELS, FunctionDot } from './ChordCard'
 import { KeyActions } from './LabSide'
@@ -164,22 +163,22 @@ function BarSlot({ sketch, i, selected, now }: { sketch: Sketch; i: number; sele
       }}
       onContextMenu={(e) => barMenu(e, i)}
       className={cx(
-        'flex min-h-[104px] min-w-0 flex-col gap-0.5 rounded-[10px] border px-3 pt-2.5 pb-2 text-left transition-colors',
+        'flex min-h-[104px] min-w-0 flex-col gap-0.5 rounded-xl border px-3 pt-2.5 pb-2 text-left transition-colors',
         !info && 'items-center justify-center border-dashed text-text3',
-        selected ? 'border-text3 bg-raised' : 'bg-panel hover:border-text3',
+        selected ? 'border-line3 bg-accent-soft' : 'bg-panel hover:border-line3',
         now ? 'border-accent shadow-[inset_0_0_0_1px_var(--accent)]' : !selected && 'border-line2'
       )}
     >
       {info ? (
         <>
-          <span className="truncate font-mono text-[10.5px] text-text3">
+          <span className="truncate font-mono text-micro text-text3">
             BAR {i + 1}
             {borrowed && ' · borrowed'}
           </span>
-          <span className="text-[22px] leading-tight font-semibold tracking-[-0.02em]">{info.roman}</span>
-          <span className="truncate font-mono text-[12.5px] text-text2">{info.name}</span>
+          <span className="text-display leading-tight font-semibold tracking-[-0.02em]">{info.roman}</span>
+          <span className="truncate font-mono text-small text-text2">{info.name}</span>
           <span
-            className="mt-auto flex h-5 items-center gap-1.5 self-start rounded-[5px] px-1.5 text-[11px]"
+            className="mt-auto flex h-5 items-center gap-1.5 self-start rounded-md px-1.5 text-micro"
             style={{ background: `color-mix(in srgb, ${FUNCTION_COLORS[info.fn]} 14%, transparent)`, color: FUNCTION_COLORS[info.fn] }}
           >
             <FunctionDot fn={info.fn} />
@@ -219,7 +218,7 @@ function PianoRoll({ sketch }: { sketch: Sketch }) {
   const beats = sketch.length * 4
   if (!notes.length) {
     return (
-      <div className="grid place-items-center rounded-[10px] border border-line bg-panel text-small text-text3" style={{ height: ROLL_H }}>
+      <div className="grid place-items-center rounded-xl border border-line bg-panel text-small text-text3" style={{ height: ROLL_H }}>
         The notes appear here as you fill the bars.
       </div>
     )
@@ -231,7 +230,7 @@ function PianoRoll({ sketch }: { sketch: Sketch }) {
     <div
       role="img"
       aria-label={`${notes.length} notes over ${sketch.length} bars`}
-      className="relative overflow-hidden rounded-[10px] border border-line bg-panel"
+      className="relative overflow-hidden rounded-xl border border-line bg-panel"
       style={{ height: ROLL_H }}
     >
       {Array.from({ length: hi - lo }, (_, k) => lo + k)
@@ -277,14 +276,14 @@ function MidiTile({ sketch }: { sketch: Sketch }) {
           .catch((err) => toast(`Couldn't write the MIDI clip: ${errorMessage(err)}`))
       }}
       className={cx(
-        'flex h-[64px] shrink-0 items-center gap-2.5 rounded-lg border border-dashed border-accent-wave bg-accent-soft pr-3.5 pl-2.5',
+        'flex h-16 shrink-0 items-center gap-2.5 rounded-lg border border-dashed border-accent bg-accent-soft pr-3.5 pl-2.5',
         empty ? 'cursor-not-allowed opacity-50' : 'cursor-grab active:cursor-grabbing'
       )}
     >
       <GripIcon className="shrink-0 fill-accent-ink" />
       <span className="flex min-w-0 flex-col gap-px">
-        <span className="text-ui font-semibold">Drag MIDI to DAW</span>
-        <span className="truncate font-mono text-[10.5px] text-text3">{file}</span>
+        <span className="text-body font-semibold">Drag MIDI to DAW</span>
+        <span className="truncate font-mono text-micro text-text3">{file}</span>
       </span>
     </div>
   )
@@ -301,28 +300,17 @@ function IdeaSection({ sketch }: { sketch: Sketch }) {
     return (
       <section className="flex flex-col gap-2">
         <SectionLabel>Saved idea</SectionLabel>
-        <p className="flex items-center gap-2 text-ui text-text2">
+        <p className="flex items-center gap-2 text-body text-text2">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: idea.color }} />
           <span className="min-w-0 truncate">
             <span className="font-medium text-text">{sketch.name}</span> · changes save as you go
           </span>
         </p>
         <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => askName('Rename idea', sketch.name ?? '', 'Rename', (n) => renameIdea(ideaId, n))}
-            className="h-8 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
-          >
-            Rename
-          </button>
-          <button
-            type="button"
-            onClick={() => duplicateIdea(ideaId)}
-            title="Keep this one as it is and carry on in a copy"
-            className="h-8 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
-          >
+          <Button onClick={() => askName('Rename idea', sketch.name ?? '', 'Rename', (n) => renameIdea(ideaId, n))}>Rename…</Button>
+          <Button onClick={() => duplicateIdea(ideaId)} title="Keep this one as it is and carry on in a copy">
             Save a copy
-          </button>
+          </Button>
         </div>
       </section>
     )
@@ -331,14 +319,8 @@ function IdeaSection({ sketch }: { sketch: Sketch }) {
     <section className="flex flex-col gap-2">
       <SectionLabel>Keep it</SectionLabel>
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => askName('Save progression', sketch.name ?? '', 'Save', saveIdea)}
-          className="h-8 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
-        >
-          Save idea…
-        </button>
-        <span className="text-micro text-text3">Saved ideas sit in the rail.</span>
+        <Button onClick={() => askName('Save progression', sketch.name ?? '', 'Save', saveIdea)}>Save idea…</Button>
+        <span className="text-small text-text3">Saved ideas sit in the rail.</span>
       </div>
     </section>
   )
@@ -349,35 +331,26 @@ function ProgressionSide({ sketch }: { sketch: Sketch }) {
   return (
     <aside
       aria-label="Progression details"
-      className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(240px,1fr))] content-start gap-x-8 gap-y-5 border-t border-line bg-panel px-5 py-4 @min-[860px]/lab:flex @min-[860px]/lab:w-[280px] @min-[860px]/lab:flex-col @min-[860px]/lab:overflow-y-auto @min-[860px]/lab:border-t-0 @min-[860px]/lab:border-l @min-[860px]/lab:px-4"
+      className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(240px,1fr))] content-start gap-x-8 gap-y-5 border-t border-line bg-chrome px-5 py-4 @min-[860px]/lab:flex @min-[860px]/lab:w-[280px] @min-[860px]/lab:flex-col @min-[860px]/lab:overflow-y-auto @min-[860px]/lab:border-t-0 @min-[860px]/lab:border-l @min-[860px]/lab:px-4"
     >
       <MidiTile sketch={sketch} />
       <IdeaSection sketch={sketch} />
       <section className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <SectionLabel>Presets</SectionLabel>
-          <span className="text-micro text-text3">In this key</span>
+          <span className="text-small text-text3">In this key</span>
         </div>
         <div className="flex flex-col">
           {PRESETS.map((p, i) => {
             const steps = (scaleById(p.scaleId) ?? SCALES[0]).steps
             const on = !ideaId && sketch.name === p.name
             return (
-              <button
-                key={p.name}
-                type="button"
-                aria-pressed={on}
-                onClick={() => loadPreset(i)}
-                className={cx(
-                  'flex min-h-[34px] items-center gap-2 rounded-md px-2 text-left',
-                  on ? 'bg-raised2 text-text' : 'text-text2 hover:bg-raised hover:text-text'
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate text-ui">{p.name}</span>
-                <span className="shrink-0 font-mono text-micro text-text3">
+              <NavItem key={p.name} aria-pressed={on} active={on} indent={-2} onClick={() => loadPreset(i)}>
+                <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                <span className="shrink-0 font-mono text-small text-text3">
                   {p.chords.map((c) => romanNumeral(c.iv, c.quality, steps)).join(' ')}
                 </span>
-              </button>
+              </NavItem>
             )
           })}
         </div>
@@ -408,16 +381,11 @@ export function Progressions() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-4">
-        <button
-          type="button"
-          onClick={(e) => keyMenu(e.currentTarget)}
-          title="Key of the progression"
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line2 pr-2 pl-3 text-ui font-medium hover:bg-raised"
-        >
-          {keyLabel(sketch)}
-          <ChevronDown size={14} className="text-text3" />
-        </button>
+      <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-4">
+        <Button aria-haspopup="menu" onClick={(e) => keyMenu(e.currentTarget)} title="Key of the progression" className="pr-2">
+          <span className="text-text">{keyLabel(sketch)}</span>
+          <ChevronDown className="text-text3" />
+        </Button>
         <span className="truncate text-small text-text3 @max-[900px]:hidden">Chords follow the key; changing it transposes them</span>
         <div className="flex-1" />
         <Segmented size="sm" label="Rhythm" value={sketch.rhythm} onChange={(v) => edit({ rhythm: v })} options={RHYTHMS} />
@@ -431,26 +399,20 @@ export function Progressions() {
         />
         <IconButton
           label="Metronome click"
-          size={30}
           active={click}
           aria-pressed={click}
           onClick={() => useProject.getState().set({ click: !click })}
         >
           <MetronomeIcon />
         </IconButton>
-        <button
-          type="button"
-          onClick={toggleProgression}
-          title="Play or stop the progression (Space)"
-          className="flex h-8 min-w-[84px] items-center justify-center gap-2 rounded-lg bg-accent px-3 text-ui font-semibold text-on-accent hover:brightness-105"
-        >
+        <Button variant="primary" onClick={toggleProgression} title="Play or stop the progression (Space)" className="min-w-[84px]">
           {transport.playing ? (
-            <Square size={11} fill="currentColor" strokeWidth={0} />
+            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-current" />
           ) : (
-            <Play size={12} fill="currentColor" strokeWidth={0} />
+            <Play fill="currentColor" strokeWidth={0} />
           )}
           {transport.playing ? 'Stop' : 'Play'}
-        </button>
+        </Button>
         <Divider />
         <ViewToggle />
       </div>
@@ -462,7 +424,7 @@ export function Progressions() {
               <SectionLabel>
                 {sketch.length} bars at {Math.round((transport.playing ? transport.bpm : projectBpm) * 10) / 10} BPM
               </SectionLabel>
-              <span className="truncate text-micro text-text3">
+              <span className="truncate text-small text-text3">
                 {transport.playing && playingBar < 0
                   ? "Starts on the playing loop's next bar"
                   : following
@@ -480,7 +442,7 @@ export function Progressions() {
             <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-2">
                 <SectionLabel>Next chord for bar {bar + 1}</SectionLabel>
-                <span className="text-micro text-text3">{prev ? `After ${chordOf(sketch, prev).roman}` : 'Opening chord'}</span>
+                <span className="text-small text-text3">{prev ? `After ${chordOf(sketch, prev).roman}` : 'Opening chord'}</span>
               </div>
               {next.length ? (
                 <div className="flex flex-wrap gap-1.5">
@@ -492,17 +454,17 @@ export function Progressions() {
                       onClick={() => place(c)}
                       className={cx(
                         'flex min-w-[76px] flex-col gap-px rounded-lg border px-2.5 py-1.5 text-left transition-colors',
-                        sameChord(selected, c) ? 'border-accent bg-accent-soft' : 'border-line2 hover:border-text3 hover:bg-raised'
+                        sameChord(selected, c) ? 'border-accent bg-accent-soft' : 'border-line2 hover:border-line3 hover:bg-raised'
                       )}
                     >
-                      <b className="text-[14px] font-semibold">{c.roman}</b>
+                      <b className="text-title font-semibold">{c.roman}</b>
                       <span className="font-mono text-micro text-text2">{c.name}</span>
-                      <span className="text-[10.5px] text-text3">{c.why}</span>
+                      <span className="text-small text-text3">{c.why}</span>
                     </button>
                   ))}
                 </div>
               ) : (
-                <p className="text-ui text-text3">No chord in this scale leads on from here; try the borrowed ones.</p>
+                <p className="text-body text-text3">No chord in this scale leads on from here; try the borrowed ones.</p>
               )}
             </div>
 
@@ -527,7 +489,7 @@ export function Progressions() {
                   ))}
                 </div>
               ) : (
-                <p className="text-ui text-text3">
+                <p className="text-body text-text3">
                   No three-note chord fits inside this scale; try a borrowed one, or another scale from the key menu.
                 </p>
               )}
@@ -537,7 +499,7 @@ export function Progressions() {
               <div className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <SectionLabel>Borrowed</SectionLabel>
-                  <span className="text-micro text-text3">From outside the scale, for colour</span>
+                  <span className="text-small text-text3">From outside the scale, for colour</span>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1.5">
                   {borrowed.map((c) => (

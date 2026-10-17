@@ -6,7 +6,7 @@ import { useEditor } from '../store/editor'
 import { usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { editFor, stepPitch, useEdits, useProject } from '../store/project'
-import { useTapTempo } from '../components/ProjectControls'
+import { tapTempo } from '../components/ProjectControls'
 import { findSimilar, openEditor, removeFromCollection, renameTargets, reveal, toggleLoop } from '../lib/actions'
 import { stepScale } from '../lib/scale'
 import {
@@ -49,7 +49,6 @@ function keyboardFocusedControl(target: EventTarget | null): boolean {
 
 /** Keyboard-first browsing. Arrow keys keep working while the search box has focus. */
 export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSettings: () => void) {
-  const tap = useTapTempo((bpm) => useProject.getState().set({ bpm }))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       pointerDown = false
@@ -232,7 +231,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         const p = useProject.getState()
         if (p.key) p.set({ matchKey: !p.matchKey })
       } else if (e.key === 't' || e.key === 'T') {
-        tap()
+        tapTempo()
       } else if ((e.key === 'l' || e.key === 'L') && row) {
         toggleLoop(row)
       } else if (e.key === '/') {
@@ -248,7 +247,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       window.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('focusin', onFocusIn, true)
     }
-  }, [search, openSettings, tap])
+  }, [search, openSettings])
 }
 
 /** Progressions keys: Space plays, ← → pick a bar, ↑ ↓ step its chord through the scale, ⌫ clears it. */

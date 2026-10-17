@@ -1,11 +1,12 @@
 import { Eye, FolderOpen, X } from 'lucide-react'
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { reveal } from '../../lib/actions'
 import { isMac, revealLabel } from '../../lib/platform'
 import type { TakeFormat, TakesRetention } from '../../lib/types'
 import { usePrefs } from '../../store/prefs'
 import { useRecord } from '../../store/record'
-import { cx, IconButton, SectionLabel, Segmented } from '../ui'
+import { Button, cx, IconButton, SectionLabel, Segmented, Select } from '../ui'
+import { Row } from './Row'
 
 /** "CommandOrControl+Shift+R" as the keyboard shows it: ⌘⇧R on a Mac, Ctrl+Shift+R on Windows. */
 export function shortcutLabel(accelerator: string): string {
@@ -83,31 +84,19 @@ function ShortcutPicker() {
           onBlur={() => setListening(false)}
           onKeyDown={(e) => void onKeyDown(e)}
           className={cx(
-            'flex h-8 min-w-[120px] items-center justify-center rounded-lg border px-3 text-ui',
-            listening ? 'border-accent-wave bg-accent-soft text-accent-ink' : 'border-line2 bg-raised text-text hover:bg-raised2'
+            'flex h-8 min-w-[120px] items-center justify-center rounded-lg border px-3 text-body transition-colors',
+            listening ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line2 text-text hover:border-line3 hover:bg-raised'
           )}
         >
           {listening ? 'Press keys…' : shortcut ? <span className="font-mono tabular">{shortcutLabel(shortcut)}</span> : 'Set shortcut…'}
         </button>
         {shortcut && !listening && (
-          <IconButton label="Remove the shortcut" size={28} onClick={() => void useRecord.getState().setShortcut(null)}>
-            <X size={14} />
+          <IconButton label="Remove the shortcut" size="sm" onClick={() => void useRecord.getState().setShortcut(null)}>
+            <X />
           </IconButton>
         )}
       </div>
       {hint && <span className="text-small text-text3">{hint}</span>}
-    </div>
-  )
-}
-
-function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-6 py-2.5">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-body">{label}</span>
-        {hint && <span className="text-small text-pretty text-text3">{hint}</span>}
-      </div>
-      {children}
     </div>
   )
 }
@@ -124,14 +113,9 @@ function HiddenApps() {
           : 'Apps that never make a sound worth keeping. Point at one in the list of what to record and click its eye to hide it.'
       }
     >
-      <button
-        type="button"
-        disabled={!hidden.length}
-        onClick={() => usePrefs.getState().set({ recordHiddenApps: [] })}
-        className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50"
-      >
-        <Eye size={14} /> Show all
-      </button>
+      <Button disabled={!hidden.length} onClick={() => usePrefs.getState().set({ recordHiddenApps: [] })}>
+        <Eye /> Show all
+      </Button>
     </Row>
   )
 }
@@ -175,28 +159,23 @@ export function RecordingSection() {
         label="Unsaved takes"
         hint="Takes you save, or drag into your DAW, stay in Recordings whatever you pick. Even cleared takes go to the Trash."
       >
-        <select
+        <Select
           aria-label="Unsaved takes"
           value={settings?.retention ?? 'keep'}
           onChange={(e) => void useRecord.getState().setSettings({ retention: e.target.value as TakesRetention })}
-          className="h-8 max-w-[240px] rounded-lg border border-line2 bg-raised px-2 text-ui text-text outline-none"
+          className="max-w-[240px]"
         >
           {RETENTION.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Row>
       <Row label="Saved takes" hint={settings ? <span className="font-mono text-micro">{settings.recordings}</span> : undefined}>
-        <button
-          type="button"
-          disabled={!settings}
-          onClick={() => settings && void reveal(settings.recordings)}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50"
-        >
-          <FolderOpen size={14} /> {revealLabel()}
-        </button>
+        <Button disabled={!settings} onClick={() => settings && void reveal(settings.recordings)}>
+          <FolderOpen /> {revealLabel()}
+        </Button>
       </Row>
       <p className="m-0 text-small text-pretty text-text3">
         Saved takes go to Recordings in your saved sounds folder, which Saga adds to your library, so they're searchable like any other

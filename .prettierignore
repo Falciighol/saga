@@ -10,6 +10,7 @@ src-tauri/gen
 
 # Generated
 gumroad/landing.html
+design/
 
 # Logs
 *.log

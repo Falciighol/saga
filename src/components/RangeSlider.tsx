@@ -93,7 +93,7 @@ export function RangeSlider({
       aria-valuenow={which === 0 ? (value[0] ?? undefined) : (value[1] ?? undefined)}
       onPointerDown={startDrag(which)}
       onKeyDown={key(which)}
-      className="absolute top-0 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-[3px] border-panel bg-text shadow-[0_0_0_1px_var(--line2)] focus-visible:outline-2"
+      className="absolute top-0 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-accent bg-panel focus-visible:outline-2"
       style={{ left: `${p * 100}%` }}
     />
   )
@@ -101,7 +101,7 @@ export function RangeSlider({
   return (
     <div className="relative h-3.5" style={{ width }} onPointerDown={onTrackDown} ref={track}>
       <div className="absolute top-[5px] right-0 left-0 h-1 rounded-full bg-raised2" />
-      <div className="absolute top-[5px] h-1 bg-accent-wave" style={{ left: `${lo * 100}%`, width: `${(hi - lo) * 100}%` }} />
+      <div className="absolute top-[5px] h-1 bg-accent" style={{ left: `${lo * 100}%`, width: `${(hi - lo) * 100}%` }} />
       {thumb(0, lo)}
       {thumb(1, hi)}
     </div>

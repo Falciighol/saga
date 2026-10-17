@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en" data-accent="violet">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Saga Design System</title>
+<link rel="stylesheet" href="tokens.css" />
+<style>
+  /* Specimen layout only. Everything inside a [data-theme] block is drawn from tokens.css. */
+  body { margin: 0; font-family: var(--font-sans); background: var(--app-bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  svg.sg-wave { stroke: none; }
+  .sp-head { padding: 32px 32px 20px; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); }
+  .sp-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .sp-head p { margin: 6px 0 0; font-size: 14px; color: var(--text-3); max-width: 70ch; }
+  .sp-label { margin: 0 0 12px; font: 600 13px/18px var(--font-sans); color: var(--text-3); }
+  .sp-block { padding: 28px 32px 32px; background: var(--app-bg); color: var(--text); }
+  .sp-ramps .sp-ramp { display: grid; grid-template-columns: 72px repeat(11, 1fr); gap: 4px; align-items: center; margin-bottom: 4px; }
+  .sp-ramp b { font-size: 12px; font-weight: 500; color: var(--text-3); }
+  .sp-sw { height: 30px; border-radius: 6px; display: flex; align-items: end; padding: 3px 5px; font: 500 10px/1 var(--font-mono); }
+  .sp-panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); }
+  .sp-sec { margin-bottom: 36px; }
+  .sp-sec > h3 { margin: 0 0 12px; font: 600 var(--text-small)/1 var(--font-sans); color: var(--text-3); }
+  .sp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .sp-type > div { display: flex; align-items: baseline; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .sp-type small { width: 128px; flex-shrink: 0; font: 400 11px/1.3 var(--font-mono); color: var(--text-4); }
+  .sp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+
+  /* The main window mock */
+  .win { display: grid; grid-template-rows: var(--toolbar-h) 1fr; height: 700px; border: 1px solid var(--border-control); border-radius: 12px; overflow: hidden; background: var(--app-bg); box-shadow: var(--shadow-modal); }
+  .win-body { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 0; }
+  .win .sg-sidebar { padding: 4px 10px 0; min-height: 0; }
+  .win main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .win-bar { display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+  .cols { display: grid; grid-template-columns: 24px 18px minmax(180px, 1.6fr) 150px 70px 64px 44px 60px minmax(90px, 0.8fr); align-items: center; gap: 10px; }
+  .num { text-align: right; }
+  .preview { margin: 0 16px 16px; padding: 14px 16px 16px; }
+  .logo { display: flex; align-items: center; gap: 8px; width: calc(var(--sidebar-w) - 24px); font: 600 var(--text-title)/1 var(--font-sans); }
+  .logo svg { width: 20px; height: 20px; color: var(--accent-icon); }
+  @media (max-width: 900px) { .win-body { grid-template-columns: 1fr; } .win .sg-sidebar { display: none; } .sp-two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <div class="sp-head">
+    <div>
+      <h1>Saga design system</h1>
+      <p>Built on Freyja's system: one accent for playing, selection and focus; status as tinted pills; flat surfaces with hairlines.
+        Retuned for Saga with a warm-paper and graphite ground, its six accents, 13px density, Instrument Sans and the recording red.
+        Everything below is drawn from <code>tokens.css</code>.</p>
+    </div>
+    <div class="sp-row" data-theme="light" style="background:transparent;margin:0" role="group" aria-label="Accent" id="accents"></div>
+  </div>
+
+  <template id="window">
+    <div class="win">
+      <header class="sg-toolbar">
+        <div class="logo"><svg viewBox="0 0 24 24" data-i="lines"></svg>Saga</div>
+        <label class="sg-field sg-field--search" style="width:380px"><svg class="sg-field__icon" viewBox="0 0 24 24" data-i="search"></svg><input class="sg-input" placeholder="Search 229 samples — try “dusty kick” or bpm:120" /><span class="sg-field__kbd sg-kbd">⌘K</span></label>
+        <div style="flex:1"></div>
+        <span class="sg-bpm">120.00 <small>BPM</small></span>
+        <button class="sg-btn sg-btn--ghost">Tap</button>
+        <button class="sg-btn sg-btn--ghost">Key <span class="sg-value" style="color:var(--text)">Am</span></button>
+        <label class="sg-btn sg-btn--ghost" style="gap:8px">Sync <span class="sg-switch" role="switch" aria-checked="true"></span></label>
+        <span class="sg-toolbar__sep"></span>
+        <button class="sg-rec-btn" aria-label="Record (R)"></button>
+        <button class="sg-btn sg-btn--subtle sg-btn--icon" aria-label="Mini player"><svg viewBox="0 0 24 24" data-i="pip"></svg></button>
+        <button class="sg-btn sg-btn--subtle sg-btn--icon" aria-label="Settings"><svg viewBox="0 0 24 24" data-i="sliders"></svg></button>
+      </header>
+      <div class="win-body">
+        <aside class="sg-sidebar">
+          <div class="sg-nav-label">Library</div>
+          <a class="sg-nav-item" aria-current="page"><svg viewBox="0 0 24 24" data-i="lines"></svg>All samples<span class="sg-count">229</span></a>
+          <a class="sg-nav-item"><svg viewBox="0 0 24 24" data-i="star"></svg>Favorites<span class="sg-count">19</span></a>
+          <a class="sg-nav-item"><svg viewBox="0 0 24 24" data-i="clock"></svg>Recently played</a>
+          <a class="sg-nav-item"><svg viewBox="0 0 24 24" data-i="sparkle"></svg>Recently added<span class="sg-count">24</span></a>
+          <div class="sg-nav-label">Collections</div>
+          <a class="sg-nav-item"><span class="sg-dot" style="background:#e0a33a;margin:0 4px"></span>Nightdrive EP<span class="sg-count">8</span></a>
+          <a class="sg-nav-item"><span class="sg-dot" style="background:#9d8cff;margin:0 4px"></span>Go-to kicks<span class="sg-count">5</span></a>
+          <a class="sg-nav-item" style="color:var(--text-3)"><svg viewBox="0 0 24 24" data-i="plus"></svg>New collection…</a>
+          <div class="sg-nav-label">Folders</div>
+          <a class="sg-nav-item"><svg class="sg-nav-item__chevron" viewBox="0 0 24 24" data-i="right"></svg><svg viewBox="0 0 24 24" data-i="folder"></svg>Sample Packs<span class="sg-count">170</span></a>
+          <a class="sg-nav-item"><svg class="sg-nav-item__chevron" viewBox="0 0 24 24" data-i="right"></svg><svg viewBox="0 0 24 24" data-i="folder"></svg>Splice<span class="sg-count">72</span></a>
+          <a class="sg-nav-item" style="padding-left:24px"><svg viewBox="0 0 24 24" data-i="folder"></svg>Recordings<span class="sg-count">27</span></a>
+          <a class="sg-nav-item" style="color:var(--text-3)"><svg viewBox="0 0 24 24" data-i="plus"></svg>Add folder…</a>
+          <div style="flex:1"></div>
+          <div style="margin:0 -10px;padding:12px 14px 14px;border-top:1px solid var(--border)">
+            <div style="display:flex;justify-content:space-between;font-size:var(--text-small);color:var(--text-2);margin-bottom:8px">Listening to your samples <span class="sg-count">812 / 2,400</span></div>
+            <div class="sg-progress"><i style="width:34%"></i></div>
+            <div style="margin-top:8px;font-size:var(--text-small);color:var(--text-3)">Watching 3 folders for changes</div>
+          </div>
+        </aside>
+        <main>
+          <div class="win-bar" style="gap:16px;border-bottom:1px solid var(--border)">
+            <div class="sg-tabs" role="tablist" style="border:0">
+              <button class="sg-tab" role="tab" aria-selected="true">All <span class="sg-count">229</span></button>
+              <button class="sg-tab" role="tab" aria-selected="false">One-shots <span class="sg-count">117</span></button>
+              <button class="sg-tab" role="tab" aria-selected="false">Loops <span class="sg-count">112</span></button>
+              <button class="sg-tab" role="tab" aria-selected="false">MIDI <span class="sg-count">40</span></button>
+            </div>
+            <div class="sp-row" style="margin:0;flex-wrap:nowrap;overflow:hidden">
+              <button class="sg-chip" aria-pressed="true">Kick</button><button class="sg-chip" aria-pressed="false">Snare</button><button class="sg-chip" aria-pressed="false">Clap</button><button class="sg-chip" aria-pressed="false">Hat</button><button class="sg-chip" aria-pressed="false">Perc</button><button class="sg-chip" aria-pressed="false">Bass</button><button class="sg-chip" aria-pressed="false">Synth</button>
+            </div>
+          </div>
+          <div class="win-bar" style="height:44px">
+            <button class="sg-btn sg-btn--ghost sg-btn--sm"><svg viewBox="0 0 24 24" data-i="filter"></svg>Filters</button>
+            <button class="sg-chip sg-chip--mono" aria-pressed="true">bpm 120–128 <svg viewBox="0 0 24 24" data-i="xsm"></svg></button>
+            <button class="sg-chip sg-chip--mono" aria-pressed="true">key Am+ <svg viewBox="0 0 24 24" data-i="xsm"></svg></button>
+            <div style="flex:1"></div>
+            <span style="font-size:var(--text-small);color:var(--text-3)">38 samples</span>
+          </div>
+          <div class="sg-list" style="margin:0 16px 12px;flex:1;min-height:0;overflow:hidden">
+            <div class="sg-list-head cols"><span></span><span></span><span>Name</span><span>Waveform</span><span>Category</span><span class="num">BPM</span><span>Key</span><span class="num">Length</span><span>Tags</span></div>
+            <div class="sg-row cols" data-playing="true" aria-selected="true">
+              <button class="sg-play"><svg viewBox="0 0 24 24" data-i="pause"></svg></button><svg class="sg-star" data-on="true" viewBox="0 0 24 24" data-i="star"></svg>
+              <div style="min-width:0"><div class="sg-row__name">DT2_Loop_Dusty_124_Am<small>.wav</small></div><div class="sg-row__path">Dusty Tape Drums Vol.2 › Loops</div></div>
+              <svg class="sg-wave" data-kind="loop" data-played="0.42"></svg><span style="color:var(--text-2)">Drums</span>
+              <span class="sg-value num">124.00</span><span class="sg-value sg-value--fit">Am</span><span class="sg-value num">7.74 s</span><span><span class="sg-tag">tape</span></span>
+            </div>
+            <div class="sg-row cols" data-focused="true">
+              <button class="sg-play"><svg viewBox="0 0 24 24" data-i="play"></svg></button><svg class="sg-star" viewBox="0 0 24 24" data-i="star"></svg>
+              <div style="min-width:0"><div class="sg-row__name">DT2_Kick_Round_G#_01<small>.wav</small></div><div class="sg-row__path">Dusty Tape Drums Vol.2 › One Shots</div></div>
+              <svg class="sg-wave" data-kind="kick"></svg><span style="color:var(--text-2)">Kick</span>
+              <span class="sg-value num" style="color:var(--text-4)">—</span><span class="sg-value">G#</span><span class="sg-value num">0.40 s</span><span><span class="sg-tag">dusty</span></span>
+            </div>
+            <div class="sg-row cols">
+              <button class="sg-play"><svg viewBox="0 0 24 24" data-i="play"></svg></button><svg class="sg-star" viewBox="0 0 24 24" data-i="star"></svg>
+              <div style="min-width:0"><div class="sg-row__name">Night_Keys_Chords<small>.aif</small></div><div class="sg-row__path">Splice › Lo-fi Keys</div></div>
+              <svg class="sg-wave" data-kind="pad"></svg><span style="color:var(--text-2)">Keys</span>
+              <span class="sg-value sg-value--detected num">123.80</span><span class="sg-value sg-value--detected">Am</span><span class="sg-value num">15.48 s</span><span><span class="sg-tag">warm</span></span>
+            </div>
+            <div class="sg-row cols">
+              <button class="sg-play"><svg viewBox="0 0 24 24" data-i="play"></svg></button><svg class="sg-star" data-on="true" viewBox="0 0 24 24" data-i="star"></svg>
+              <div style="min-width:0"><div class="sg-row__name">808_Long_Sub_A<small>.wav</small></div><div class="sg-row__path">Sample Packs › Trap Essentials</div></div>
+              <svg class="sg-wave" data-kind="sub"></svg><span style="color:var(--text-2)">Bass</span>
+              <span class="sg-value num" style="color:var(--text-4)">—</span><span class="sg-value sg-value--fit">A</span><span class="sg-value num">2.10 s</span><span></span>
+            </div>
+            <div class="sg-row cols">
+              <button class="sg-play"><svg viewBox="0 0 24 24" data-i="play"></svg></button><svg class="sg-star" viewBox="0 0 24 24" data-i="star"></svg>
+              <div style="min-width:0"><div class="sg-row__name" style="display:flex;gap:6px;align-items:center">Groove_Am_126 <span class="sg-badge">MIDI</span></div><div class="sg-row__path">Splice › MIDI Grooves</div></div>
+              <svg class="sg-wave" data-kind="midi"></svg><span style="color:var(--text-2)">Drums</span>
+              <span class="sg-value num">126.00</span><span class="sg-value">Am</span><span class="sg-value num">4 bars</span><span></span>
+            </div>
+            <div class="sg-row cols">
+              <button class="sg-play" disabled><svg viewBox="0 0 24 24" data-i="play"></svg></button><svg class="sg-star" viewBox="0 0 24 24" data-i="star"></svg>
+              <div style="min-width:0"><div class="sg-row__name" style="color:var(--text-3)">Vox_Chop_Am_124<small>.wav</small></div><div class="sg-row__path">Studio SSD › Vocals</div></div>
+              <span><span class="sg-pill sg-pill--neutral"><svg viewBox="0 0 24 24" data-i="drive"></svg>Drive offline</span></span><span style="color:var(--text-3)">Vocal</span>
+              <span class="sg-value num">124.00</span><span class="sg-value">Am</span><span class="sg-value num">1.92 s</span><span></span>
+            </div>
+          </div>
+          <section class="sg-card preview">
+            <div style="display:flex;align-items:flex-start;gap:12px">
+              <div style="flex:1;min-width:0">
+                <h2 class="sg-panel-title">DT2_Loop_Dusty_124_Am.wav</h2>
+                <p class="sg-panel-sub">Dusty Tape Drums Vol.2 › Loops · 44.1 kHz · 24-bit · stereo</p>
+              </div>
+              <button class="sg-btn sg-btn--ghost sg-btn--sm"><svg viewBox="0 0 24 24" data-i="search"></svg>Find similar</button>
+              <button class="sg-btn sg-btn--ghost sg-btn--sm"><svg viewBox="0 0 24 24" data-i="scissors"></svg>Edit</button>
+              <button class="sg-btn sg-btn--primary sg-btn--sm"><svg viewBox="0 0 24 24" data-i="grip"></svg>Drag to DAW</button>
+            </div>
+            <div class="sg-wave-well" style="margin-top:12px">
+              <svg class="sg-wave" data-kind="loop" data-played="0.42" data-big="1" style="height:56px;width:100%"></svg>
+              <span class="sg-playhead" style="left:calc(12px + (100% - 24px) * 0.42)"></span>
+            </div>
+            <div class="sp-row" style="margin:12px 0 0">
+              <button class="sg-btn sg-btn--subtle sg-btn--sm" aria-pressed="true"><svg viewBox="0 0 24 24" data-i="repeat"></svg>Loop</button>
+              <button class="sg-btn sg-btn--subtle sg-btn--sm" aria-pressed="false">Reverse</button>
+              <span class="sg-toolbar__sep"></span>
+              <span style="font-size:var(--text-small);color:var(--text-3)">Pitch</span>
+              <button class="sg-chip sg-chip--mono" aria-pressed="false">−1</button><span class="sg-value" style="width:24px;text-align:center">0</span><button class="sg-chip sg-chip--mono" aria-pressed="false">+1</button>
+              <span class="sg-toolbar__sep"></span>
+              <span style="font-size:var(--text-small);color:var(--text-3)">Tempo</span><span class="sg-value" style="color:var(--text)">124.00 → 120.00</span>
+              <div style="flex:1"></div>
+              <span style="display:inline-flex;align-items:center;gap:8px;font-size:var(--text-small);color:var(--text-2)">Match key <span class="sg-switch" role="switch" aria-checked="false"></span></span>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </template>
+
+  <section class="sp-block" data-theme="dark"><p class="sp-label">Main window, dark</p><div class="slot-window"></div></section>
+  <section class="sp-block" data-theme="light"><p class="sp-label">Main window, light</p><div class="slot-window"></div></section>
+
+  <section class="sp-block sp-ramps" data-theme="light" style="border-top:1px solid var(--border)">
+    <p class="sp-label">Ramps: the ground is shared, the other five follow the accent</p>
+    <div id="ramps"></div>
+  </section>
+
+  <div class="sp-panes">
+    <div class="sp-block" data-theme="light"><p class="sp-label">Components, light</p><div class="slot-parts"></div></div>
+    <div class="sp-block" data-theme="dark"><p class="sp-label">Components, dark</p><div class="slot-parts"></div></div>
+  </div>
+
+<template id="parts">
+  <section class="sp-sec sp-type">
+    <h3>Type: Instrument Sans throughout, Geist Mono for values</h3>
+    <div><small>display 20 / 600</small><span style="font:600 var(--text-display)/var(--lh-display) var(--font-sans)">Your samples, one search away</span></div>
+    <div><small>title 15 / 600</small><span style="font:600 var(--text-title)/var(--lh-title) var(--font-sans)">DT2_Loop_Dusty_124_Am.wav</span></div>
+    <div><small>body 13 / 400–500</small><span>Click the waveform to seek, or drag it into your DAW.</span></div>
+    <div><small>small 12 / 400</small><span style="font-size:var(--text-small);color:var(--text-3)">Dusty Tape Drums Vol.2 › One Shots</span></div>
+    <div><small>micro 11 / 600 caps</small><span class="sg-nav-label" style="margin:0;padding:0">Collections</span></div>
+    <div><small>value 12 mono</small><span style="display:inline-flex;gap:14px"><span class="sg-value">124.00</span><span class="sg-value sg-value--detected">123.80</span><span class="sg-value sg-value--fit">Am</span><span class="sg-value">8A</span></span></div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Buttons: 32px controls, one primary per region</h3>
+    <div class="sp-row">
+      <button class="sg-btn sg-btn--primary"><svg viewBox="0 0 24 24" data-i="grip"></svg>Drag to DAW</button>
+      <button class="sg-btn sg-btn--ghost">Rename…</button>
+      <button class="sg-btn sg-btn--soft">Use as its key</button>
+      <button class="sg-btn sg-btn--subtle sg-btn--icon" aria-pressed="true" aria-label="Loop"><svg viewBox="0 0 24 24" data-i="repeat"></svg></button>
+      <button class="sg-btn sg-btn--subtle sg-btn--icon" aria-label="More"><svg viewBox="0 0 24 24" data-i="more"></svg></button>
+      <button class="sg-btn sg-btn--link">Use what Saga found</button>
+    </div>
+    <div class="sp-row">
+      <button class="sg-btn sg-btn--destructive"><svg viewBox="0 0 24 24" data-i="trash"></svg>Move to Trash</button>
+      <button class="sg-btn sg-btn--destructive-outline">Discard take</button>
+      <button class="sg-btn sg-btn--primary sg-btn--sm"><svg viewBox="0 0 24 24" data-i="plus"></svg>Add folder…</button>
+      <button class="sg-btn sg-btn--ghost sg-btn--sm">Later</button>
+      <button class="sg-btn sg-btn--primary" disabled>Render</button>
+      <button class="sg-btn sg-btn--ghost" style="box-shadow:0 0 0 2px var(--app-bg),0 0 0 4px var(--accent-line)">Focused</button>
+    </div>
+    <div class="sp-row">
+      <span style="font-size:var(--text-small);color:var(--text-3);width:56px">Record</span>
+      <button class="sg-rec-btn" aria-label="Record"></button>
+      <button class="sg-rec-btn" data-state="armed" aria-label="Armed"></button>
+      <button class="sg-rec-btn" data-state="recording" aria-label="Recording"></button>
+      <span style="font-size:var(--text-small);color:var(--text-3)">idle · armed · recording (the only pulse)</span>
+    </div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Fields, toggles, chips</h3>
+    <div class="sp-row" style="flex-wrap:nowrap">
+      <label class="sg-field sg-field--search" style="flex:1"><svg class="sg-field__icon" viewBox="0 0 24 24" data-i="search"></svg><input class="sg-input" placeholder="Search samples" /><span class="sg-field__kbd sg-kbd">⌘K</span></label>
+      <button class="sg-select" style="width:auto" aria-expanded="false">Created: any time<svg viewBox="0 0 24 24" data-i="chev"></svg></button>
+    </div>
+    <div class="sp-two">
+      <input class="sg-input" value="{name}_{bpm}_{key}" style="border-color:var(--accent-line);box-shadow:0 0 0 1px var(--focus-ring);font-family:var(--font-mono);font-size:12px" />
+      <label class="sg-field"><input class="sg-input sg-input--error" value="Kick/01" /><div class="sg-field__error">A name can't contain “/”</div></label>
+    </div>
+    <div class="sp-row" style="margin-top:12px">
+      <input type="checkbox" class="sg-checkbox" checked aria-label="checked" />
+      <input type="checkbox" class="sg-checkbox" aria-label="unchecked" />
+      <span class="sg-switch" role="switch" aria-checked="true"></span>
+      <span class="sg-switch" role="switch" aria-checked="false"></span>
+      <div class="sg-segmented" role="group" aria-label="Theme"><button class="sg-segment" aria-pressed="true">System</button><button class="sg-segment" aria-pressed="false">Dark</button><button class="sg-segment" aria-pressed="false">Light</button></div>
+    </div>
+    <div class="sp-row">
+      <button class="sg-chip" aria-pressed="true">Loops</button><button class="sg-chip" aria-pressed="false">One-shots</button>
+      <button class="sg-chip sg-chip--mono" aria-pressed="true">Am</button><button class="sg-chip sg-chip--mono" aria-pressed="false">C</button><button class="sg-chip sg-chip--mono" aria-pressed="false">8A</button>
+    </div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Status: tinted pills, values, badges</h3>
+    <div class="sp-row">
+      <span class="sg-pill sg-pill--info"><svg class="sg-spin" viewBox="0 0 24 24" data-i="loader"></svg>Analyzing</span>
+      <span class="sg-pill sg-pill--success"><svg viewBox="0 0 24 24" data-i="check"></svg>Fits Am</span>
+      <span class="sg-pill sg-pill--warning"><svg viewBox="0 0 24 24" data-i="alert"></svg>Unsaved take</span>
+      <span class="sg-pill sg-pill--neutral"><svg viewBox="0 0 24 24" data-i="drive"></svg>Drive offline</span>
+      <span class="sg-pill sg-pill--danger"><svg viewBox="0 0 24 24" data-i="x"></svg>Couldn't read</span>
+      <span class="sg-pill sg-pill--rec">Recording</span>
+    </div>
+    <div class="sp-row">
+      <span class="sg-badge">MIDI</span><span class="sg-badge">Loop</span>
+      <span class="sg-tag">tape</span><span class="sg-tag">dusty</span>
+      <span class="sg-count">2,400</span>
+      <span class="sg-kbd">⌘</span><span class="sg-kbd">⇧</span><span class="sg-kbd">R</span>
+      <code class="sg-code">bpm:120-128 key:Am+</code>
+    </div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Menus, tooltips, toasts: the only place shadows appear</h3>
+    <div class="sp-two">
+      <div class="sg-menu" role="menu">
+        <div class="sg-menu__item"><svg viewBox="0 0 24 24" data-i="play"></svg>Play<kbd>Space</kbd></div>
+        <div class="sg-menu__item" data-focused="true"><svg viewBox="0 0 24 24" data-i="search"></svg>Find similar sounds<kbd>G</kbd></div>
+        <div class="sg-menu__item"><svg viewBox="0 0 24 24" data-i="pencil"></svg>Rename…<kbd>⌘R</kbd></div>
+        <div class="sg-menu__item"><svg viewBox="0 0 24 24" data-i="folder"></svg>Show in Finder<kbd>⌘⇧R</kbd></div>
+        <div class="sg-menu__sep"></div>
+        <div class="sg-menu__heading">Collections</div>
+        <div class="sg-menu__item"><span class="sg-dot" style="background:#e0a33a;margin:0 4px"></span>Nightdrive EP</div>
+        <div class="sg-menu__sep"></div>
+        <div class="sg-menu__item sg-menu__item--danger"><svg viewBox="0 0 24 24" data-i="trash"></svg>Remove from this collection<kbd>⌫</kbd></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;align-items:flex-start">
+        <span class="sg-tooltip">Loop <kbd>L</kbd></span>
+        <div class="sg-toast"><svg viewBox="0 0 24 24" data-i="check" style="color:var(--success-fg)"></svg>Updated 12 samples<button class="sg-btn sg-btn--link" style="margin-left:6px">Undo</button></div>
+        <div class="sg-toast"><svg viewBox="0 0 24 24" data-i="x" style="color:var(--danger-fg)"></svg>Couldn't render: the file moved</div>
+        <div class="sg-card" style="padding:12px 14px;width:100%;box-sizing:border-box;box-shadow:var(--shadow-menu)">
+          <div style="display:flex;gap:8px;align-items:center;font-weight:600"><svg viewBox="0 0 24 24" data-i="sparkle" style="width:16px;height:16px;color:var(--accent-icon)"></svg>You're on Saga 1.0.5</div>
+          <p style="margin:6px 0 10px;font-size:var(--text-small);color:var(--text-3)">R now opens the new Record panel. 5 new · 7 improved · 1 fix</p>
+          <div style="display:flex;gap:8px;justify-content:flex-end"><button class="sg-btn sg-btn--ghost sg-btn--sm">Later</button><button class="sg-btn sg-btn--primary sg-btn--sm">See what's new</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Dialog</h3>
+    <div style="position:relative;height:210px;border-radius:12px;overflow:hidden;border:1px solid var(--border)">
+      <div class="sg-backdrop" style="position:absolute">
+        <div class="sg-dialog">
+          <h3>Move 3 takes to the Trash?</h3>
+          <p>You can put them back from the Trash. Your saved sounds aren't touched.</p>
+          <div class="sg-dialog__actions"><button class="sg-btn sg-btn--ghost">Keep</button><button class="sg-btn sg-btn--destructive">Move to Trash</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Mini player</h3>
+    <div class="sg-card" style="display:flex;align-items:center;gap:10px;padding:8px 10px">
+      <button class="sg-play" style="background:var(--accent-fill);color:var(--on-accent)"><svg viewBox="0 0 24 24" data-i="pause"></svg></button>
+      <div style="min-width:0;flex:0 1 150px"><div class="sg-row__name">DT2_Loop_Dusty_124_Am</div></div>
+      <svg class="sg-wave" data-kind="loop" data-played="0.42" style="flex:1;min-width:0"></svg>
+      <span class="sg-value">124.00</span><span class="sg-value sg-value--fit">Am</span>
+      <button class="sg-btn sg-btn--subtle sg-btn--sm sg-btn--icon" aria-label="Drag"><svg viewBox="0 0 24 24" data-i="grip"></svg></button>
+    </div>
+  </section>
+
+  <section class="sp-sec">
+    <h3>Empty and loading</h3>
+    <div class="sg-empty">
+      <svg viewBox="0 0 24 24" data-i="lines"></svg>
+      <h3>Select a sample to preview it</h3>
+      <p>Previews start as soon as you pick a row.</p>
+      <div class="sg-empty__hint"><span><span class="sg-kbd">↑</span> <span class="sg-kbd">↓</span> browse</span><span><span class="sg-kbd">Space</span> play</span><span><span class="sg-kbd">F</span> favorite</span><span>drag any row into your DAW</span></div>
+    </div>
+    <div class="sg-list" style="margin-top:12px">
+      <div class="sg-row"><div class="sg-skeleton" style="width:24px;height:24px;border-radius:999px"></div><div style="flex:1;display:grid;gap:6px"><div class="sg-skeleton" style="height:12px;width:55%"></div><div class="sg-skeleton sg-skeleton--soft" style="height:10px;width:35%"></div></div><div class="sg-skeleton sg-skeleton--soft" style="height:20px;width:120px"></div></div>
+    </div>
+  </section>
+</template>
+
+<script>
+  // Lucide icon paths, inlined so the page works offline.
+  const ICONS = {
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    lines: '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    sparkle: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+    pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+    repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+    pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    drive: '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/>',
+    scissors: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+    grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+    pip: '<rect width="20" height="16" x="2" y="4" rx="2"/><rect width="8" height="6" x="12" y="12" rx="1"/>',
+    sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    filter: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
+    xsm: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    x: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'
+  }
+
+  const ACCENTS = { violet: '#9d8cff', blue: '#6fa6ff', mint: '#4fd1a5', lime: '#b8e65a', amber: '#f2b544', coral: '#ff7a5c' }
+
+  // Stand-in waveforms. In Saga these are drawn on canvas from real peaks, using only --wave, --wave-2 and --accent-wave.
+  function rand(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647 }
+  function drawWave(svg, seed) {
+    const kind = svg.dataset.kind || 'loop', played = parseFloat(svg.dataset.played || '0'), big = !!svg.dataset.big
+    const w = big ? 900 : 150, h = 28, step = big ? 4 : 3, n = Math.floor(w / step), r = rand(seed * 97 + 13)
+    let bars = ''
+    for (let i = 0; i < n; i++) {
+      const t = i / n
+      let a
+      if (kind === 'kick') a = Math.exp(-t * 7) * 0.95 + 0.04
+      else if (kind === 'sub') a = Math.exp(-t * 1.6) * 0.85 + 0.05
+      else if (kind === 'pad') a = 0.35 + 0.25 * Math.sin(t * 6) * Math.sin(t * 2.3) + r() * 0.1
+      else if (kind === 'midi') a = (i % 8 === 0 ? 0.9 : i % 4 === 0 ? 0.55 : 0.12) * (0.8 + r() * 0.2)
+      else { const beat = (t * 8) % 1; a = Math.max(0.12, Math.exp(-beat * 9) * 0.95) * (0.75 + r() * 0.25) }
+      const bh = Math.max(1.5, a * h)
+      bars += `<rect x="${i * step}" y="${(h - bh) / 2}" width="${step - 1}" height="${bh}" rx="0.5"${t < played ? ' class="is-played"' : ''}/>`
+    }
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
+    svg.setAttribute('preserveAspectRatio', 'none')
+    svg.innerHTML = bars
+  }
+
+  const win = document.getElementById('window'), parts = document.getElementById('parts')
+  document.querySelectorAll('.slot-window').forEach((s) => s.appendChild(win.content.cloneNode(true)))
+  document.querySelectorAll('.slot-parts').forEach((s) => s.appendChild(parts.content.cloneNode(true)))
+  document.querySelectorAll('svg[data-i]').forEach((svg) => { svg.innerHTML = ICONS[svg.dataset.i] || '' })
+  let seed = 1
+  document.querySelectorAll('svg.sg-wave').forEach((svg) => drawWave(svg, seed++))
+
+  const STOPS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950']
+  function drawRamps() {
+    const root = document.getElementById('ramps'), cs = getComputedStyle(root)
+    root.innerHTML = ['surface', 'brand', 'success', 'danger', 'warning', 'info'].map((role) => {
+      const cells = STOPS.map((stop, i) => {
+        const rgb = cs.getPropertyValue(`--${role}-${stop}`).trim().split(/\s+/).map(Number)
+        const hex = '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('')
+        return `<div class="sp-sw" style="background:${hex};color:${i < 5 ? '#000000b0' : '#ffffffd0'}" title="--${role}-${stop} ${hex}">${stop}</div>`
+      }).join('')
+      return `<div class="sp-ramp"><b>${role === 'brand' ? document.documentElement.dataset.accent : role}</b>${cells}</div>`
+    }).join('')
+  }
+
+  const picker = document.getElementById('accents')
+  picker.innerHTML = Object.entries(ACCENTS).map(([id, hex]) =>
+    `<button class="sg-chip" data-accent-btn="${id}" aria-pressed="${id === 'violet'}"><span class="sg-dot" style="background:${hex}"></span>${id[0].toUpperCase() + id.slice(1)}</button>`).join('')
+  picker.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-accent-btn]'); if (!btn) return
+    document.documentElement.dataset.accent = btn.dataset.accentBtn
+    picker.querySelectorAll('[data-accent-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)))
+    drawRamps()
+  })
+  const fromUrl = new URLSearchParams(location.search).get('accent')
+  if (fromUrl && ACCENTS[fromUrl]) picker.querySelector(`[data-accent-btn="${fromUrl}"]`).click()
+  drawRamps()
+</script>
+</body>
+</html>

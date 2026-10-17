@@ -5,7 +5,7 @@ import type { AppSource, InputDevice, RecordSource, RecordSources } from '../../
 import { usePrefs } from '../../store/prefs'
 import { setThresholdDb, THRESHOLD_MAX_DB, THRESHOLD_MIN_DB, useRecord, useThreshold } from '../../store/record'
 import { openMenuBelow, useMenu, type MenuItem } from '../Menu'
-import { cx, Segmented, Switch } from '../ui'
+import { Button, cx, Segmented, segmentClass, segmentTrack, Switch } from '../ui'
 
 /** "In 3+4" for channels 2 and 3 of a device with more than two. */
 function channelsLabel(channels: number[]): string {
@@ -190,20 +190,19 @@ export function SourceButton({ compact }: { compact?: boolean }) {
   const detail = source ? sourceDetail(source, sources) : ''
   if (compact) {
     return (
-      <button
-        type="button"
+      <Button
+        size="sm"
         aria-label={`Recording from ${name}. Change`}
+        aria-haspopup="menu"
         title={recording ? 'The source can change after this take' : detail ? `${name} · ${detail}` : name}
         disabled={recording}
         onClick={(e) => openSourceMenu(e.currentTarget)}
-        className="flex h-7 max-w-[150px] min-w-0 items-center gap-1.5 rounded-md border border-line2 bg-raised pr-1.5 pl-2 text-small text-text2 hover:bg-raised2 hover:text-text disabled:opacity-45 disabled:hover:bg-raised disabled:hover:text-text2"
+        className="max-w-[150px] min-w-0 pr-1.5 pl-2"
       >
-        <span className="grid shrink-0 place-items-center text-text2">
-          <SourceIcon source={source} size={13} />
-        </span>
+        <SourceIcon source={source} size={13} />
         <span className="min-w-0 truncate">{name}</span>
-        <ChevronDown size={12} className="shrink-0 text-text3" />
-      </button>
+        <ChevronDown className="text-text3" />
+      </Button>
     )
   }
   return (
@@ -213,13 +212,13 @@ export function SourceButton({ compact }: { compact?: boolean }) {
       title={recording ? 'The source can change after this take' : undefined}
       disabled={recording}
       onClick={(e) => openSourceMenu(e.currentTarget)}
-      className="flex h-12 w-full min-w-0 items-center gap-3 rounded-xl border border-line2 bg-raised pr-2.5 pl-2.5 text-left hover:bg-raised2 disabled:opacity-45 disabled:hover:bg-raised"
+      className="flex h-12 w-full min-w-0 items-center gap-3 rounded-xl border border-line2 pr-2.5 pl-2.5 text-left transition-colors enabled:hover:border-line3 enabled:hover:bg-raised disabled:opacity-45"
     >
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-panel text-text2">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-raised2 text-text2">
         <SourceIcon source={source} size={source?.kind === 'app' ? 20 : 16} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
-        <span className="truncate text-ui font-medium">{name}</span>
+        <span className="truncate text-body font-medium">{name}</span>
         {detail && <span className="truncate font-mono text-micro text-text3">{detail}</span>}
       </span>
       <ChevronDown size={14} className="shrink-0 text-text3" />
@@ -264,7 +263,7 @@ export function RecordButton({ size = 48 }: { size?: number }) {
           ? 'bg-rec'
           : phase === 'armed'
             ? 'animate-rec-breathe border-2 border-rec bg-rec-soft'
-            : 'border-2 border-line2 bg-raised hover:border-text3'
+            : 'border-2 border-line2 bg-raised enabled:hover:border-line3'
       )}
       style={{ width: size, height: size }}
     >
@@ -312,7 +311,7 @@ export function TakeOptionsControls() {
         className="w-full"
       />
       <div className="flex items-center justify-between gap-2" title="Seconds of silence that end a take">
-        <span className="text-ui text-text2">Stop after</span>
+        <span className="text-body text-text2">Stop after</span>
         <Segmented
           size="sm"
           label="Stop after silence"
@@ -350,7 +349,6 @@ function ThresholdField() {
     // Levels are always below full scale, so "40" means -40 dB.
     if (Number.isFinite(v)) setThresholdDb(-Math.abs(v))
   }
-  const segment = 'flex h-[22px] items-center rounded-md text-small transition-colors'
   return (
     <div
       className={cx('flex items-center justify-between gap-2', !listening && 'opacity-45')}
@@ -360,26 +358,21 @@ function ThresholdField() {
           : 'Turn on Start on sound or Stop after to use a threshold'
       }
     >
-      <span className="text-ui text-text2">Threshold</span>
-      <div role="group" aria-label="Threshold" className="flex shrink-0 gap-0.5 rounded-lg bg-raised p-[3px]">
+      <span className="text-body text-text2">Threshold</span>
+      <div role="group" aria-label="Threshold" className={segmentTrack}>
         <button
           type="button"
           aria-pressed={!manual}
           title="Follow the source's noise floor"
           onClick={() => setThresholdDb(manual ? null : db)}
-          className={cx(
-            segment,
-            'px-2 font-medium',
-            manual ? 'text-text2 hover:text-text' : 'bg-seg text-text shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
-          )}
+          className={segmentClass(!manual, 'sm')}
         >
           Auto
         </button>
         <label
           className={cx(
-            segment,
-            'gap-1 pr-2 pl-1.5 focus-within:ring-1 focus-within:ring-accent',
-            manual ? 'bg-seg shadow-[0_1px_2px_rgba(0,0,0,0.12)]' : 'hover:bg-raised2'
+            segmentClass(manual, 'sm'),
+            'cursor-text has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent'
           )}
         >
           <input

@@ -99,7 +99,7 @@ export function InstalledFontPicker({
         onClick={() => setOpen((o) => !o)}
         className={cx(
           'flex h-10 w-full items-center gap-3 rounded-lg border px-3 text-left transition-colors',
-          active ? 'border-accent bg-accent-soft' : 'border-line2 hover:bg-raised'
+          active ? 'border-accent bg-accent-soft' : 'border-line2 hover:border-line3 hover:bg-raised'
         )}
       >
         <span className={cx('shrink-0 text-small', active ? 'text-accent-ink' : 'text-text3')}>Installed</span>
@@ -108,7 +108,7 @@ export function InstalledFontPicker({
             {value}
           </span>
         ) : (
-          <span className="min-w-0 flex-1 truncate text-ui text-text2">Choose a font on this computer…</span>
+          <span className="min-w-0 flex-1 truncate text-body text-text2">Choose a font on this computer…</span>
         )}
         {missing && <span className="shrink-0 text-small text-text3">Not installed</span>}
         <ChevronDown size={14} className={cx('shrink-0 text-text3 transition-transform', open && 'rotate-180')} />
@@ -130,9 +130,9 @@ export function InstalledFontPicker({
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={onKey}
               placeholder={list.length ? `Search ${list.length} fonts` : 'Search fonts'}
-              className="h-full min-w-0 flex-1 bg-transparent text-ui text-text outline-none placeholder:text-text3"
+              className="h-full min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text4"
             />
-            {mono && <Switch size="sm" checked={monoOnly} onChange={setMonoOnly} label="Monospaced only" className="shrink-0 text-small" />}
+            {mono && <Switch size="sm" checked={monoOnly} onChange={setMonoOnly} label="Monospaced only" className="shrink-0" />}
           </div>
           <div
             ref={scroller}
@@ -141,11 +141,11 @@ export function InstalledFontPicker({
             className="h-[204px] overflow-y-auto"
           >
             {fonts === null ? (
-              <p className="animate-soft-pulse px-3 py-3 text-ui text-text3">Reading installed fonts…</p>
+              <p className="animate-soft-pulse px-3 py-3 text-body text-text3">Reading installed fonts…</p>
             ) : fonts === 'error' ? (
-              <p className="px-3 py-3 text-ui text-text3">Couldn't read the fonts installed on this computer.</p>
+              <p className="px-3 py-3 text-body text-text3">Couldn't read the fonts installed on this computer.</p>
             ) : shown.length === 0 ? (
-              <p className="px-3 py-3 text-ui text-text3">
+              <p className="px-3 py-3 text-body text-text3">
                 {query ? `No ${monoOnly ? 'monospaced ' : ''}fonts match “${query.trim()}”.` : 'No fonts found.'}
               </p>
             ) : (
@@ -162,7 +162,7 @@ export function InstalledFontPicker({
                       tabIndex={-1}
                       onMouseEnter={() => setCursor(row.index)}
                       onClick={() => pick(f.family)}
-                      className={cx('absolute inset-x-0 flex items-center gap-2 px-3 text-left', row.index === cursor && 'bg-raised')}
+                      className={cx('absolute inset-x-0 flex items-center gap-2 px-3 text-left', row.index === cursor && 'bg-accent-soft')}
                       style={{ top: row.start, height: ROW_H }}
                     >
                       <span className="min-w-0 flex-1 truncate text-body text-text" style={face(f.family)}>

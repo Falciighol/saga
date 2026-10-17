@@ -17,8 +17,8 @@ import { playerPosition, useLoopOn, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { openMenuBelow, type MenuItem } from './Menu'
 import { Popover } from './Popover'
-import { useSeekOrDrag } from './PreviewPanel'
-import { cx, Segmented, SectionLabel } from './ui'
+import { useSeekOrDrag } from './PlayerControls'
+import { Button, Chip, cx, NavItem, Segmented, SectionLabel } from './ui'
 
 // The preview of a MIDI file: its notes where a sample shows its waveform, the voice they play on, and the drum kit.
 
@@ -202,7 +202,7 @@ export function NoteView({
         }}
       >
         <canvas ref={canvas} style={{ width: width || '100%', height: height || '100%' }} className="absolute inset-0 block" />
-        {empty && <span className="absolute inset-0 grid place-items-center text-ui text-text3">This MIDI file has no notes</span>}
+        {empty && <span className="absolute inset-0 grid place-items-center text-body text-text3">This MIDI file has no notes</span>}
         {layout.laneHeight >= 11 &&
           layout.lanes.map((r, i) => (
             <span
@@ -216,7 +216,10 @@ export function NoteView({
         <div ref={hoverRef} className="pointer-events-none absolute top-0 bottom-0 w-px bg-text3 opacity-0" style={{ left: 0 }}>
           <span
             ref={hoverLabel}
-            className={cx('absolute left-1.5 rounded bg-raised2 px-1 text-micro whitespace-nowrap', showRuler ? '-top-5' : 'top-1')}
+            className={cx(
+              'absolute left-1.5 rounded bg-panel px-1 text-micro whitespace-nowrap ring-1 ring-line2',
+              showRuler ? '-top-5' : 'top-1'
+            )}
           >
             <span ref={hoverText} className="font-mono text-text2 tabular" />
           </span>
@@ -265,9 +268,8 @@ export function DawButton() {
   }
 
   return (
-    <button
-      type="button"
-      aria-pressed={on}
+    <Chip
+      on={on}
       onClick={(e) => {
         if (!on && needsPort(useMidiOut.getState())) void pickPort(e.currentTarget)
         else void setMidiOutput({ enabled: !on })
@@ -277,14 +279,10 @@ export function DawButton() {
           ? `The notes go to your DAW through “${output.port ?? OWN_PORT_NAME}” on ${channelLabel(output.channel).toLowerCase()}. Click to hear them on Saga's sounds.`
           : 'Send the notes to your DAW, to hear them on the instrument of its selected track'
       }
-      className={cx(
-        'flex h-7 items-center gap-1.5 rounded-md border px-2 text-small',
-        on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line2 text-text2 hover:bg-raised hover:text-text'
-      )}
     >
-      <Cable size={14} strokeWidth={1.75} aria-hidden="true" />
+      <Cable strokeWidth={1.75} aria-hidden="true" />
       DAW
-    </button>
+    </Chip>
   )
 }
 
@@ -323,8 +321,8 @@ export function KitButton({ row }: { row: SampleRow }) {
       side="above"
       align="right"
       trigger={({ open, toggle }) => (
-        <button
-          type="button"
+        <Button
+          size="sm"
           aria-expanded={open}
           onClick={() => {
             if (!open) void load()
@@ -335,19 +333,18 @@ export function KitButton({ row }: { row: SampleRow }) {
               ? `Nothing in your library plays the ${missing.map((r) => DRUM_LABELS[r].toLowerCase()).join(', ')}`
               : 'The one-shots that play the drums'
           }
-          className="relative flex h-7 items-center gap-1.5 rounded-md border border-line2 px-2 text-small text-text2 hover:bg-raised hover:text-text"
         >
-          <Drum size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Drum strokeWidth={1.75} aria-hidden="true" />
           Kit
           {missing.length > 0 && <span aria-label="Some drums are silent" className="h-1.5 w-1.5 rounded-full bg-accent" />}
-        </button>
+        </Button>
       )}
     >
       {() => (
         <div className="flex w-72 flex-col gap-2.5 p-3 text-left">
           <SectionLabel>Drum kit</SectionLabel>
           {slots && used.length > 0 && missing.length === used.length ? (
-            <p className="m-0 text-ui text-text2">Add a folder with drum one-shots to hear drum MIDI.</p>
+            <p className="m-0 text-body text-text2">Add a folder with drum one-shots to hear drum MIDI.</p>
           ) : (
             <p className="m-0 text-small text-text3">
               One-shots from your library play the drums. Right-click any one-shot to use it here.
@@ -361,17 +358,17 @@ export function KitButton({ row }: { row: SampleRow }) {
                 const s = slot(r)
                 return (
                   <div key={r} className="flex items-center gap-2">
-                    <span className="w-[4.5rem] shrink-0 text-ui text-text2">{DRUM_LABELS[r]}</span>
+                    <span className="w-[4.5rem] shrink-0 text-body text-text2">{DRUM_LABELS[r]}</span>
                     {s?.sample ? (
-                      <button
-                        type="button"
+                      <NavItem
                         onClick={(e) => choose(e.currentTarget, s)}
                         title={s.chosen ? 'Picked by you. Click to pick another.' : 'Click to pick another'}
-                        className="flex h-7 min-w-0 flex-1 items-center rounded-md px-1.5 text-left text-ui hover:bg-raised"
+                        className="min-w-0 flex-1"
+                        indent={-4}
                       >
-                        <span className="truncate">{s.sample.name}</span>
-                        {s.chosen && <span className="ml-1.5 shrink-0 text-micro text-accent-ink">yours</span>}
-                      </button>
+                        <span className="min-w-0 flex-1 truncate text-text">{s.sample.name}</span>
+                        {s.chosen && <span className="shrink-0 text-micro text-accent-ink">yours</span>}
+                      </NavItem>
                     ) : (
                       <span className="flex-1 px-1.5 py-1 text-small leading-snug text-text3">
                         No {DRUM_LABELS[r].toLowerCase()} in your library, so those hits are silent

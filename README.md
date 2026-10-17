@@ -248,7 +248,7 @@ Press `H` for a workspace for the harmony of a track.
 
 - **Mini player**: a narrow window with search, the list, the preview and recording that can
   stay on top next to your DAW.
-- **Themes and fonts**: Graphite dark and light, six accent colors, a choice of bundled interface
+- **Themes and fonts**: a graphite dark theme and a warm paper light one, six accent colors, a choice of bundled interface
   and numbers fonts (they work offline) or any font installed on your computer, and an interface
   size from 75% to 200%.
 - **Updates itself**: new versions download in the background and install when you restart.

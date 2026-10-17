@@ -6,7 +6,7 @@ import { isPlain, noteFrom, rankKeys, rankScales, rootName, scaleNotes, sharpNam
 import type { SampleRow } from '../../lib/types'
 import { useBrowse } from '../../store/browse'
 import { playNote, playScale, useLab, type FinderSource } from '../../store/lab'
-import { cx, Segmented, SectionLabel } from '../ui'
+import { Badge, Bar, Button, cx, Segmented, SectionLabel } from '../ui'
 import { ViewToggle } from '../ViewToggle'
 import { Keyboard } from './Keyboard'
 import { KeyActions } from './LabSide'
@@ -49,18 +49,16 @@ function MatchRow({ m, rank, on, note, onPick }: { m: KeyMatch; rank: number; on
       onClick={onPick}
       className={cx(
         'grid min-h-[34px] w-full grid-cols-[14px_minmax(0,1fr)_44px_30px] items-center gap-2 rounded-md px-2 text-left transition-colors',
-        on ? 'bg-raised2 text-text' : 'text-text2 hover:bg-raised hover:text-text'
+        on ? 'bg-accent-soft text-accent-ink' : 'text-text2 hover:bg-raised hover:text-text'
       )}
     >
-      <span className="font-mono text-micro text-text3">{rank}</span>
-      <span className="flex min-w-0 items-baseline gap-1.5 text-ui">
+      <span className="font-mono text-micro text-text4">{rank}</span>
+      <span className="flex min-w-0 items-baseline gap-1.5 text-body">
         <span className="min-w-0 truncate">{matchName(m)}</span>
         {isPlain(m.scale) && <span className="shrink-0 font-mono text-micro text-text3">{camelot(m.pc, m.scale.mode)}</span>}
-        {note && <span className="shrink-0 rounded bg-accent-soft px-1 text-[10.5px] text-accent-ink">{note}</span>}
+        {note && <Badge tone="accent">{note}</Badge>}
       </span>
-      <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-raised2">
-        <i className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(4, pct(m.score))}%` }} />
-      </span>
+      <Bar value={Math.max(0.04, m.score)} />
       <span className="text-right font-mono text-small text-text2 tabular">{pct(m.score)}%</span>
     </button>
   )
@@ -81,7 +79,7 @@ function ProfileBars({ chroma, match }: { chroma: number[]; match: KeyMatch | nu
             onClick={() => playNote(noteFrom(n, 0))}
             title={`${sharpName(n)}: ${Math.round((v / max) * 100)}% of the strongest note`}
             className={cx(
-              'group flex h-full min-w-0 flex-col items-center justify-end gap-1 font-mono text-[10.5px]',
+              'group flex h-full min-w-0 flex-col items-center justify-end gap-1 font-mono text-micro',
               on ? 'text-text' : 'text-text3'
             )}
           >
@@ -120,7 +118,7 @@ function NotePicker() {
         <Keyboard pc={home} lit={lit} onNote={toggle} picked={notes} />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="text-ui text-text2">Home note</span>
+        <span className="text-body text-text2">Home note</span>
         {notes.length ? (
           <Segmented
             size="sm"
@@ -137,13 +135,9 @@ function NotePicker() {
         )}
         <div className="flex-1" />
         {notes.length > 0 && (
-          <button
-            type="button"
-            onClick={() => set({ finderNotes: [], finderHome: null })}
-            className="h-7 rounded-md border border-line2 px-2.5 text-small text-text2 hover:bg-raised hover:text-text"
-          >
+          <Button size="sm" onClick={() => set({ finderNotes: [], finderHome: null })}>
             Clear notes
-          </button>
+          </Button>
         )}
       </div>
       <p className="text-small text-text3">
@@ -160,7 +154,7 @@ function PlayAlong({ match }: { match: KeyMatch }) {
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
         <SectionLabel>Play along in {matchName(match)}</SectionLabel>
-        <span className="truncate text-micro text-text3">Play the sample (Space), then these keys over it</span>
+        <span className="truncate text-small text-text3">Play the sample (Space), then these keys over it</span>
       </div>
       <div className="flex">
         <Keyboard pc={match.pc} scale={match.scale} lit={lit} onNote={playNote} />
@@ -192,18 +186,15 @@ function UseAsKey({ row, pc, mode }: { row: SampleRow; pc: number; mode: 0 | 1 }
         <SectionLabel>This sample</SectionLabel>
         <span className="truncate text-small text-text3">{row.key ? `Shown as ${keyText(row)}` : 'No key yet'}</span>
       </div>
-      <button
-        type="button"
+      <Button
+        variant={already ? 'soft' : 'ghost'}
         disabled={already}
         onClick={() => void applyValues([row.id], { key: { to: 'key', pc, mode } })}
         title="Shows this key in the list and uses it for filters and key matching. The file isn't changed."
-        className={cx(
-          'h-8 self-start rounded-lg px-3 text-ui transition-colors',
-          already ? 'border border-accent bg-accent-soft text-accent-ink' : 'border border-line2 text-text2 hover:bg-raised hover:text-text'
-        )}
+        className="self-start"
       >
         {already ? `${name} is its key` : `Use ${name} as its key`}
-      </button>
+      </Button>
     </section>
   )
 }
@@ -248,7 +239,7 @@ export function KeyFinder() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-4">
+      <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-4">
         <Segmented label="Listen to" value={source} onChange={(v) => set({ finderSource: v })} options={SOURCES} />
         <span className="truncate text-small text-text3 @max-[900px]:hidden">
           {source === 'sample' ? 'Uses what Saga heard when it analysed the file' : 'For a loop outside Saga, or a tune in your head'}
@@ -269,7 +260,7 @@ export function KeyFinder() {
             )}
 
             {status ? (
-              <p className="text-ui text-text3">{status}</p>
+              <p className="text-body text-text3">{status}</p>
             ) : (
               chroma && (
                 <div className="flex flex-col gap-2">
@@ -299,7 +290,7 @@ export function KeyFinder() {
             className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(240px,1fr))] content-start gap-x-8 gap-y-5 border-t border-line bg-panel px-5 py-4 @min-[860px]/lab:flex @min-[860px]/lab:w-[300px] @min-[860px]/lab:flex-col @min-[860px]/lab:overflow-y-auto @min-[860px]/lab:border-t-0 @min-[860px]/lab:border-l @min-[860px]/lab:px-4"
           >
             {!chroma ? (
-              <p className="text-ui text-text3">
+              <p className="text-body text-text3">
                 {source === 'notes'
                   ? 'Pick the notes you hear, and the keys and scales that hold them show here.'
                   : 'Keys and scales that fit the selected sample show here.'}
@@ -341,7 +332,7 @@ export function KeyFinder() {
                 <section className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <SectionLabel>Scales that fit</SectionLabel>
-                    <span className="text-micro text-text3">Modes and colours</span>
+                    <span className="text-small text-text3">Modes and colours</span>
                   </div>
                   <div className="flex flex-col">
                     {scales.map((m, i) => (
@@ -352,18 +343,17 @@ export function KeyFinder() {
 
                 {match && (
                   <>
-                    <p className="rounded-[10px] bg-raised px-3 py-2.5 text-ui leading-normal text-text2">
+                    <p className="rounded-lg bg-raised2 px-3 py-2.5 text-body leading-normal text-text2">
                       <b className="font-semibold text-text">{matchName(match)}.</b> {match.scale.feel}
                     </p>
                     {row && <UseAsKey row={row} pc={match.pc} mode={match.scale.mode} />}
                     <KeyActions pc={match.pc} scale={match.scale} />
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => useLab.getState().set({ pc: match.pc, scaleId: match.scale.id, tool: 'scales' })}
-                      className="h-8 self-start rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
+                      className="self-start"
                     >
                       Open in Scales
-                    </button>
+                    </Button>
                   </>
                 )}
               </>

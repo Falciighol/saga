@@ -1,6 +1,6 @@
 import { fmtDate } from '../lib/format'
 import { useBrowse, type AdvancedFilters } from '../store/browse'
-import { Chip, SectionLabel } from './ui'
+import { Chip, SectionLabel, TextInput } from './ui'
 
 const DAY = 86_400
 
@@ -46,13 +46,12 @@ export function CreatedFilter() {
   const to = useBrowse((s) => s.filters.createdTo)
   const setFilters = useBrowse((s) => s.setFilters)
   const preset = presetOn({ createdFrom: from, createdTo: to })
-  const input = 'h-7 rounded-md border border-line2 bg-raised px-2 font-mono text-small text-text tabular outline-none focus:border-accent'
 
   return (
     <section className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between">
         <SectionLabel>Date created</SectionLabel>
-        <span className="text-ui">{createdLabel({ createdFrom: from, createdTo: to }) ?? <span className="text-text3">Any</span>}</span>
+        <span className="text-body">{createdLabel({ createdFrom: from, createdTo: to }) ?? <span className="text-text3">Any</span>}</span>
       </div>
       <div className="flex flex-wrap gap-1">
         {PRESETS.map((p) => {
@@ -70,23 +69,25 @@ export function CreatedFilter() {
       </div>
       <div className="flex items-center gap-2 text-small text-text2">
         From
-        <input
+        <TextInput
           type="date"
+          size="sm"
           aria-label="Created from"
           value={from == null ? '' : fmtDate(from)}
           onChange={(e) => setFilters({ createdFrom: fromInput(e.target.value) })}
-          className={input}
+          className="font-mono tabular"
         />
         to
-        <input
+        <TextInput
           type="date"
+          size="sm"
           aria-label="Created until"
           value={to == null ? '' : fmtDate(to - DAY)}
           onChange={(e) => {
             const day = fromInput(e.target.value)
             setFilters({ createdTo: day == null ? null : day + DAY })
           }}
-          className={input}
+          className="font-mono tabular"
         />
       </div>
     </section>

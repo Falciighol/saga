@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { cx } from './ui'
+import { cx, floating } from './ui'
 
 /** A trigger with a panel that opens below it (nudged sideways to stay in the window) and closes on outside click or Escape. */
 export function Popover({
@@ -78,7 +78,8 @@ export function Popover({
           ref={panel}
           role="dialog"
           className={cx(
-            'animate-pop absolute z-40 rounded-xl border border-line2 bg-panel shadow-pop',
+            floating,
+            'animate-pop absolute z-40',
             side === 'below' ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
             align === 'left' && 'left-0',
             align === 'right' && 'right-0',

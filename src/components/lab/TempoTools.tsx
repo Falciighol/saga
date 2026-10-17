@@ -8,8 +8,8 @@ import type { PitchProfile, SampleRow } from '../../lib/types'
 import { useBrowse } from '../../store/browse'
 import { playNotes, useLab } from '../../store/lab'
 import { clampBpm, projectScale, useEdit, useEdits, useProject } from '../../store/project'
-import { useTapTempo } from '../ProjectControls'
-import { cx, Segmented, SectionLabel } from '../ui'
+import { TapButton } from '../ProjectControls'
+import { Button, cx, Segmented, SectionLabel } from '../ui'
 import { ViewToggle } from '../ViewToggle'
 import { missingProfile, PickASample, SampleCard, usePitchProfile } from './SampleCard'
 
@@ -76,14 +76,12 @@ function BigTempo() {
   const bpm = useProject((s) => s.bpm)
   const set = useProject((s) => s.set)
   const [draft, setDraft] = useState<string | null>(null)
-  const tap = useTapTempo((b) => set({ bpm: b }))
   const commit = () => {
     if (draft == null) return
     const v = Number(draft.replace(',', '.'))
     if (Number.isFinite(v) && v > 0) set({ bpm: clampBpm(v) })
     setDraft(null)
   }
-  const button = 'h-8 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text active:bg-raised2'
   return (
     <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
       <label className="flex items-baseline gap-2">
@@ -103,20 +101,18 @@ function BigTempo() {
               ;(e.target as HTMLInputElement).blur()
             }
           }}
-          className="w-[130px] border-b border-line2 bg-transparent py-0.5 font-mono text-[28px] font-medium tabular text-text outline-none focus:border-accent"
+          className="w-[96px] border-b border-line2 bg-transparent py-0.5 font-mono text-display font-medium tabular text-text outline-none focus:border-accent"
         />
-        <span className="text-ui text-text3">BPM</span>
+        <span className="text-body text-text3">BPM</span>
       </label>
       <div className="flex gap-1.5 pb-0.5">
-        <button type="button" onClick={() => set({ bpm: clampBpm(bpm / 2) })} title="Half time" className={button}>
+        <Button onClick={() => set({ bpm: clampBpm(bpm / 2) })} title="Half time">
           ×½
-        </button>
-        <button type="button" onClick={() => set({ bpm: clampBpm(bpm * 2) })} title="Double time" className={button}>
+        </Button>
+        <Button onClick={() => set({ bpm: clampBpm(bpm * 2) })} title="Double time">
           ×2
-        </button>
-        <button type="button" onClick={tap} title="Tap along to set the tempo (T)" className={button}>
-          Tap
-        </button>
+        </Button>
+        <TapButton />
       </div>
     </div>
   )
@@ -126,14 +122,14 @@ function NoteLengths({ bpm }: { bpm: number }) {
   const beat = 60_000 / bpm
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-ui">
+      <table className="w-full border-collapse text-body">
         <thead>
-          <tr className="text-micro font-semibold tracking-[0.06em] text-text3 uppercase">
-            <th className="border-b border-line2 px-2 py-1.5 text-left font-semibold">Note</th>
-            <th className="border-b border-line2 px-2 py-1.5 text-right font-semibold">Straight</th>
-            <th className="border-b border-line2 px-2 py-1.5 text-right font-semibold">Dotted</th>
-            <th className="border-b border-line2 px-2 py-1.5 text-right font-semibold">Triplet</th>
-            <th className="border-b border-line2 px-2 py-1.5 text-right font-semibold">Rate</th>
+          <tr className="text-small text-text4">
+            <th className="border-b border-line2 px-2 py-1.5 text-left font-medium">Note</th>
+            <th className="border-b border-line2 px-2 py-1.5 text-right font-medium">Straight</th>
+            <th className="border-b border-line2 px-2 py-1.5 text-right font-medium">Dotted</th>
+            <th className="border-b border-line2 px-2 py-1.5 text-right font-medium">Triplet</th>
+            <th className="border-b border-line2 px-2 py-1.5 text-right font-medium">Rate</th>
           </tr>
         </thead>
         <tbody>
@@ -196,11 +192,11 @@ function Frequencies({ pc, scale }: { pc: number; scale: Scale }) {
               i === 0 ? 'bg-accent text-on-accent' : 'bg-accent-soft hover:brightness-105'
             )}
           >
-            <b className="font-mono text-ui font-medium">
+            <b className="font-mono text-body font-medium">
               {names[i]}
               {Math.floor(midi / 12) - 1}
             </b>
-            <span className={cx('font-mono text-[10.5px]', i === 0 ? 'opacity-75' : 'text-text3')}>{hz.toFixed(2)} Hz</span>
+            <span className={cx('font-mono text-micro', i === 0 ? 'opacity-75' : 'text-text3')}>{hz.toFixed(2)} Hz</span>
           </button>
         )
       })}
@@ -265,7 +261,7 @@ function Tuner({ pc, scale, label }: { pc: number; scale: Scale; label: string }
     return (
       <>
         {card}
-        <p className="text-ui text-text3">Tuning is for one-shots. Loops follow the project key with Match key (K).</p>
+        <p className="text-body text-text3">Tuning is for one-shots. Loops follow the project key with Match key (K).</p>
       </>
     )
   }
@@ -275,7 +271,7 @@ function Tuner({ pc, scale, label }: { pc: number; scale: Scale; label: string }
     return (
       <>
         {card}
-        <p className="text-ui text-text3">
+        <p className="text-body text-text3">
           {!profile
             ? missingProfile(shot)
             : shot.keyMode === 0 || shot.keyMode === 1
@@ -296,7 +292,7 @@ function Tuner({ pc, scale, label }: { pc: number; scale: Scale; label: string }
   return (
     <>
       {card}
-      <div className="flex flex-col gap-1 text-ui text-text2">
+      <div className="flex flex-col gap-1 text-body text-text2">
         {plan.heard != null ? (
           <>
             <span>
@@ -323,26 +319,14 @@ function Tuner({ pc, scale, label }: { pc: number; scale: Scale; label: string }
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
+        <Button
+          variant={tuned ? 'soft' : 'primary'}
           disabled={tuned}
           onClick={() => update(shot.id, { semitones: plan.semitones, cents: plan.cents })}
-          className={cx(
-            'h-8 rounded-lg px-3 text-ui font-semibold transition-colors',
-            tuned ? 'border border-accent bg-accent-soft font-medium text-accent-ink' : 'bg-accent text-on-accent hover:brightness-105'
-          )}
         >
           {tuned ? `Tuned to ${targetName}` : `Tune to ${targetName}`}
-        </button>
-        {edited && (
-          <button
-            type="button"
-            onClick={() => update(shot.id, { semitones: 0, cents: 0 })}
-            className="h-8 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
-          >
-            Reset pitch
-          </button>
-        )}
+        </Button>
+        {edited && <Button onClick={() => update(shot.id, { semitones: 0, cents: 0 })}>Reset pitch</Button>}
       </div>
       <p className="text-small text-text3">Sets the sample's pitch, as in the editor. Drag it out or save a variation to keep it.</p>
     </>
@@ -359,7 +343,7 @@ export function TempoTools() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-4">
+      <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-4">
         <span className="truncate text-small text-text3">
           Uses the project tempo and key; changing the tempo here changes the project's.
         </span>
@@ -393,7 +377,7 @@ export function TempoTools() {
                     <span className="text-micro text-text3">
                       {n} {n === 1 ? 'bar' : 'bars'}
                     </span>
-                    <span className="-mx-1 text-ui text-text">
+                    <span className="-mx-1 text-body text-text">
                       <Copy value={n * 4 * beat} unit="s">
                         {fmtLong(n * 4 * beat)}
                       </Copy>
@@ -403,7 +387,7 @@ export function TempoTools() {
               </div>
             </section>
 
-            <p className="rounded-[10px] bg-raised px-3 py-2.5 text-ui leading-normal text-text2">
+            <p className="rounded-xl bg-raised px-3 py-2.5 text-body leading-normal text-text2">
               <b className="font-semibold text-text">Reverb that breathes with the track:</b> a pre-delay of {fmtMs((beat * 1000) / 16)}{' '}
               (1/64) keeps the attack dry, and a decay of {fmtMs(beat * 2000)} ends it on the half note. At {fmtBpm(bpm)} BPM a 16-step
               pattern lasts {fmtLong(beat * 4)}.

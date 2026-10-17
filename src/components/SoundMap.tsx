@@ -14,10 +14,10 @@ import { usePrefs, type MapArrange, type MapColor, type MapDrag } from '../store
 import { useSimilar } from '../store/similar'
 import { useSoundMap } from '../store/soundmap'
 import { openMenuBelow } from './Menu'
-import { useElementWidth } from './PreviewPanel'
 import { SimilarPanel } from './SimilarPanel'
-import { cx, Divider, Segmented } from './ui'
+import { Button, cx, Divider, EmptyState, floating, IconButton, Segmented, Tabs } from './ui'
 import { ViewToggle } from './ViewToggle'
+import { useElementWidth } from '../hooks/useElementSize'
 
 interface View {
   zoom: number
@@ -146,25 +146,23 @@ function MapToolbar() {
   const [bar, barWidth] = useElementWidth<HTMLDivElement>()
   // At the narrowest window sizes the three switches get smaller rather than pushing the view toggle off.
   const size = barWidth > 0 && barWidth < 860 ? 'sm' : 'md'
-  const count = (n: number | undefined) =>
-    n != null && <span className="font-mono text-micro font-normal text-text3 tabular @max-[1080px]:hidden">{fmtCount(n)}</span>
+  const count = (n: number | undefined) => (n == null || barWidth < 1080 ? undefined : fmtCount(n))
   const noun = kind === 'loop' ? 'loops' : kind === 'oneshot' ? 'one-shots' : 'sounds'
   return (
-    <div ref={bar} className="flex h-[52px] shrink-0 items-center gap-3 px-4">
-      <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-3 overflow-x-auto">
-        <Segmented
-          size={size}
+    <div ref={bar} className="flex h-11 shrink-0 items-center gap-3 px-4">
+      <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-3 self-stretch overflow-x-auto">
+        <Tabs
           label="Sample type"
-          value={kind}
+          value={kind === 'midi' ? 'all' : kind}
           onChange={setKind}
-          options={[
+          tabs={[
             { value: 'all', label: 'All' },
-            { value: 'oneshot', label: <>One-shots {count(facets?.oneshots)}</> },
-            { value: 'loop', label: <>Loops {count(facets?.loops)}</> }
+            { value: 'oneshot', label: 'One-shots', count: count(facets?.oneshots) },
+            { value: 'loop', label: 'Loops', count: count(facets?.loops) }
           ]}
         />
         <Divider className="@max-[1000px]:hidden" />
-        <span className="text-ui text-text3 @max-[1180px]:hidden">Color by</span>
+        <span className="text-body text-text3 @max-[1180px]:hidden">Color by</span>
         <Segmented<MapColor>
           size={size}
           label="Color by"
@@ -176,7 +174,7 @@ function MapToolbar() {
             { value: 'loudness', label: 'Loudness', title: 'Quiet to loud' }
           ]}
         />
-        <span className="ml-1 text-ui text-text3 @max-[1180px]:hidden">Arrange by</span>
+        <span className="ml-1 text-body text-text3 @max-[1180px]:hidden">Arrange by</span>
         <Segmented<MapArrange>
           size={size}
           label="Arrange by"
@@ -205,7 +203,7 @@ function MapLabel({ name, x, y, bounds }: { name: string; x: number; y: number; 
   const side = x > bounds.width - 260 ? { right: bounds.width - x + 14 } : { left: x + 14 }
   return (
     <span
-      className="pointer-events-none absolute z-10 max-w-[240px] truncate rounded-md border border-line2 bg-raised px-2 text-small leading-[22px] font-medium shadow-pop"
+      className="pointer-events-none absolute z-10 max-w-[240px] truncate rounded-md border border-line2 bg-panel px-2 text-small leading-[22px] font-medium shadow-pop"
       style={{ ...side, top: Math.min(bounds.height - 30, Math.max(8, y - 11)) }}
     >
       {name}
@@ -712,23 +710,23 @@ function MapCanvas() {
 
       <div className="absolute top-3 left-4 flex max-w-[calc(100%-32px)] flex-col items-start gap-2">
         {data && narrowed && (
-          <div className="flex items-center gap-2.5 rounded-lg border border-line2 bg-raised py-1 pr-1 pl-3 text-small text-text2">
+          <div className={cx(floating, 'flex items-center gap-2.5 py-1 pr-1 pl-3 text-small text-text2')}>
             <span>
               <span className="font-mono text-text tabular">{fmtCount(matches ? matched : data.count)}</span> of {fmtCount(data.count)}{' '}
               match your search and filters
             </span>
-            <button
-              type="button"
+            <Button
+              variant="subtle"
+              size="sm"
               onClick={() => {
                 const b = useBrowse.getState()
                 b.setText('')
                 b.clearAll()
                 if (b.view.type !== 'all') b.setView({ type: 'all' })
               }}
-              className="h-6 rounded-md px-2 text-small text-text hover:bg-raised2"
             >
               Show all
-            </button>
+            </Button>
           </div>
         )}
         {data && data.pending > 0 && (
@@ -740,30 +738,25 @@ function MapCanvas() {
 
       {lassoBox && selection.length > 0 && (
         <div
-          className="absolute z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line2 bg-raised py-1 pr-1 pl-2.5 shadow-pop"
+          className={cx(floating, 'absolute z-10 flex -translate-x-1/2 items-center gap-2 py-1 pr-1 pl-2.5')}
           style={{ left: Math.min(width - 150, Math.max(150, lassoBox.x)), top: Math.min(height - 48, lassoBox.y + 10) }}
         >
           <span className="text-small whitespace-nowrap text-text2">
             <span className="font-mono text-text">{fmtCount(selection.length)}</span> selected
           </span>
-          <button
-            type="button"
-            onClick={(e) => openMenuBelow(e.currentTarget, collectionSubmenu(selection))}
-            className="h-[26px] rounded-md bg-seg px-2.5 text-small whitespace-nowrap hover:bg-raised2"
-          >
+          <Button size="sm" aria-haspopup="menu" onClick={(e) => openMenuBelow(e.currentTarget, collectionSubmenu(selection))}>
             Add to collection
-          </button>
-          <button
-            type="button"
-            aria-label="Clear selection"
+          </Button>
+          <IconButton
+            size="sm"
+            label="Clear selection"
             onClick={() => {
               useSoundMap.getState().setSelection([])
               setLassoBox(null)
             }}
-            className="grid h-[26px] w-[26px] place-items-center rounded-md text-text3 hover:bg-raised2 hover:text-text"
           >
-            <X size={13} />
-          </button>
+            <X />
+          </IconButton>
         </div>
       )}
 
@@ -781,7 +774,7 @@ function MapCanvas() {
                   onClick={() => useSoundMap.getState().setIsolate(on ? null : g.index)}
                   className={cx(
                     'flex h-6 items-center gap-1.5 rounded-md px-1.5 text-small whitespace-nowrap transition-colors',
-                    on ? 'bg-raised2 text-text' : isolate != null ? 'text-text3 hover:text-text2' : 'text-text2 hover:text-text'
+                    on ? 'bg-accent-soft text-accent-ink' : isolate != null ? 'text-text4 hover:text-text2' : 'text-text2 hover:text-text'
                   )}
                 >
                   <span className="h-2 w-2 rounded-full" style={{ background: theme === 'dark' ? g.dark : g.light }} />
@@ -801,107 +794,73 @@ function MapCanvas() {
 
       {data && !empty && (
         <div className="absolute right-4 bottom-4 flex flex-col gap-2">
-          <div
-            role="group"
-            aria-label="Dragging on the map"
-            className="flex flex-col gap-0.5 rounded-lg border border-line2 bg-raised p-[3px]"
-          >
+          <div role="group" aria-label="Dragging on the map" className={cx(floating, 'flex flex-col gap-0.5 p-0.75')}>
             {(
               [
                 [
                   'audition',
                   'Drag to hear',
                   'Drag across the map to hear each sound you pass. Shift-drag lassos instead.',
-                  <Headphones key="i" size={14} strokeWidth={2} />
+                  <Headphones key="i" strokeWidth={2} />
                 ],
                 [
                   'lasso',
                   'Drag to lasso',
                   'Drag around sounds to select them. Shift-drag plays them instead.',
-                  <Lasso key="i" size={14} strokeWidth={2} />
+                  <Lasso key="i" strokeWidth={2} />
                 ]
               ] as const
             ).map(([mode, label, title, icon]) => (
-              <button
+              <IconButton
                 key={mode}
-                type="button"
-                aria-label={label}
-                aria-pressed={dragMode === mode}
+                size="sm"
+                label={label}
                 title={title}
+                active={dragMode === mode}
+                aria-pressed={dragMode === mode}
                 onClick={() => setDragMode(mode)}
-                className={cx(
-                  'grid h-7 w-7 place-items-center rounded-md',
-                  dragMode === mode ? 'bg-seg text-text shadow-[0_1px_2px_rgba(0,0,0,0.12)]' : 'text-text2 hover:bg-raised2 hover:text-text'
-                )}
               >
                 {icon}
-              </button>
+              </IconButton>
             ))}
           </div>
           <div
             title="Scroll or Alt-drag to move around; ⌘-scroll or pinch to zoom"
-            className="flex flex-col gap-0.5 rounded-lg border border-line2 bg-raised p-[3px]"
+            className={cx(floating, 'flex flex-col gap-0.5 p-0.75')}
           >
-            <button
-              type="button"
-              aria-label="Zoom in"
-              onClick={() => zoomAt(1.6)}
-              className="grid h-7 w-7 place-items-center rounded-md text-text2 hover:bg-raised2 hover:text-text"
-            >
-              <Plus size={14} strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              aria-label="Zoom out"
-              onClick={() => zoomAt(1 / 1.6)}
-              className="grid h-7 w-7 place-items-center rounded-md text-text2 hover:bg-raised2 hover:text-text"
-            >
-              <Minus size={14} strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              aria-label="Fit map"
-              title="Show the whole map"
-              onClick={() => setView(FIT)}
-              className="grid h-7 w-7 place-items-center rounded-md text-text2 hover:bg-raised2 hover:text-text"
-            >
-              <Scan size={14} strokeWidth={2} />
-            </button>
+            <IconButton size="sm" label="Zoom in" onClick={() => zoomAt(1.6)}>
+              <Plus strokeWidth={2} />
+            </IconButton>
+            <IconButton size="sm" label="Zoom out" onClick={() => zoomAt(1 / 1.6)}>
+              <Minus strokeWidth={2} />
+            </IconButton>
+            <IconButton size="sm" label="Fit map" title="Show the whole map" onClick={() => setView(FIT)}>
+              <Scan strokeWidth={2} />
+            </IconButton>
           </div>
         </div>
       )}
 
       {(!data || empty) && (
-        <div className="absolute inset-0 grid place-items-center p-8 text-center">
-          <div className="flex max-w-[380px] flex-col items-center gap-2.5">
-            {error ? (
-              <>
-                <span className="text-[14px] font-medium">Couldn't arrange the map</span>
-                <span className="text-ui text-text3">{error}</span>
-                <button
-                  type="button"
-                  onClick={() => void useSoundMap.getState().load()}
-                  className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised"
-                >
-                  Try again
-                </button>
-              </>
-            ) : loading || !data ? (
-              <span className="animate-soft-pulse text-ui text-text2">Arranging your sounds…</span>
-            ) : data.pending > 0 ? (
-              <>
-                <span className="text-[14px] font-medium">Saga is listening to your samples</span>
-                <span className="text-ui text-text3">The map fills in as each one is analyzed. {fmtCount(data.pending)} to go.</span>
-              </>
-            ) : (
-              <>
-                <span className="text-[14px] font-medium">No sounds to map yet</span>
-                <span className="text-ui text-text3">
-                  Samples appear here once they're indexed. Try switching between one-shots and loops.
-                </span>
-              </>
-            )}
-          </div>
+        <div className="absolute inset-0 grid place-items-center">
+          {error ? (
+            <EmptyState
+              title="Couldn't arrange the map"
+              action={<Button onClick={() => void useSoundMap.getState().load()}>Try again</Button>}
+            >
+              {error}
+            </EmptyState>
+          ) : loading || !data ? (
+            <span className="animate-soft-pulse text-body text-text2">Arranging your sounds…</span>
+          ) : data.pending > 0 ? (
+            <EmptyState title="Saga is listening to your samples">
+              The map fills in as each one is analyzed. {fmtCount(data.pending)} to go.
+            </EmptyState>
+          ) : (
+            <EmptyState title="No sounds to map yet">
+              Samples appear here once they're indexed. Try switching between one-shots and loops.
+            </EmptyState>
+          )}
         </div>
       )}
     </div>

@@ -2,7 +2,7 @@ import { fmtCount } from '../lib/format'
 import { hasMod, modKey } from '../lib/platform'
 import { useBrowse } from '../store/browse'
 import { useLibrary } from '../store/library'
-import { cx, Divider, Segmented } from './ui'
+import { Chip, Divider, Tabs } from './ui'
 
 const ORDER = [
   'Kick',
@@ -38,40 +38,40 @@ export function TypeBar() {
   const shown = (kind === 'midi' ? MIDI_ORDER : ORDER).filter((c) => (counts.get(c) ?? 0) > 0 || categories.includes(c))
   const noun = kind === 'midi' ? 'MIDI files' : 'samples'
 
-  const count = (n: number | undefined) =>
-    n != null && <span className="font-mono text-micro font-normal text-text3 tabular">{fmtCount(n)}</span>
+  const count = (n: number | undefined) => (n == null ? undefined : fmtCount(n))
 
   return (
-    <div className="flex h-14 shrink-0 items-center gap-3.5 px-4 py-1">
-      <Segmented
+    <div className="flex h-11 shrink-0 items-center gap-4 border-b border-line px-4">
+      <Tabs
         label="Sample type"
         value={kind}
         onChange={setKind}
-        options={[
+        tabs={[
           { value: 'all', label: 'All' },
-          { value: 'oneshot', label: <>One-shots {count(facets?.oneshots)}</> },
-          { value: 'loop', label: <>Loops {count(facets?.loops)}</> },
-          { value: 'midi', label: <>MIDI {hasMidi && count(facets?.midi)}</>, title: 'MIDI files, kept apart from your samples' }
+          { value: 'oneshot', label: 'One-shots', count: count(facets?.oneshots) },
+          { value: 'loop', label: 'Loops', count: count(facets?.loops) },
+          {
+            value: 'midi',
+            label: 'MIDI',
+            count: hasMidi ? count(facets?.midi) : undefined,
+            title: 'MIDI files, kept apart from your samples'
+          }
         ]}
       />
       {shown.length > 0 && <Divider />}
-      <div role="group" aria-label="Category" className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto">
+      {/* The padding gives the focus ring room inside the scroll box, and the negative margin keeps the chips in place. */}
+      <div role="group" aria-label="Category" className="no-scrollbar -m-1 flex min-w-0 scroll-px-1 gap-1 overflow-x-auto p-1">
         {shown.map((c) => {
           const on = categories.includes(c)
           return (
-            <button
+            <Chip
               key={c}
-              type="button"
-              aria-pressed={on}
+              on={on}
               title={`${fmtCount(counts.get(c) ?? 0)} ${noun}${on ? '' : ` — hold ${modKey} to combine`}`}
               onClick={(e) => toggleCategory(c, hasMod(e) || e.shiftKey)}
-              className={cx(
-                'h-7 shrink-0 rounded-full border px-[11px] text-ui whitespace-nowrap transition-colors',
-                on ? 'border-text bg-text text-bg' : 'border-line2 text-text2 hover:text-text'
-              )}
             >
               {c}
-            </button>
+            </Chip>
           )
         })}
       </div>

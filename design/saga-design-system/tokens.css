@@ -1,0 +1,849 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Saga design system — tokens and reference component CSS
+   Built on Freyja's system (one themeable accent, role ramps, tinted status pills, flat
+   surfaces with hairlines), retuned for Saga: its warm-paper / graphite ground, its six
+   accents, 13px density, Instrument Sans, and the recording red.
+
+   Ramps are RGB triplets so tints compose: rgb(var(--brand-500) / 0.1).
+   Every ramp is generated in OKLCH over a fixed lightness spine, so a stop has the same
+   lightness — and the same contrast — in every accent.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. RAMPS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Ground — shared by every accent. Warm paper (hue 92°) for the light stops, cool graphite
+   (hue 262°) for the dark ones, at near-zero chroma that fades out through the middle
+   stops so the switch never shows. Max chroma 0.009. */
+:root {
+  --surface-50: 252 250 245; /* #fcfaf5 */
+  --surface-100: 243 241 235; /* #f3f1eb */
+  --surface-200: 230 228 225; /* #e6e4e1 */
+  --surface-300: 211 210 209; /* #d3d2d1 */
+  --surface-400: 172 172 172; /* #acacac */
+  --surface-500: 147 148 148; /* #939494 */
+  --surface-600: 97 98 99; /* #616263 */
+  --surface-700: 78 80 82; /* #4e5052 */
+  --surface-800: 58 60 63; /* #3a3c3f */
+  --surface-900: 23 26 29; /* #171a1d */
+  --surface-950: 14 15 19; /* #0e0f13 */
+}
+
+/* Accents — Saga's six, one pack each. The status hues move per accent so none sits
+   within 26° of it (mint moves success yellower, lime moves it bluer, amber moves warning
+   to yellow, coral moves danger to crimson). Set with data-accent on <html>. */
+:root,
+[data-accent='violet'] {
+  /* Violet — Saga's default */
+
+  /* brand — accent — play, selection, focus, the primary action (hue 288) */
+  --brand-50: 244 244 255; /* #f4f4ff */
+  --brand-100: 231 230 253; /* #e7e6fd */
+  --brand-200: 213 211 254; /* #d5d3fe */
+  --brand-300: 189 183 251; /* #bdb7fb */
+  --brand-400: 157 145 241; /* #9d91f1 */
+  --brand-500: 132 114 227; /* #8472e3 */
+  --brand-600: 111 91 200; /* #6f5bc8 */
+  --brand-700: 94 77 172; /* #5e4dac */
+  --brand-800: 77 63 142; /* #4d3f8e */
+  --brand-900: 65 53 120; /* #413578 */
+  --brand-950: 40 33 76; /* #28214c */
+
+  /* success — fits the key or tempo, saved, added (hue 152) */
+  --success-50: 239 248 241; /* #eff8f1 */
+  --success-100: 220 238 224; /* #dceee0 */
+  --success-200: 192 226 200; /* #c0e2c8 */
+  --success-300: 153 208 167; /* #99d0a7 */
+  --success-400: 99 182 124; /* #63b67c */
+  --success-500: 51 158 91; /* #339e5b */
+  --success-600: 20 134 70; /* #148646 */
+  --success-700: 14 115 59; /* #0e733b */
+  --success-800: 11 94 47; /* #0b5e2f */
+  --success-900: 12 80 40; /* #0c5028 */
+  --success-950: 9 50 25; /* #093219 */
+
+  /* danger — errors, destructive actions, removed text (hue 30) */
+  --danger-50: 255 242 239; /* #fff2ef */
+  --danger-100: 255 225 219; /* #ffe1db */
+  --danger-200: 255 201 192; /* #ffc9c0 */
+  --danger-300: 254 166 151; /* #fea697 */
+  --danger-400: 242 118 100; /* #f27664 */
+  --danger-500: 225 78 61; /* #e14e3d */
+  --danger-600: 196 54 39; /* #c43627 */
+  --danger-700: 169 44 31; /* #a92c1f */
+  --danger-800: 139 35 24; /* #8b2318 */
+  --danger-900: 118 31 21; /* #761f15 */
+  --danger-950: 75 20 13; /* #4b140d */
+
+  /* warning — needs attention (an offline drive, a low-confidence value) (hue 78) */
+  --warning-50: 251 244 234; /* #fbf4ea */
+  --warning-100: 243 231 212; /* #f3e7d4 */
+  --warning-200: 236 212 177; /* #ecd4b1 */
+  --warning-300: 224 186 128; /* #e0ba80 */
+  --warning-400: 203 150 55; /* #cb9637 */
+  --warning-500: 177 123 0; /* #b17b00 */
+  --warning-600: 148 102 0; /* #946600 */
+  --warning-700: 127 87 0; /* #7f5700 */
+  --warning-800: 104 71 0; /* #684700 */
+  --warning-900: 89 60 0; /* #593c00 */
+  --warning-950: 57 37 0; /* #392500 */
+
+  /* info — analyzing, scanning, live (hue 232) */
+  --info-50: 237 247 253; /* #edf7fd */
+  --info-100: 217 236 246; /* #d9ecf6 */
+  --info-200: 186 222 242; /* #badef2 */
+  --info-300: 142 202 233; /* #8ecae9 */
+  --info-400: 79 172 217; /* #4facd9 */
+  --info-500: 0 147 198; /* #0093c6 */
+  --info-600: 0 123 166; /* #007ba6 */
+  --info-700: 0 105 142; /* #00698e */
+  --info-800: 0 86 117; /* #005675 */
+  --info-900: 0 73 100; /* #004964 */
+  --info-950: 0 46 65; /* #002e41 */
+}
+
+[data-accent='blue'] {
+  /* Blue */
+
+  /* brand — accent — play, selection, focus, the primary action (hue 260) */
+  --brand-50: 240 246 255; /* #f0f6ff */
+  --brand-100: 222 233 252; /* #dee9fc */
+  --brand-200: 196 217 251; /* #c4d9fb */
+  --brand-300: 161 194 247; /* #a1c2f7 */
+  --brand-400: 115 161 236; /* #73a1ec */
+  --brand-500: 80 133 221; /* #5085dd */
+  --brand-600: 59 110 194; /* #3b6ec2 */
+  --brand-700: 50 94 167; /* #325ea7 */
+  --brand-800: 40 76 137; /* #284c89 */
+  --brand-900: 34 65 116; /* #224174 */
+  --brand-950: 21 41 74; /* #15294a */
+
+  /* success — fits the key or tempo, saved, added (hue 152) */
+  --success-50: 239 248 241; /* #eff8f1 */
+  --success-100: 220 238 224; /* #dceee0 */
+  --success-200: 192 226 200; /* #c0e2c8 */
+  --success-300: 153 208 167; /* #99d0a7 */
+  --success-400: 99 182 124; /* #63b67c */
+  --success-500: 51 158 91; /* #339e5b */
+  --success-600: 20 134 70; /* #148646 */
+  --success-700: 14 115 59; /* #0e733b */
+  --success-800: 11 94 47; /* #0b5e2f */
+  --success-900: 12 80 40; /* #0c5028 */
+  --success-950: 9 50 25; /* #093219 */
+
+  /* danger — errors, destructive actions, removed text (hue 30) */
+  --danger-50: 255 242 239; /* #fff2ef */
+  --danger-100: 255 225 219; /* #ffe1db */
+  --danger-200: 255 201 192; /* #ffc9c0 */
+  --danger-300: 254 166 151; /* #fea697 */
+  --danger-400: 242 118 100; /* #f27664 */
+  --danger-500: 225 78 61; /* #e14e3d */
+  --danger-600: 196 54 39; /* #c43627 */
+  --danger-700: 169 44 31; /* #a92c1f */
+  --danger-800: 139 35 24; /* #8b2318 */
+  --danger-900: 118 31 21; /* #761f15 */
+  --danger-950: 75 20 13; /* #4b140d */
+
+  /* warning — needs attention (an offline drive, a low-confidence value) (hue 78) */
+  --warning-50: 251 244 234; /* #fbf4ea */
+  --warning-100: 243 231 212; /* #f3e7d4 */
+  --warning-200: 236 212 177; /* #ecd4b1 */
+  --warning-300: 224 186 128; /* #e0ba80 */
+  --warning-400: 203 150 55; /* #cb9637 */
+  --warning-500: 177 123 0; /* #b17b00 */
+  --warning-600: 148 102 0; /* #946600 */
+  --warning-700: 127 87 0; /* #7f5700 */
+  --warning-800: 104 71 0; /* #684700 */
+  --warning-900: 89 60 0; /* #593c00 */
+  --warning-950: 57 37 0; /* #392500 */
+
+  /* info — analyzing, scanning, live (hue 205) */
+  --info-50: 236 248 249; /* #ecf8f9 */
+  --info-100: 215 238 240; /* #d7eef0 */
+  --info-200: 181 226 231; /* #b5e2e7 */
+  --info-300: 132 207 216; /* #84cfd8 */
+  --info-400: 50 180 193; /* #32b4c1 */
+  --info-500: 0 153 165; /* #0099a5 */
+  --info-600: 0 128 138; /* #00808a */
+  --info-700: 0 109 118; /* #006d76 */
+  --info-800: 0 89 97; /* #005961 */
+  --info-900: 0 76 82; /* #004c52 */
+  --info-950: 0 48 53; /* #003035 */
+}
+
+[data-accent='mint'] {
+  /* Mint */
+
+  /* brand — accent — play, selection, focus, the primary action (hue 167) */
+  --brand-50: 237 248 243; /* #edf8f3 */
+  --brand-100: 218 238 229; /* #daeee5 */
+  --brand-200: 188 227 210; /* #bce3d2 */
+  --brand-300: 145 209 182; /* #91d1b6 */
+  --brand-400: 82 182 146; /* #52b692 */
+  --brand-500: 0 159 119; /* #009f77 */
+  --brand-600: 0 133 98; /* #008562 */
+  --brand-700: 0 113 84; /* #007154 */
+  --brand-800: 0 93 68; /* #005d44 */
+  --brand-900: 0 79 57; /* #004f39 */
+  --brand-950: 0 50 35; /* #003223 */
+
+  /* success — fits the key or tempo, saved, added (hue 136) */
+  --success-50: 241 247 238; /* #f1f7ee */
+  --success-100: 225 237 219; /* #e1eddb */
+  --success-200: 202 224 192; /* #cae0c0 */
+  --success-300: 169 205 153; /* #a9cd99 */
+  --success-400: 126 177 102; /* #7eb166 */
+  --success-500: 94 153 61; /* #5e993d */
+  --success-600: 72 130 38; /* #488226 */
+  --success-700: 61 111 31; /* #3d6f1f */
+  --success-800: 49 91 24; /* #315b18 */
+  --success-900: 42 77 21; /* #2a4d15 */
+  --success-950: 26 48 13; /* #1a300d */
+
+  /* danger — errors, destructive actions, removed text (hue 30) */
+  --danger-50: 255 242 239; /* #fff2ef */
+  --danger-100: 255 225 219; /* #ffe1db */
+  --danger-200: 255 201 192; /* #ffc9c0 */
+  --danger-300: 254 166 151; /* #fea697 */
+  --danger-400: 242 118 100; /* #f27664 */
+  --danger-500: 225 78 61; /* #e14e3d */
+  --danger-600: 196 54 39; /* #c43627 */
+  --danger-700: 169 44 31; /* #a92c1f */
+  --danger-800: 139 35 24; /* #8b2318 */
+  --danger-900: 118 31 21; /* #761f15 */
+  --danger-950: 75 20 13; /* #4b140d */
+
+  /* warning — needs attention (an offline drive, a low-confidence value) (hue 78) */
+  --warning-50: 251 244 234; /* #fbf4ea */
+  --warning-100: 243 231 212; /* #f3e7d4 */
+  --warning-200: 236 212 177; /* #ecd4b1 */
+  --warning-300: 224 186 128; /* #e0ba80 */
+  --warning-400: 203 150 55; /* #cb9637 */
+  --warning-500: 177 123 0; /* #b17b00 */
+  --warning-600: 148 102 0; /* #946600 */
+  --warning-700: 127 87 0; /* #7f5700 */
+  --warning-800: 104 71 0; /* #684700 */
+  --warning-900: 89 60 0; /* #593c00 */
+  --warning-950: 57 37 0; /* #392500 */
+
+  /* info — analyzing, scanning, live (hue 232) */
+  --info-50: 237 247 253; /* #edf7fd */
+  --info-100: 217 236 246; /* #d9ecf6 */
+  --info-200: 186 222 242; /* #badef2 */
+  --info-300: 142 202 233; /* #8ecae9 */
+  --info-400: 79 172 217; /* #4facd9 */
+  --info-500: 0 147 198; /* #0093c6 */
+  --info-600: 0 123 166; /* #007ba6 */
+  --info-700: 0 105 142; /* #00698e */
+  --info-800: 0 86 117; /* #005675 */
+  --info-900: 0 73 100; /* #004964 */
+  --info-950: 0 46 65; /* #002e41 */
+}
+
+[data-accent='lime'] {
+  /* Lime */
+
+  /* brand — accent — play, selection, focus, the primary action (hue 125) */
+  --brand-50: 242 247 235; /* #f2f7eb */
+  --brand-100: 228 237 214; /* #e4edd6 */
+  --brand-200: 207 224 181; /* #cfe0b5 */
+  --brand-300: 178 204 135; /* #b2cc87 */
+  --brand-400: 141 175 70; /* #8daf46 */
+  --brand-500: 114 150 0; /* #729600 */
+  --brand-600: 94 125 0; /* #5e7d00 */
+  --brand-700: 80 107 0; /* #506b00 */
+  --brand-800: 65 87 0; /* #415700 */
+  --brand-900: 55 74 0; /* #374a00 */
+  --brand-950: 33 47 0; /* #212f00 */
+
+  /* success — fits the key or tempo, saved, added (hue 158) */
+  --success-50: 238 248 242; /* #eef8f2 */
+  --success-100: 220 238 226; /* #dceee2 */
+  --success-200: 191 226 205; /* #bfe2cd */
+  --success-300: 151 208 174; /* #97d0ae */
+  --success-400: 95 181 134; /* #5fb586 */
+  --success-500: 44 158 104; /* #2c9e68 */
+  --success-600: 1 134 83; /* #018653 */
+  --success-700: 0 115 70; /* #007346 */
+  --success-800: 1 94 57; /* #015e39 */
+  --success-900: 5 79 48; /* #054f30 */
+  --success-950: 7 50 30; /* #07321e */
+
+  /* danger — errors, destructive actions, removed text (hue 30) */
+  --danger-50: 255 242 239; /* #fff2ef */
+  --danger-100: 255 225 219; /* #ffe1db */
+  --danger-200: 255 201 192; /* #ffc9c0 */
+  --danger-300: 254 166 151; /* #fea697 */
+  --danger-400: 242 118 100; /* #f27664 */
+  --danger-500: 225 78 61; /* #e14e3d */
+  --danger-600: 196 54 39; /* #c43627 */
+  --danger-700: 169 44 31; /* #a92c1f */
+  --danger-800: 139 35 24; /* #8b2318 */
+  --danger-900: 118 31 21; /* #761f15 */
+  --danger-950: 75 20 13; /* #4b140d */
+
+  /* warning — needs attention (an offline drive, a low-confidence value) (hue 78) */
+  --warning-50: 251 244 234; /* #fbf4ea */
+  --warning-100: 243 231 212; /* #f3e7d4 */
+  --warning-200: 236 212 177; /* #ecd4b1 */
+  --warning-300: 224 186 128; /* #e0ba80 */
+  --warning-400: 203 150 55; /* #cb9637 */
+  --warning-500: 177 123 0; /* #b17b00 */
+  --warning-600: 148 102 0; /* #946600 */
+  --warning-700: 127 87 0; /* #7f5700 */
+  --warning-800: 104 71 0; /* #684700 */
+  --warning-900: 89 60 0; /* #593c00 */
+  --warning-950: 57 37 0; /* #392500 */
+
+  /* info — analyzing, scanning, live (hue 232) */
+  --info-50: 237 247 253; /* #edf7fd */
+  --info-100: 217 236 246; /* #d9ecf6 */
+  --info-200: 186 222 242; /* #badef2 */
+  --info-300: 142 202 233; /* #8ecae9 */
+  --info-400: 79 172 217; /* #4facd9 */
+  --info-500: 0 147 198; /* #0093c6 */
+  --info-600: 0 123 166; /* #007ba6 */
+  --info-700: 0 105 142; /* #00698e */
+  --info-800: 0 86 117; /* #005675 */
+  --info-900: 0 73 100; /* #004964 */
+  --info-950: 0 46 65; /* #002e41 */
+}
+
+[data-accent='amber'] {
+  /* Amber */
+
+  /* brand — accent — play, selection, focus, the primary action (hue 79) */
+  --brand-50: 250 244 235; /* #faf4eb */
+  --brand-100: 243 231 213; /* #f3e7d5 */
+  --brand-200: 235 213 178; /* #ebd5b2 */
+  --brand-300: 222 187 130; /* #debb82 */
+  --brand-400: 201 151 60; /* #c9973c */
+  --brand-500: 176 124 0; /* #b07c00 */
+  --brand-600: 147 103 0; /* #936700 */
+  --brand-700: 126 88 0; /* #7e5800 */
+  --brand-800: 104 71 0; /* #684700 */
+  --brand-900: 88 60 0; /* #583c00 */
+  --brand-950: 57 37 0; /* #392500 */
+
+  /* success — fits the key or tempo, saved, added (hue 152) */
+  --success-50: 239 248 241; /* #eff8f1 */
+  --success-100: 220 238 224; /* #dceee0 */
+  --success-200: 192 226 200; /* #c0e2c8 */
+  --success-300: 153 208 167; /* #99d0a7 */
+  --success-400: 99 182 124; /* #63b67c */
+  --success-500: 51 158 91; /* #339e5b */
+  --success-600: 20 134 70; /* #148646 */
+  --success-700: 14 115 59; /* #0e733b */
+  --success-800: 11 94 47; /* #0b5e2f */
+  --success-900: 12 80 40; /* #0c5028 */
+  --success-950: 9 50 25; /* #093219 */
+
+  /* danger — errors, destructive actions, removed text (hue 30) */
+  --danger-50: 255 242 239; /* #fff2ef */
+  --danger-100: 255 225 219; /* #ffe1db */
+  --danger-200: 255 201 192; /* #ffc9c0 */
+  --danger-300: 254 166 151; /* #fea697 */
+  --danger-400: 242 118 100; /* #f27664 */
+  --danger-500: 225 78 61; /* #e14e3d */
+  --danger-600: 196 54 39; /* #c43627 */
+  --danger-700: 169 44 31; /* #a92c1f */
+  --danger-800: 139 35 24; /* #8b2318 */
+  --danger-900: 118 31 21; /* #761f15 */
+  --danger-950: 75 20 13; /* #4b140d */
+
+  /* warning — needs attention (an offline drive, a low-confidence value) (hue 106) */
+  --warning-50: 246 246 235; /* #f6f6eb */
+  --warning-100: 234 234 214; /* #eaead6 */
+  --warning-200: 220 219 181; /* #dcdbb5 */
+  --warning-300: 199 196 135; /* #c7c487 */
+  --warning-400: 170 165 69; /* #aaa545 */
+  --warning-500: 146 139 0; /* #928b00 */
+  --warning-600: 122 116 0; /* #7a7400 */
+  --warning-700: 104 99 0; /* #686300 */
+  --warning-800: 85 81 0; /* #555100 */
+  --warning-900: 72 68 0; /* #484400 */
+  --warning-950: 46 43 0; /* #2e2b00 */
+
+  /* info — analyzing, scanning, live (hue 232) */
+  --info-50: 237 247 253; /* #edf7fd */
+  --info-100: 217 236 246; /* #d9ecf6 */
+  --info-200: 186 222 242; /* #badef2 */
+  --info-300: 142 202 233; /* #8ecae9 */
+  --info-400: 79 172 217; /* #4facd9 */
+  --info-500: 0 147 198; /* #0093c6 */
+  --info-600: 0 123 166; /* #007ba6 */
+  --info-700: 0 105 142; /* #00698e */
+  --info-800: 0 86 117; /* #005675 */
+  --info-900: 0 73 100; /* #004964 */
+  --info-950: 0 46 65; /* #002e41 */
+}
+
+[data-accent='coral'] {
+  /* Coral */
+
+  /* brand — accent — play, selection, focus, the primary action (hue 34) */
+  --brand-50: 255 242 239; /* #fff2ef */
+  --brand-100: 253 225 219; /* #fde1db */
+  --brand-200: 254 202 190; /* #fecabe */
+  --brand-300: 249 169 150; /* #f9a996 */
+  --brand-400: 235 124 99; /* #eb7c63 */
+  --brand-500: 218 87 59; /* #da573b */
+  --brand-600: 190 64 36; /* #be4024 */
+  --brand-700: 163 53 29; /* #a3351d */
+  --brand-800: 134 43 22; /* #862b16 */
+  --brand-900: 114 37 20; /* #722514 */
+  --brand-950: 72 23 12; /* #48170c */
+
+  /* success — fits the key or tempo, saved, added (hue 152) */
+  --success-50: 239 248 241; /* #eff8f1 */
+  --success-100: 220 238 224; /* #dceee0 */
+  --success-200: 192 226 200; /* #c0e2c8 */
+  --success-300: 153 208 167; /* #99d0a7 */
+  --success-400: 99 182 124; /* #63b67c */
+  --success-500: 51 158 91; /* #339e5b */
+  --success-600: 20 134 70; /* #148646 */
+  --success-700: 14 115 59; /* #0e733b */
+  --success-800: 11 94 47; /* #0b5e2f */
+  --success-900: 12 80 40; /* #0c5028 */
+  --success-950: 9 50 25; /* #093219 */
+
+  /* danger — errors, destructive actions, removed text (hue 6) */
+  --danger-50: 255 241 243; /* #fff1f3 */
+  --danger-100: 254 224 229; /* #fee0e5 */
+  --danger-200: 255 199 209; /* #ffc7d1 */
+  --danger-300: 251 164 182; /* #fba4b6 */
+  --danger-400: 237 116 146; /* #ed7492 */
+  --danger-500: 219 76 118; /* #db4c76 */
+  --danger-600: 190 52 97; /* #be3461 */
+  --danger-700: 164 43 82; /* #a42b52 */
+  --danger-800: 135 34 67; /* #872243 */
+  --danger-900: 114 30 56; /* #721e38 */
+  --danger-950: 73 19 35; /* #491323 */
+
+  /* warning — needs attention (an offline drive, a low-confidence value) (hue 78) */
+  --warning-50: 251 244 234; /* #fbf4ea */
+  --warning-100: 243 231 212; /* #f3e7d4 */
+  --warning-200: 236 212 177; /* #ecd4b1 */
+  --warning-300: 224 186 128; /* #e0ba80 */
+  --warning-400: 203 150 55; /* #cb9637 */
+  --warning-500: 177 123 0; /* #b17b00 */
+  --warning-600: 148 102 0; /* #946600 */
+  --warning-700: 127 87 0; /* #7f5700 */
+  --warning-800: 104 71 0; /* #684700 */
+  --warning-900: 89 60 0; /* #593c00 */
+  --warning-950: 57 37 0; /* #392500 */
+
+  /* info — analyzing, scanning, live (hue 232) */
+  --info-50: 237 247 253; /* #edf7fd */
+  --info-100: 217 236 246; /* #d9ecf6 */
+  --info-200: 186 222 242; /* #badef2 */
+  --info-300: 142 202 233; /* #8ecae9 */
+  --info-400: 79 172 217; /* #4facd9 */
+  --info-500: 0 147 198; /* #0093c6 */
+  --info-600: 0 123 166; /* #007ba6 */
+  --info-700: 0 105 142; /* #00698e */
+  --info-800: 0 86 117; /* #005675 */
+  --info-900: 0 73 100; /* #004964 */
+  --info-950: 0 46 65; /* #002e41 */
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. ROLE TOKENS — what components reference. Never use a ramp stop in a component
+   when a role exists. Light is the default; dark is [data-theme='dark'].
+
+   Role tokens are computed where they're declared, so set data-accent on the same
+   element as data-theme (Saga puts both on <html>) or on an ancestor of it.
+   Every text/fill pair below was checked for WCAG AA in all six accents.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Grounds — warm paper */
+  --app-bg: rgb(var(--surface-100));          /* window, behind the list */
+  --chrome-bg: rgb(var(--surface-50));        /* title bar, sidebar */
+  --card-bg: rgb(var(--surface-50));          /* lists, preview panel, cards */
+  --popover-bg: rgb(var(--surface-50));       /* menus, dialogs, toasts, popovers */
+  --well-bg: rgb(var(--surface-100));         /* waveform wells, empty states, code */
+  --hover-bg: rgb(40 32 16 / 0.05);           /* row hover, ghost hover (raised) */
+  --hover-bg-strong: rgb(40 32 16 / 0.08);    /* nav and icon-button hover (raised2) */
+  --ghost-bg: rgb(var(--surface-50));
+  --skeleton-bg: rgb(var(--surface-200));
+  --skeleton-bg-soft: rgb(var(--surface-100));
+  --tooltip-bg: rgb(var(--surface-900));
+  --tooltip-fg: rgb(var(--surface-50));
+  --backdrop: rgb(28 24 16 / 0.32);
+
+  /* Borders — solid stops in light */
+  --border: rgb(var(--surface-200));
+  --border-control: rgb(var(--surface-300));
+  --border-control-hover: rgb(var(--surface-400));
+  --border-dashed: rgb(var(--surface-300));
+
+  /* Ink — every level passes 4.5:1 on app, card and hover grounds */
+  --text: rgb(var(--surface-900));
+  --text-2: rgb(var(--surface-800));
+  --text-3: rgb(var(--surface-700));
+  --text-4: rgb(var(--surface-600));
+
+  /* Accent — playing, selection, focus, the one primary action */
+  --accent-fill: rgb(var(--brand-600));
+  --accent-fill-hover: rgb(var(--brand-700));
+  --accent-fill-active: rgb(var(--brand-800));
+  --on-accent: #ffffff;
+  --accent-text: rgb(var(--brand-700));
+  --accent-icon: rgb(var(--brand-600));
+  --accent-tint: rgb(var(--brand-500) / 0.12);
+  --accent-tint-strong: rgb(var(--brand-500) / 0.16);
+  --accent-line: rgb(var(--brand-500));      /* tab underline, selected ring, playhead */
+  --focus-ring: rgb(var(--brand-500) / 0.35);
+  --selection: rgb(var(--brand-500) / 0.25);
+
+  /* Status ink on a 12% tinted pill */
+  --success-fg: rgb(var(--success-700));
+  --danger-fg: rgb(var(--danger-700));
+  --warning-fg: rgb(var(--warning-700));
+  --info-fg: rgb(var(--info-700));
+
+  /* Saga's own roles */
+  --rec: #d42536;                            /* recording, and only recording */
+  --rec-soft: rgb(212 37 54 / 0.14);
+  --on-rec: #ffffff;
+  --wave: rgb(var(--surface-300));           /* waveform, unplayed */
+  --wave-2: rgb(var(--surface-500));         /* waveform, hovered or emphasized */
+  --accent-wave: rgb(var(--brand-600));      /* waveform, played or playing */
+  --key-black: #2a2b2e;                       /* Lab keyboard black keys */
+  --key-black-text: #c9c7c1;
+
+  /* Elevation — flat at rest */
+  --shadow-surface: 0 1px 2px 0 rgb(40 30 10 / 0.05);
+  --shadow-dropdown: 0 10px 15px -3px rgb(40 30 10 / 0.1), 0 4px 6px -4px rgb(40 30 10 / 0.1);
+  --shadow-menu: 0 20px 25px -5px rgb(40 30 10 / 0.12), 0 8px 10px -6px rgb(40 30 10 / 0.1);
+  --shadow-modal: 0 25px 50px -12px rgb(40 30 10 / 0.25);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Grounds — graphite, one tonal step */
+  --app-bg: rgb(var(--surface-950));
+  --chrome-bg: rgb(var(--surface-950));
+  --card-bg: rgb(var(--surface-900));
+  --popover-bg: rgb(var(--surface-900));
+  --well-bg: rgb(255 255 255 / 0.03);
+  --hover-bg: rgb(255 255 255 / 0.04);
+  --hover-bg-strong: rgb(255 255 255 / 0.08);
+  --ghost-bg: rgb(255 255 255 / 0.03);
+  --skeleton-bg: rgb(255 255 255 / 0.06);
+  --skeleton-bg-soft: rgb(255 255 255 / 0.04);
+  --tooltip-bg: rgb(var(--surface-700));
+  --tooltip-fg: rgb(var(--surface-50));
+  --backdrop: rgb(0 0 0 / 0.6);
+
+  /* Borders — white at a fixed ladder: 0.03 · 0.04 · 0.06 · 0.08 · 0.10 · 0.12 · 0.16 */
+  --border: rgb(255 255 255 / 0.06);
+  --border-control: rgb(255 255 255 / 0.1);
+  --border-control-hover: rgb(255 255 255 / 0.16);
+  --border-dashed: rgb(255 255 255 / 0.1);
+
+  --text: rgb(var(--surface-100));
+  --text-2: rgb(var(--surface-300));
+  --text-3: rgb(var(--surface-400));
+  --text-4: rgb(var(--surface-500));
+
+  /* In dark, the accent is a luminous fill with dark ink, as Saga has always had */
+  --accent-fill: rgb(var(--brand-400));
+  --accent-fill-hover: rgb(var(--brand-300));
+  --accent-fill-active: rgb(var(--brand-500));
+  --on-accent: rgb(var(--surface-950));
+  --accent-text: rgb(var(--brand-300));
+  --accent-icon: rgb(var(--brand-400));
+  --accent-tint: rgb(var(--brand-400) / 0.14);
+  --accent-tint-strong: rgb(var(--brand-400) / 0.18);
+  --accent-line: rgb(var(--brand-400));
+  --focus-ring: rgb(var(--brand-400) / 0.4);
+  --selection: rgb(var(--brand-400) / 0.3);
+
+  --success-fg: rgb(var(--success-300));
+  --danger-fg: rgb(var(--danger-300));
+  --warning-fg: rgb(var(--warning-300));
+  --info-fg: rgb(var(--info-300));
+
+  --rec: #f0444f;
+  --rec-soft: rgb(240 68 79 / 0.16);
+  --wave: rgb(var(--surface-700));
+  --wave-2: rgb(var(--surface-500));
+  --accent-wave: rgb(var(--brand-400));
+  --key-black: #0b0c0e;
+  --key-black-text: #868a91;
+
+  --shadow-surface: none;
+  --shadow-dropdown: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+  --shadow-menu: 0 20px 25px -5px rgb(0 0 0 / 0.45), 0 8px 10px -6px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-modal: 0 25px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. SCALE TOKENS — type, radius, spacing, layout, motion
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Instrument Sans is the default; Settings › Font can swap it (Geist, Inter, IBM Plex Sans …). */
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Type — five sizes. Hierarchy comes from weight, never a second face. */
+  --text-display: 20px; --lh-display: 26px;  /* 600 · dialog and welcome titles, at most one per view */
+  --text-title: 15px;   --lh-title: 20px;    /* 600 · panel titles, sample name in the preview */
+  --text-body: 13px;    --lh-body: 18px;     /* 400/500 · everything by default: list, controls, menus */
+  --text-small: 12px;   --lh-small: 16px;    /* 400/500 · paths, metadata, pills, small controls, values */
+  --text-micro: 11px;   --lh-micro: 14px;    /* 600 UPPERCASE · sidebar groups and badges only */
+  --tracking-micro: 0.06em;
+
+  --radius-xs: 4px;   /* kbd, inline code, tags */
+  --radius-sm: 6px;   /* chips, segments, tooltips */
+  --radius-md: 8px;   /* buttons, inputs, selects, nav items */
+  --radius-lg: 12px;  /* cards, lists, menus, dialogs, toasts, popovers */
+  --radius-full: 9999px;
+
+  --space-1: 4px; --space-1-5: 6px; --space-2: 8px; --space-2-5: 10px; --space-3: 12px;
+  --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-16: 64px;
+
+  --control-h: 32px;     /* button, input, select, icon button */
+  --control-h-sm: 26px;  /* chips, segments, small buttons */
+  --row-h: 44px;         /* sample list row: name + path */
+  --toolbar-h: 48px;     /* title bar */
+  --sidebar-w: 232px;    /* resizable; this is the default */
+
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-content: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dur-fast: 150ms;     /* hover, press, color */
+  --dur-standard: 200ms; /* content in, toggles, popovers */
+  /* Springs (motion.dev): snap = 500/30 for controls; gentle = 300/25 for dialogs, panels, toasts. */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+@font-face { font-family: 'Instrument Sans'; src: url('fonts/InstrumentSans-Variable.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+::selection { background: var(--selection); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(128 128 128 / 0.22); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(128 128 128 / 0.38); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. COMPONENT RECIPES — prefixed sg- so they can sit beside Saga's current CSS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.sg-app { background: var(--app-bg); color: var(--text); font-family: var(--font-sans); font-size: var(--text-body); line-height: var(--lh-body); -webkit-font-smoothing: antialiased; }
+.sg-value { font-family: var(--font-mono); font-size: var(--text-small); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.sg-value--detected::before { content: '≈'; color: var(--text-4); margin-right: 1px; }  /* found by Saga, not set by hand */
+.sg-value--fit { color: var(--success-fg); }                                             /* fits the project key or tempo */
+.sg-icon { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+.sg-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; white-space: nowrap; box-sizing: border-box;
+  height: var(--control-h); padding: 0 12px; border-radius: var(--radius-md); border: 1px solid transparent;
+  font: 500 var(--text-body)/var(--lh-body) var(--font-sans); cursor: default;
+  transition: color, background-color, border-color, box-shadow, opacity; transition-duration: var(--dur-fast); transition-timing-function: var(--ease-standard);
+}
+.sg-btn svg { width: 16px; height: 16px; }
+.sg-btn:disabled { opacity: 0.45; }
+.sg-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--app-bg), 0 0 0 4px var(--accent-line); }
+.sg-btn--sm { height: var(--control-h-sm); padding: 0 10px; font-size: var(--text-small); line-height: var(--lh-small); }
+.sg-btn--sm svg { width: 14px; height: 14px; }
+.sg-btn--icon { width: var(--control-h); padding: 0; }
+.sg-btn--sm.sg-btn--icon { width: var(--control-h-sm); }
+
+/* The one high-saturation action in a region. */
+.sg-btn--primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-surface); }
+.sg-btn--primary:hover { background: var(--accent-fill-hover); }
+.sg-btn--primary:active { background: var(--accent-fill-active); }
+/* The default for everything else. */
+.sg-btn--ghost { background: var(--ghost-bg); border-color: var(--border-control); color: var(--text-2); }
+.sg-btn--ghost:hover { background: var(--hover-bg); border-color: var(--border-control-hover); color: var(--text); }
+/* Toolbar and icon buttons: no border until hovered. */
+.sg-btn--subtle { background: transparent; color: var(--text-3); }
+.sg-btn--subtle:hover { background: var(--hover-bg-strong); color: var(--text); }
+.sg-btn--subtle[aria-pressed='true'] { background: var(--accent-tint); color: var(--accent-text); }
+.sg-btn--soft { background: var(--accent-tint); border-color: rgb(var(--brand-500) / 0.35); color: var(--accent-text); }
+.sg-btn--soft:hover { background: var(--accent-tint-strong); }
+.sg-btn--destructive { background: rgb(var(--danger-600)); color: #fff; }
+.sg-btn--destructive:hover { background: rgb(var(--danger-700)); }
+.sg-btn--destructive-outline { background: transparent; border-color: rgb(var(--danger-500) / 0.4); color: var(--danger-fg); }
+.sg-btn--destructive-outline:hover { background: rgb(var(--danger-500) / 0.1); }
+.sg-btn--link { height: auto; padding: 0; border: 0; background: none; color: var(--accent-text); text-underline-offset: 2px; }
+.sg-btn--link:hover { text-decoration: underline; }
+/* Record: a round button that is rec-colored only while armed or recording. */
+.sg-rec-btn { display: grid; place-items: center; width: var(--control-h); height: var(--control-h); border-radius: var(--radius-md); border: 0; background: transparent; color: var(--text-3); transition: background-color var(--dur-fast); }
+.sg-rec-btn::before { content: ''; width: 12px; height: 12px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 2px currentColor; }
+.sg-rec-btn:hover { background: var(--hover-bg-strong); }
+.sg-rec-btn[data-state='armed'] { background: var(--rec-soft); color: var(--rec); }
+.sg-rec-btn[data-state='recording'] { background: var(--rec-soft); color: var(--rec); }
+.sg-rec-btn[data-state='recording']::before { background: var(--rec); box-shadow: none; animation: sg-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+/* ── Fields — inputs, selects and buttons share one height ───────────────── */
+.sg-field { position: relative; display: block; }
+.sg-input, .sg-select {
+  display: flex; align-items: center; width: 100%; box-sizing: border-box; height: var(--control-h);
+  padding: 0 10px; border-radius: var(--radius-md); border: 1px solid var(--border-control);
+  background: transparent; color: var(--text); font: 400 var(--text-body)/var(--lh-body) var(--font-sans); outline: none;
+  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+.sg-input::placeholder { color: var(--text-4); }
+.sg-input:hover, .sg-select:hover { border-color: var(--border-control-hover); }
+.sg-input:focus, .sg-select[aria-expanded='true'] { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--focus-ring); }
+.sg-input--sm, .sg-select--sm { height: var(--control-h-sm); padding: 0 8px; font-size: var(--text-small); }
+.sg-input--error { border-color: rgb(var(--danger-500)) !important; }
+.sg-field__error { margin-top: 4px; font-size: var(--text-small); color: var(--danger-fg); }
+.sg-field--search .sg-input { padding-left: 32px; padding-right: 40px; }
+.sg-field__icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-4); pointer-events: none; }
+.sg-field__kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.sg-select { justify-content: space-between; gap: 6px; text-align: left; color: var(--text-2); }
+.sg-select svg { width: 14px; height: 14px; color: var(--text-3); transition: transform var(--dur-standard); }
+.sg-select[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* ── Checkbox, switch, segmented ──────────────────────────────────────────── */
+.sg-checkbox { appearance: none; position: relative; width: 16px; height: 16px; margin: 0; border-radius: var(--radius-xs); border: 1px solid var(--border-control-hover); background: var(--card-bg); }
+.sg-checkbox:checked { border-color: var(--accent-fill); background: var(--accent-fill); }
+.sg-checkbox:checked::after { content: ''; position: absolute; inset: 2px 3px 4px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0.75); }
+.sg-switch { position: relative; display: inline-flex; flex-shrink: 0; width: 32px; height: 18px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-full); background: rgb(var(--surface-300)); transition: background-color var(--dur-standard) ease-in-out; }
+[data-theme='dark'] .sg-switch { background: rgb(var(--surface-700)); }
+.sg-switch::after { content: ''; width: 14px; height: 14px; border-radius: var(--radius-full); background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform var(--dur-standard) ease-in-out; }
+.sg-switch[aria-checked='true'] { background: var(--accent-fill) !important; }
+.sg-switch[aria-checked='true']::after { transform: translateX(14px); background: var(--on-accent); }
+.sg-switch:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--accent-line); }
+/* Segmented: for two or three settings choices (theme, units). Not for navigation — that's tabs. */
+.sg-segmented { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-md); background: var(--hover-bg-strong); }
+.sg-segment { height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); font: 500 var(--text-small)/var(--lh-small) var(--font-sans); transition: color var(--dur-fast), background-color var(--dur-fast); }
+.sg-segment:hover { color: var(--text); }
+.sg-segment[aria-pressed='true'] { background: var(--card-bg); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+[data-theme='dark'] .sg-segment[aria-pressed='true'] { background: rgb(255 255 255 / 0.1); }
+
+/* ── Chips (filter toggles, categories) ───────────────────────────────────── */
+.sg-chip { display: inline-flex; align-items: center; gap: 4px; height: var(--control-h-sm); padding: 0 10px; box-sizing: border-box; border-radius: var(--radius-sm); border: 1px solid var(--border-control); background: transparent; color: var(--text-3); font: 500 var(--text-small)/var(--lh-small) var(--font-sans); transition: border-color var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast); }
+.sg-chip:hover { border-color: var(--border-control-hover); color: var(--text); }
+.sg-chip[aria-pressed='true'] { border-color: var(--accent-line); background: var(--accent-tint); color: var(--accent-text); }
+.sg-chip svg { width: 12px; height: 12px; }
+.sg-chip--mono { font-family: var(--font-mono); font-weight: 400; }
+
+/* ── Pills, badges, tags, counts ──────────────────────────────────────────── */
+.sg-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-full); font: 500 var(--text-small)/var(--lh-small) var(--font-sans); white-space: nowrap; }
+.sg-pill svg { width: 12px; height: 12px; flex-shrink: 0; }
+.sg-pill--neutral { background: rgb(var(--surface-500) / 0.14); color: var(--text-3); }
+.sg-pill--success { background: rgb(var(--success-500) / 0.12); color: var(--success-fg); }
+.sg-pill--info    { background: rgb(var(--info-500) / 0.12);    color: var(--info-fg); }
+.sg-pill--warning { background: rgb(var(--warning-500) / 0.12); color: var(--warning-fg); }
+.sg-pill--danger  { background: rgb(var(--danger-500) / 0.12);  color: var(--danger-fg); font-weight: 600; }
+.sg-pill--rec     { background: var(--rec-soft); color: var(--rec); font-weight: 600; }
+.sg-pill--rec::before { content: ''; width: 6px; height: 6px; border-radius: 9999px; background: currentColor; animation: sg-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.sg-spin { animation: sg-spin 1s linear infinite; }
+/* Kind badge (MIDI, LOOP) — 11px uppercase. Never a section eyebrow. */
+.sg-badge { display: inline-flex; align-items: center; padding: 1px 5px; border-radius: var(--radius-xs); font: 600 var(--text-micro)/var(--lh-micro) var(--font-sans); letter-spacing: var(--tracking-micro); text-transform: uppercase; background: var(--hover-bg-strong); color: var(--text-3); }
+/* User tags: neutral, normal case — tags are data, not status. */
+.sg-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: var(--radius-xs); font: 500 var(--text-small)/var(--lh-small) var(--font-sans); background: var(--hover-bg-strong); color: var(--text-3); }
+.sg-count { font: 500 var(--text-small)/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-4); }
+
+/* ── Tabs — the type bar (All / One-shots / Loops / MIDI) ─────────────────── */
+.sg-tabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--border); }
+.sg-tab { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-3); font: 500 var(--text-body)/var(--lh-body) var(--font-sans); transition: color var(--dur-fast); }
+.sg-tab:hover { color: var(--text); }
+.sg-tab[aria-selected='true'] { border-bottom-color: var(--accent-line); color: var(--text); }
+.sg-tab[aria-selected='true'] .sg-count { color: var(--accent-text); }
+
+/* ── Sidebar ──────────────────────────────────────────────────────────────── */
+.sg-sidebar { display: flex; flex-direction: column; width: var(--sidebar-w); background: var(--chrome-bg); border-right: 1px solid var(--border); }
+.sg-nav-label { padding: 0 8px; margin: 16px 0 4px; font: 600 var(--text-micro)/var(--lh-micro) var(--font-sans); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--text-4); }
+.sg-nav-item { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-2); font: 500 var(--text-body)/var(--lh-body) var(--font-sans); text-decoration: none; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.sg-nav-item svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-3); }
+.sg-nav-item:hover { background: var(--hover-bg-strong); color: var(--text); }
+.sg-nav-item[aria-current='page'] { background: var(--accent-tint); color: var(--accent-text); }
+.sg-nav-item[aria-current='page'] svg { color: var(--accent-icon); }
+.sg-nav-item .sg-count { margin-left: auto; }
+.sg-nav-item__chevron { width: 12px !important; height: 12px !important; margin-right: -4px; }
+.sg-dot { width: 8px; height: 8px; border-radius: var(--radius-full); flex-shrink: 0; }  /* collection color: user data, so it stays colored */
+.sg-progress { height: 2px; border-radius: 2px; background: var(--hover-bg-strong); overflow: hidden; }
+.sg-progress > i { display: block; height: 100%; background: var(--accent-line); }
+.sg-rule { height: 1px; background: var(--border); border: 0; margin: 0; }
+
+/* ── Toolbar (title bar) ──────────────────────────────────────────────────── */
+.sg-toolbar { display: flex; align-items: center; gap: 8px; height: var(--toolbar-h); padding: 0 12px; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
+.sg-toolbar__sep { width: 1px; height: 20px; background: var(--border); }
+.sg-bpm { display: inline-flex; gap: 4px; height: var(--control-h); padding: 0 10px; box-sizing: border-box; align-items: center; border-radius: var(--radius-md); border: 1px solid var(--border-control); font: 500 var(--text-body)/var(--lh-body) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.sg-bpm small { font: 500 var(--text-micro)/1 var(--font-sans); color: var(--text-4); }
+
+/* ── Cards, lists and the sample list ─────────────────────────────────────── */
+.sg-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.sg-card--pad { padding: 16px; }
+.sg-list { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.sg-list > * + * { border-top: 1px solid var(--border); }
+.sg-list-head { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; font: 500 var(--text-small)/var(--lh-small) var(--font-sans); color: var(--text-4); }
+.sg-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: var(--row-h); padding: 5px 12px; box-sizing: border-box; transition: background-color var(--dur-fast); }
+.sg-row:hover { background: var(--hover-bg); }
+.sg-row[aria-selected='true'] { z-index: 1; background: var(--accent-tint); box-shadow: inset 0 0 0 1px rgb(var(--brand-500) / 0.55); }
+[data-theme='dark'] .sg-row[aria-selected='true'] { box-shadow: inset 0 0 0 1px rgb(var(--brand-400) / 0.5); }
+.sg-row[data-focused='true']:not([aria-selected='true']) { box-shadow: inset 0 0 0 1px rgb(var(--brand-500) / 0.35); }
+.sg-row__name { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg-row__name small { font: inherit; font-weight: 400; color: var(--text-4); }
+.sg-row__path { font-size: var(--text-small); line-height: var(--lh-small); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg-play { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-4); }
+.sg-play svg { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.sg-row:hover .sg-play { color: var(--text-2); }
+.sg-row[data-playing='true'] .sg-play { background: var(--accent-fill); color: var(--on-accent); }
+.sg-star { width: 14px; height: 14px; color: var(--text-4); }
+.sg-star[data-on='true'] { color: var(--accent-icon); fill: currentColor; }
+
+/* Waveform: drawn on canvas in the app; these are the only colors it uses. */
+.sg-wave { display: block; height: 28px; color: var(--wave); }
+.sg-wave rect { fill: currentColor; }
+.sg-wave rect.is-played { fill: var(--accent-wave); }
+.sg-row:hover .sg-wave { color: var(--wave-2); }
+.sg-wave-well { position: relative; padding: 12px; border-radius: var(--radius-md); background: var(--well-bg); }
+.sg-playhead { position: absolute; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--accent-line); }
+
+/* ── Panel header (preview, Lab, Settings sections) ───────────────────────── */
+.sg-panel-title { margin: 0; font: 600 var(--text-title)/var(--lh-title) var(--font-sans); color: var(--text); }
+.sg-panel-sub { margin: 2px 0 0; font-size: var(--text-small); line-height: var(--lh-small); color: var(--text-3); }
+
+/* ── Empty state ──────────────────────────────────────────────────────────── */
+.sg-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 32px; text-align: center; border: 1px dashed var(--border-dashed); border-radius: var(--radius-lg); background: var(--well-bg); }
+.sg-empty > svg { width: 32px; height: 32px; margin-bottom: 12px; color: var(--text-4); stroke-width: 1.5; }
+.sg-empty h3 { margin: 0; font: 600 var(--text-title)/var(--lh-title) var(--font-sans); color: var(--text); }
+.sg-empty p { margin: 4px 0 0; max-width: 26rem; font-size: var(--text-body); color: var(--text-3); }
+.sg-empty__hint { margin-top: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; font-size: var(--text-small); color: var(--text-3); }
+
+/* ── Overlays ─────────────────────────────────────────────────────────────── */
+.sg-menu { min-width: 220px; padding: 4px; box-sizing: border-box; background: var(--popover-bg); border: 1px solid var(--border-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); }
+.sg-menu__item { display: flex; width: 100%; align-items: center; gap: 10px; height: 30px; padding: 0 8px; box-sizing: border-box; border-radius: var(--radius-sm); color: var(--text); font-size: var(--text-body); }
+.sg-menu__item svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-3); }
+.sg-menu__item:hover, .sg-menu__item[data-focused='true'] { background: var(--accent-tint); }
+.sg-menu__item kbd { margin-left: auto; font: 400 var(--text-small)/1 var(--font-mono); color: var(--text-4); }
+.sg-menu__item--danger, .sg-menu__item--danger svg { color: var(--danger-fg); }
+.sg-menu__sep { height: 1px; margin: 4px -4px; background: var(--border); }
+.sg-menu__heading { padding: 8px 8px 4px; font: 600 var(--text-micro)/var(--lh-micro) var(--font-sans); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--text-4); }
+.sg-tooltip { display: inline-flex; align-items: center; gap: 6px; max-width: 20rem; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--tooltip-bg); color: var(--tooltip-fg); font: 500 var(--text-small)/var(--lh-small) var(--font-sans); box-shadow: var(--shadow-dropdown); }
+.sg-tooltip kbd { font: 400 var(--text-small)/1 var(--font-mono); opacity: 0.7; }
+.sg-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--backdrop); backdrop-filter: blur(4px); }
+.sg-dialog { width: 100%; max-width: 26rem; padding: 20px; box-sizing: border-box; background: var(--popover-bg); border: 1px solid var(--border-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-modal); }
+.sg-dialog h3 { margin: 0; font: 600 var(--text-title)/var(--lh-title) var(--font-sans); color: var(--text); }
+.sg-dialog p { margin: 6px 0 0; font-size: var(--text-body); color: var(--text-3); }
+.sg-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.sg-toast { display: inline-flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; background: var(--popover-bg); border: 1px solid var(--border-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); font-size: var(--text-body); color: var(--text); }
+.sg-toast svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* ── Small things ─────────────────────────────────────────────────────────── */
+.sg-kbd { display: inline-flex; align-items: center; justify-content: center; height: 18px; min-width: 18px; padding: 0 4px; box-sizing: border-box; border: 1px solid var(--border-control); border-radius: var(--radius-xs); color: var(--text-3); font: 500 var(--text-micro)/1 var(--font-mono); }
+.sg-code { padding: 1px 4px; border-radius: var(--radius-xs); background: var(--hover-bg-strong); color: var(--text); font-family: var(--font-mono); font-size: 0.9em; }
+.sg-skeleton { border-radius: var(--radius-xs); background: var(--skeleton-bg); animation: sg-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.sg-skeleton--soft { background: var(--skeleton-bg-soft); }
+
+@keyframes sg-pulse { 50% { opacity: 0.45; } }
+@keyframes sg-spin { to { transform: rotate(360deg); } }

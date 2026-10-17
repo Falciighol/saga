@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Check, Download, MoreHorizontal, Pause, Play, Trash2 } from 'lucide-react'
+import { Check, Download, MoreHorizontal, Play, Trash2 } from 'lucide-react'
 import { memo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { dragSample } from '../../lib/actions'
 import { bpmText, fmtBytes, fmtLength, keyText } from '../../lib/format'
@@ -10,10 +10,10 @@ import { usePlayer } from '../../store/player'
 import { usePrefs } from '../../store/prefs'
 import { useRecord } from '../../store/record'
 import { openContextMenu, openMenuBelow, type MenuItem } from '../Menu'
-import { useElementWidth } from '../PreviewPanel'
 import { useConfirm } from '../Prompt'
-import { cx, IconButton } from '../ui'
+import { Button, cx, fieldClass, IconButton, PlayButton } from '../ui'
 import { MiniWave } from '../Waveforms'
+import { useElementWidth } from '../../hooks/useElementSize'
 
 const ROW_H = 56
 
@@ -66,23 +66,23 @@ export function TakesHeader({ compact }: { compact?: boolean }) {
   const unsaved = takes.filter((t) => t.sourceId === takesSourceId).length
   return (
     <div className={cx('flex shrink-0 items-center gap-2', compact ? 'h-9 px-3' : 'h-10 pr-2 pl-4')}>
-      <span className="text-ui font-semibold">Takes</span>
+      <span className="text-body font-semibold">Takes</span>
       <span className="min-w-0 flex-1 truncate font-mono text-micro text-text3 tabular">
         {takes.length > 0 && `${takes.length}${bytes > 0 ? ` · ${fmtBytes(bytes)}` : ''}`}
       </span>
       {unsaved > 0 && (
-        <button
-          type="button"
+        <Button
+          variant="subtle"
+          size="sm"
           title={unsaved === 1 ? 'Save the take to Recordings' : `Save all ${unsaved} unsaved takes to Recordings`}
           onClick={() => void useRecord.getState().saveAll()}
-          className="flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-small text-text2 transition-colors hover:bg-raised hover:text-text"
         >
-          <Download size={13} strokeWidth={1.75} />
+          <Download strokeWidth={1.75} />
           Save all
-        </button>
+        </Button>
       )}
-      <IconButton label="Takes options" size={28} onClick={(e) => openMenuBelow(e.currentTarget, takesMenu, 'right')}>
-        <MoreHorizontal size={15} />
+      <IconButton label="Takes options" size="sm" onClick={(e) => openMenuBelow(e.currentTarget, takesMenu, 'right')}>
+        <MoreHorizontal />
       </IconButton>
     </div>
   )
@@ -148,36 +148,26 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
       onAnimationEnd={() => landed && useRecord.setState({ landed: null })}
       className={cx(
         'group relative flex h-14 items-center gap-2 pr-2 pl-1.5',
-        active ? 'bg-raised' : 'hover:bg-raised/60',
+        active ? 'bg-accent-soft ring-1 ring-accent/50 ring-inset' : 'hover:bg-raised',
         landed && 'animate-take-land',
         renaming ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'
       )}
     >
-      <button
-        type="button"
-        aria-label={`${playing ? 'Pause' : 'Play'} ${row.name}`}
+      <PlayButton
+        playing={playing}
+        name={row.name}
         onClick={(e) => {
           e.stopPropagation()
           r().select(row, { play: false })
           usePlayer.getState().toggle(row)
         }}
-        className={cx(
-          'grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full',
-          active || playing ? 'text-accent-ink' : 'text-text3 hover:text-text'
-        )}
-      >
-        {playing ? (
-          <Pause size={12} fill="currentColor" strokeWidth={0} />
-        ) : (
-          <Play size={12} fill="currentColor" strokeWidth={0} className="translate-x-px" />
-        )}
-      </button>
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {renaming ? (
           <RenameField row={row} />
         ) : (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate text-ui font-medium">{row.name}</span>
+            <span className="min-w-0 truncate text-body font-medium">{row.name}</span>
             {saved && (
               <span className="flex shrink-0 items-center gap-0.5 text-micro text-text3" title="Saved in Recordings, in your library">
                 <Check size={11} strokeWidth={2.25} />
@@ -204,10 +194,10 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
           <MiniWave peaks={row.peaks} width={waveWidth} height={20} sampleId={row.id} emphasized={active} />
         </span>
       )}
+      {/* Takes the waveform's place, which hides on hover and focus. */}
       <div
         className={cx(
-          'absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5 rounded-lg',
-          active ? 'bg-raised' : 'bg-panel',
+          'absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5',
           compact ? '' : 'invisible group-focus-within:visible group-hover:visible',
           renaming && 'hidden'
         )}
@@ -215,25 +205,25 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
         {!saved && !compact && (
           <IconButton
             label={`Save to Recordings (${modKey}S)`}
-            size={28}
+            size="sm"
             onClick={(e) => {
               e.stopPropagation()
               void r().save(row.id)
             }}
           >
-            <Download size={14} strokeWidth={1.75} />
+            <Download strokeWidth={1.75} />
           </IconButton>
         )}
         {!compact && (
           <IconButton
             label="Move to the Trash (⌫)"
-            size={28}
+            size="sm"
             onClick={(e) => {
               e.stopPropagation()
               r().remove([row.id])
             }}
           >
-            <Trash2 size={14} strokeWidth={1.75} />
+            <Trash2 strokeWidth={1.75} />
           </IconButton>
         )}
       </div>
@@ -272,7 +262,7 @@ function RenameField({ row }: { row: SampleRow }) {
         }
       }}
       onBlur={commit}
-      className="h-6 min-w-0 rounded-md border border-line2 bg-bg px-1.5 text-ui text-text outline-none focus:border-accent-wave"
+      className={cx(fieldClass('sm'), 'h-6 min-w-0 px-1.5')}
     />
   )
 }
@@ -349,7 +339,7 @@ export function TakeList({ compact, className }: { compact?: boolean; className?
     >
       <div ref={measure} className="w-full" />
       {takes.length === 0 ? (
-        <p className="m-0 px-6 py-8 text-center text-ui leading-snug text-pretty text-text3">
+        <p className="m-0 px-6 py-8 text-center text-body leading-snug text-pretty text-text3">
           Takes you record show up here. Drag one into your DAW to keep it.
         </p>
       ) : (

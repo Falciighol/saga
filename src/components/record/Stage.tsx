@@ -15,9 +15,9 @@ import {
   useRecord,
   useThreshold
 } from '../../store/record'
-import { useElementWidth } from '../PreviewPanel'
-import { cx } from '../ui'
+import { Button, cx, IconButton } from '../ui'
 import { openSourceMenu } from './controls'
+import { useElementWidth } from '../../hooks/useElementSize'
 
 /** The quietest level the stage shows; its height is in decibels, so the start line moves like a fader. */
 const FLOOR_DB = -60
@@ -240,16 +240,15 @@ export function Stage({ height, compact }: { height: number; compact?: boolean }
         </div>
       )}
       {showLine && open && manual && !compact && (
-        <button
-          type="button"
-          aria-label="Follow the noise floor again"
-          title="Follow the noise floor again"
+        <IconButton
+          size="xs"
+          label="Follow the noise floor again"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setThresholdDb(null)}
-          className="absolute bottom-1.5 right-2 grid h-6 w-6 place-items-center rounded-md text-text3 hover:bg-raised hover:text-text"
+          className="absolute right-2 bottom-1.5"
         >
-          <RotateCcw size={13} />
-        </button>
+          <RotateCcw />
+        </IconButton>
       )}
     </div>
   )
@@ -270,7 +269,7 @@ export function StateLabel({ compact, late = false }: { compact?: boolean; late?
         <span
           className={cx(
             'font-mono font-medium tabular',
-            compact ? 'text-ui' : 'text-[19px] leading-none tracking-[-0.01em]',
+            compact ? 'text-body' : 'text-display leading-none',
             late ? 'text-rec' : 'text-text'
           )}
         >
@@ -301,28 +300,28 @@ export function StateLabel({ compact, late = false }: { compact?: boolean; late?
 
 /** Before anything was chosen: the three kinds of source, so the panel explains itself. */
 export function FirstRun() {
-  const choice = 'flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-raised focus-visible:bg-raised'
+  const choice = 'flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-raised focus-visible:bg-raised'
   return (
     <div role="group" aria-label="Choose what to record" className="flex flex-col gap-0.5">
-      <p className="m-0 px-3 pb-1.5 text-ui text-text2">What do you want to record?</p>
+      <p className="m-0 px-3 pb-1.5 text-body text-text2">What do you want to record?</p>
       <button type="button" className={choice} onClick={(e) => openSourceMenu(e.currentTarget, 'input')}>
         <Mic size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-text2" />
         <span className="flex flex-col gap-0.5">
-          <span className="text-ui font-medium">An input</span>
+          <span className="text-body font-medium">An input</span>
           <span className="text-small text-text3">A mic, or an instrument on your interface</span>
         </span>
       </button>
       <button type="button" className={choice} onClick={(e) => openSourceMenu(e.currentTarget, 'app')}>
         <AppWindow size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-text2" />
         <span className="flex flex-col gap-0.5">
-          <span className="text-ui font-medium">One app</span>
+          <span className="text-body font-medium">One app</span>
           <span className="text-small text-text3">A browser tab, a player, a plugin's standalone</span>
         </span>
       </button>
       <button type="button" className={choice} onClick={(e) => openSourceMenu(e.currentTarget, 'system')}>
         <AudioLines size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-text2" />
         <span className="flex flex-col gap-0.5">
-          <span className="text-ui font-medium">Everything you hear</span>
+          <span className="text-body font-medium">Everything you hear</span>
           <span className="text-small text-text3">Whatever the computer plays, except Saga</span>
         </span>
       </button>
@@ -337,24 +336,16 @@ export function StageProblem() {
   const settings = problem.settings
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-xl border border-line2 px-3 py-2.5">
-      <p className="m-0 text-ui leading-snug text-pretty text-text">{problem.message}</p>
+      <p className="m-0 text-body leading-snug text-pretty text-text">{problem.message}</p>
       <div className="flex gap-2">
         {settings && (
-          <button
-            type="button"
-            onClick={() => void openPrivacySettings(settings)}
-            className="h-7 rounded-md border border-line2 bg-raised px-2.5 text-small hover:bg-raised2"
-          >
+          <Button size="sm" onClick={() => void openPrivacySettings(settings)}>
             Open settings
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          onClick={() => void useRecord.getState().arm()}
-          className="h-7 rounded-md px-2.5 text-small text-text2 hover:bg-raised hover:text-text"
-        >
+        <Button variant="subtle" size="sm" onClick={() => void useRecord.getState().arm()}>
           Try again
-        </button>
+        </Button>
       </div>
     </div>
   )

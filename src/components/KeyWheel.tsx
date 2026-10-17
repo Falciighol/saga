@@ -61,7 +61,7 @@ export function KeyWheel({
             strokeWidth={2}
             className="transition-[fill] duration-100 hover:brightness-125"
             style={{
-              fill: sel ? 'var(--accent)' : cmp ? 'var(--accent-soft)' : 'var(--raised)',
+              fill: sel ? 'var(--accent)' : cmp ? 'var(--success-soft)' : 'var(--raised2)',
               stroke: 'var(--panel)'
             }}
           />
@@ -70,11 +70,10 @@ export function KeyWheel({
             y={C - rl * Math.cos(a)}
             textAnchor="middle"
             dominantBaseline="central"
-            className="pointer-events-none font-mono text-[10.5px]"
+            className="pointer-events-none font-mono text-micro"
             style={{
-              fill: sel ? 'var(--on-accent)' : cmp ? 'var(--text)' : empty ? 'var(--text3)' : 'var(--text2)',
-              fontWeight: sel || cmp ? 500 : 400,
-              opacity: empty && !sel ? 0.55 : 1
+              fill: sel ? 'var(--on-accent)' : cmp ? 'var(--success)' : empty ? 'var(--text4)' : 'var(--text2)',
+              fontWeight: sel || cmp ? 500 : 400
             }}
           >
             {keyName(pc, mode)}
@@ -92,12 +91,12 @@ export function KeyWheel({
         y={C - 6}
         textAnchor="middle"
         dominantBaseline="central"
-        className="font-mono text-[18px] font-medium"
+        className="font-mono text-title font-medium"
         style={{ fill: 'var(--text)' }}
       >
         {value ? camelot(value.pc, value.mode) : 'Any'}
       </text>
-      <text x={C} y={C + 14} textAnchor="middle" dominantBaseline="central" className="text-[11px]" style={{ fill: 'var(--text3)' }}>
+      <text x={C} y={C + 14} textAnchor="middle" dominantBaseline="central" className="text-micro" style={{ fill: 'var(--text3)' }}>
         {value ? 'Camelot' : 'key'}
       </text>
     </svg>

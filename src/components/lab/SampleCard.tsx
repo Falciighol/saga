@@ -1,12 +1,11 @@
-import { Pause, Play } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import type { PitchProfile, SampleRow } from '../../lib/types'
 import { usePlayer } from '../../store/player'
 import { useUi } from '../../store/ui'
-import { useElementWidth } from '../PreviewPanel'
-import { Kbd } from '../ui'
+import { Button, card, cx, Kbd, PlayButton } from '../ui'
 import { MiniWave } from '../Waveforms'
+import { useElementWidth } from '../../hooks/useElementSize'
 
 /** A sample's stored pitch profile; `loading` until it's read, `profile` null when it has none yet. */
 export function usePitchProfile(row: SampleRow | null): { loading: boolean; profile: PitchProfile | null } {
@@ -42,21 +41,19 @@ export function SampleCard({ row, detail }: { row: SampleRow; detail: ReactNode 
   const playing = usePlayer((s) => s.id === row.id && (s.status === 'playing' || s.status === 'loading'))
   const [ref, width] = useElementWidth<HTMLDivElement>()
   return (
-    <div className="flex min-h-[54px] items-center gap-3 rounded-[10px] border border-line bg-panel px-3 py-2">
-      <button
-        type="button"
-        onClick={() => usePlayer.getState().toggle(row)}
-        aria-label={playing ? `Stop ${row.name}` : `Play ${row.name}`}
+    <div className={cx(card, 'flex min-h-[54px] items-center gap-3 px-3 py-2')}>
+      <PlayButton
+        transport
+        playing={playing}
+        name={row.name}
         title="Play or stop (Space)"
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line2 text-text2 hover:bg-raised hover:text-text"
-      >
-        {playing ? <Pause size={12} fill="currentColor" strokeWidth={0} /> : <Play size={12} fill="currentColor" strokeWidth={0} />}
-      </button>
+        onClick={() => usePlayer.getState().toggle(row)}
+      />
       <div className="flex max-w-[55%] min-w-0 shrink flex-col gap-px">
-        <span className="truncate text-ui font-medium" title={row.name}>
+        <span className="truncate text-body font-medium" title={row.name}>
           {row.name}
         </span>
-        <span className="truncate text-micro text-text3">{detail}</span>
+        <span className="truncate text-small text-text3">{detail}</span>
       </div>
       <div ref={ref} className="h-[30px] min-w-[60px] flex-1">
         {width > 0 && <MiniWave peaks={row.peaks} width={width} height={30} sampleId={row.id} emphasized />}
@@ -68,13 +65,13 @@ export function SampleCard({ row, detail }: { row: SampleRow; detail: ReactNode 
 /** What to do when a Lab tool needs a sample and none is selected. */
 export function PickASample({ what }: { what: string }) {
   return (
-    <div className="flex min-h-[54px] flex-col justify-center gap-1 rounded-[10px] border border-dashed border-line2 px-4 py-3 text-ui text-text2">
+    <div className="flex min-h-[54px] flex-col justify-center gap-1 rounded-xl border border-dashed border-line2 px-4 py-3 text-body text-text2">
       <span>No sample selected.</span>
       <span className="text-small text-text3">
         Pick one in the{' '}
-        <button type="button" onClick={() => useUi.getState().setView('list')} className="text-accent-ink hover:underline">
+        <Button variant="link" size="sm" onClick={() => useUi.getState().setView('list')}>
           list
-        </button>{' '}
+        </Button>{' '}
         to {what}. Back here, <Kbd>↑</Kbd> <Kbd>↓</Kbd> walk through the list.
       </span>
     </div>

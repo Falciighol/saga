@@ -1,5 +1,5 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { Download, X } from 'lucide-react'
+import { Download, X, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { addToCollection, useDragState } from '../lib/actions'
 import { api } from '../lib/api'
@@ -9,7 +9,7 @@ import { useBrowse } from '../store/browse'
 import { useToasts } from '../store/toasts'
 import { useUpdates } from '../store/updates'
 import { reviewFolders } from './AddFolders'
-import { cx } from './ui'
+import { Button, cx, floating, IconButton, Notice } from './ui'
 
 export function Toasts() {
   const toasts = useToasts((s) => s.toasts)
@@ -28,31 +28,28 @@ export function Toasts() {
         <div
           key={t.id}
           className={cx(
-            'animate-pop pointer-events-auto flex items-center gap-3 rounded-xl border bg-panel py-2 pr-2 pl-4 text-ui shadow-pop',
-            t.tone === 'error' ? 'border-[#7A3A30]' : 'border-line2'
+            floating,
+            'animate-pop pointer-events-auto flex items-center gap-2.5 py-1.5 pr-1.5 pl-3.5 text-body',
+            t.tone === 'error' && 'ring-1 ring-danger/40'
           )}
         >
+          {t.tone === 'error' && <XCircle size={16} aria-hidden="true" className="shrink-0 text-danger" />}
           <span>{t.message}</span>
           {t.action && (
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={() => {
                 t.action!.run()
                 dismiss(t.id)
               }}
-              className="h-6 rounded-md px-2 text-ui font-semibold text-accent-ink hover:bg-raised"
+              className="px-1"
             >
               {t.action.label}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            aria-label="Dismiss"
-            onClick={() => dismiss(t.id)}
-            className="grid h-6 w-6 place-items-center rounded-md text-text3 hover:text-text"
-          >
-            <X size={13} />
-          </button>
+          <IconButton size="xs" label="Dismiss" onClick={() => dismiss(t.id)}>
+            <X />
+          </IconButton>
         </div>
       ))}
     </div>
@@ -64,36 +61,23 @@ export function UpdateNotice() {
   const { status, version, dismissed, restart, dismiss } = useUpdates()
   if (dismissed || (status !== 'ready' && status !== 'installing')) return null
   return (
-    <div
-      role="status"
-      className="animate-pop fixed top-16 right-4 z-40 flex w-[300px] items-start gap-3 rounded-xl border border-line2 bg-panel p-3.5 shadow-pop"
-    >
-      <Download size={16} className="mt-0.5 shrink-0 text-accent" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-body font-semibold">Saga {version} is ready</span>
-          <span className="text-small text-text3">Restart to start using it. Your library and settings stay as they are.</span>
-        </div>
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={dismiss}
-            disabled={status === 'installing'}
-            className="h-7 rounded-lg px-2.5 text-ui text-text2 hover:bg-raised disabled:opacity-40"
-          >
+    <Notice
+      icon={<Download />}
+      title={`Saga ${version} is ready`}
+      label={`Saga ${version} is ready`}
+      actions={
+        <>
+          <Button variant="subtle" size="sm" onClick={dismiss} disabled={status === 'installing'}>
             Later
-          </button>
-          <button
-            type="button"
-            onClick={() => void restart()}
-            disabled={status === 'installing'}
-            className="h-7 rounded-lg bg-accent px-3 text-ui font-semibold text-on-accent disabled:opacity-60"
-          >
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => void restart()} disabled={status === 'installing'}>
             {status === 'installing' ? 'Restarting…' : 'Restart'}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <span className="text-small text-text3">Restart to start using it. Your library and settings stay as they are.</span>
+    </Notice>
   )
 }
 
@@ -165,8 +149,8 @@ export function DropTarget() {
   const similar = !internal && document.querySelector('[data-similar-drop]') != null
   return (
     <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center">
-      <div className="absolute inset-2 rounded-2xl border-2 border-dashed border-accent opacity-60" />
-      <span className="rounded-xl bg-panel px-4 py-2 text-ui shadow-pop">
+      <div className="absolute inset-2 rounded-xl border-2 border-dashed border-accent opacity-60" />
+      <span className={cx(floating, 'px-4 py-2 text-body')}>
         {internal
           ? 'Drop on a collection to add it there'
           : similar

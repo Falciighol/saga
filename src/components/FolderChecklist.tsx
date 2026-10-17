@@ -1,8 +1,7 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { api } from '../lib/api'
 import type { Subfolder } from '../lib/types'
-import { cx } from './ui'
+import { cx, ExpandArrow } from './ui'
 
 export interface ChecklistRoot {
   name: string
@@ -107,18 +106,7 @@ export function FolderChecklist({
     return (
       <div key={key}>
         <div className="flex h-8 items-center gap-2 rounded-md pr-2 hover:bg-raised" style={{ paddingLeft: 6 + depth * 18 }}>
-          {hasChildren ? (
-            <button
-              type="button"
-              aria-label={open ? `Collapse ${name}` : `Expand ${name}`}
-              onClick={() => expand(index, rel)}
-              className="grid h-5 w-5 shrink-0 place-items-center rounded text-text3 hover:text-text"
-            >
-              {open ? <ChevronDown size={12} strokeWidth={2.25} /> : <ChevronRight size={12} strokeWidth={2.25} />}
-            </button>
-          ) : (
-            <span className="w-5 shrink-0" />
-          )}
+          {hasChildren ? <ExpandArrow open={open} name={name} onClick={() => expand(index, rel)} /> : <span className="w-4 shrink-0" />}
           <label className={cx('flex min-w-0 flex-1 items-center gap-2.5', disabled && 'opacity-45')}>
             {(!root || rootsCheckable) && (
               <input
@@ -129,11 +117,11 @@ export function FolderChecklist({
                   if (el) el.indeterminate = partial
                 }}
                 onChange={() => toggle(index, rel)}
-                className="h-[15px] w-[15px] shrink-0"
+                className="h-4 w-4 shrink-0"
                 style={{ accentColor: 'var(--accent)' }}
               />
             )}
-            <span className={cx('shrink-0 truncate text-ui', root ? 'max-w-[45%] font-semibold' : 'max-w-full')}>{name}</span>
+            <span className={cx('shrink-0 truncate text-body', root ? 'max-w-[45%] font-semibold' : 'max-w-full')}>{name}</span>
             {root && <span className="min-w-0 flex-1 truncate font-mono text-micro text-text3">{roots[index].path}</span>}
           </label>
         </div>

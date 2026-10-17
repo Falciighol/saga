@@ -1,5 +1,5 @@
 import { usesToken, type DateStyle, type KeyStyle, type NumberEach, type RenamePattern } from '../lib/rename'
-import { cx, Segmented, Switch } from './ui'
+import { cx, fieldClass, Segmented, Switch } from './ui'
 
 /** Highest first number {n} takes; more digits than this is never a sample folder. */
 const MAX_FROM = 99999
@@ -8,7 +8,7 @@ const MAX_FROM = 99999
  *  the template doesn't use its token, but stays editable so it can be set up first. */
 export function RenameStyles({ p, set }: { p: RenamePattern; set: (patch: Partial<RenamePattern>) => void }) {
   const label = (text: string, token: string) => (
-    <span className={cx('text-ui', usesToken(p.template, token) ? 'text-text2' : 'text-text3')}>{text}</span>
+    <span className={cx('text-body', usesToken(p.template, token) ? 'text-text2' : 'text-text3')}>{text}</span>
   )
   return (
     <>
@@ -32,7 +32,7 @@ export function RenameStyles({ p, set }: { p: RenamePattern; set: (patch: Partia
             size="sm"
             checked={p.relativeMajor}
             onChange={(relativeMajor) => set({ relativeMajor })}
-            label={<span className="text-small">Minor keys as their relative major (F#m → A)</span>}
+            label="Minor keys as their relative major (F#m → A)"
           />
         </div>
         {label('Tempo', 'bpm')}
@@ -47,12 +47,7 @@ export function RenameStyles({ p, set }: { p: RenamePattern; set: (patch: Partia
               { value: 'exact', label: '123.45', title: 'As stored, up to two decimals' }
             ]}
           />
-          <Switch
-            size="sm"
-            checked={p.bpmSuffix}
-            onChange={(bpmSuffix) => set({ bpmSuffix })}
-            label={<span className="text-small">Add “BPM” after it (124 BPM)</span>}
-          />
+          <Switch size="sm" checked={p.bpmSuffix} onChange={(bpmSuffix) => set({ bpmSuffix })} label="Add “BPM” after it (124 BPM)" />
         </div>
         {label('Date', 'date')}
         <Segmented<DateStyle>
@@ -82,7 +77,7 @@ export function RenameStyles({ p, set }: { p: RenamePattern; set: (patch: Partia
                 if (e.target.value !== '' && Number.isFinite(n)) set({ numberFrom: Math.max(0, Math.min(MAX_FROM, n)) })
               }}
               aria-label="First number"
-              className="h-7 w-16 rounded-md border border-line2 bg-raised px-2 font-mono text-small text-text tabular outline-none focus:border-accent"
+              className={cx(fieldClass('sm'), 'w-16 font-mono tabular')}
             />
           </label>
           <Segmented<string>
@@ -116,7 +111,7 @@ export function RenameStyles({ p, set }: { p: RenamePattern; set: (patch: Partia
         checked={p.skipExisting}
         onChange={(skipExisting) => set({ skipExisting })}
         className="self-start"
-        label={<span className="text-ui">Leave out a tempo or key the name already has</span>}
+        label="Leave out a tempo or key the name already has"
       />
     </>
   )

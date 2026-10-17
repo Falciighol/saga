@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
-import { cx } from './ui'
+import { Button, Modal, ModalFooter, ModalHeader, TextInput } from './ui'
 
 interface PromptRequest {
   title: string
@@ -43,47 +43,29 @@ export function PromptHost() {
     close()
   }
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={close}>
-      <form
-        role="dialog"
-        aria-label={request.title}
-        className="animate-pop w-[380px] rounded-2xl border border-line2 bg-panel p-5 shadow-pop"
-        onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            close()
-          }
-        }}
-      >
-        <label className="flex flex-col gap-3">
-          <span className="text-title font-semibold">{request.title}</span>
-          <input
-            ref={input}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={request.placeholder}
-            className="h-9 rounded-lg border border-line2 bg-raised px-3 text-body text-text outline-none placeholder:text-text3 focus:border-accent"
-          />
-        </label>
-        <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={close} className="h-8 rounded-lg px-3 text-ui text-text2 hover:bg-raised">
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={!value.trim()}
-            className="h-8 rounded-lg bg-accent px-3.5 text-ui font-semibold text-on-accent disabled:opacity-40"
-          >
-            {request.confirm}
-          </button>
-        </div>
-      </form>
-    </div>
+    <Modal
+      as="form"
+      label={request.title}
+      onClose={close}
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+      className="w-[380px] gap-4 p-5"
+    >
+      <label className="flex flex-col gap-3">
+        <span className="text-title font-semibold">{request.title}</span>
+        <TextInput ref={input} value={value} onChange={(e) => setValue(e.target.value)} placeholder={request.placeholder} />
+      </label>
+      <ModalFooter>
+        <Button variant="subtle" onClick={close}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={!value.trim()}>
+          {request.confirm}
+        </Button>
+      </ModalFooter>
+    </Modal>
   )
 }
 
@@ -121,55 +103,33 @@ export function ConfirmHost() {
 
   if (!request) return null
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={close}>
-      <div
-        role="alertdialog"
-        aria-label={request.title}
-        className="animate-pop w-[400px] rounded-2xl border border-line2 bg-panel p-5 shadow-pop"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            close()
-          }
-        }}
-      >
-        <div className="flex flex-col gap-2">
-          <span className="text-title font-semibold">{request.title}</span>
-          <div className="text-ui leading-normal text-pretty text-text2">{request.body}</div>
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={close} className="h-8 rounded-lg px-3 text-ui text-text2 hover:bg-raised">
-            Cancel
-          </button>
-          {request.alternative && (
-            <button
-              type="button"
-              onClick={() => {
-                request.alternative!.onSelect()
-                close()
-              }}
-              className="h-8 rounded-lg border border-line2 px-3 text-ui text-text hover:bg-raised"
-            >
-              {request.alternative.label}
-            </button>
-          )}
-          <button
-            ref={confirm}
-            type="button"
+    <Modal alert label={request.title} onClose={close} className="w-[400px] gap-5 p-5">
+      <ModalHeader title={request.title}>{request.body}</ModalHeader>
+      <ModalFooter>
+        <Button variant="subtle" onClick={close}>
+          Cancel
+        </Button>
+        {request.alternative && (
+          <Button
             onClick={() => {
-              request.onConfirm()
+              request.alternative!.onSelect()
               close()
             }}
-            className={cx(
-              'h-8 rounded-lg px-3.5 text-ui font-semibold',
-              request.danger ? 'bg-[#E5705E] text-[#1B1D21]' : 'bg-accent text-on-accent'
-            )}
           >
-            {request.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+            {request.alternative.label}
+          </Button>
+        )}
+        <Button
+          ref={confirm}
+          variant={request.danger ? 'danger' : 'primary'}
+          onClick={() => {
+            request.onConfirm()
+            close()
+          }}
+        >
+          {request.confirm}
+        </Button>
+      </ModalFooter>
+    </Modal>
   )
 }

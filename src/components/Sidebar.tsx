@@ -1,8 +1,6 @@
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   AudioLines,
-  ChevronDown,
-  ChevronRight,
   ChevronsDownUp,
   Clock,
   Folder,
@@ -15,7 +13,6 @@ import {
   Star,
   Trash2
 } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { newCollection, reveal } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { fmtCount } from '../lib/format'
@@ -29,58 +26,13 @@ import { toast } from '../store/toasts'
 import { reviewFolders } from './AddFolders'
 import { openContextMenu } from './Menu'
 import { useConfirm, usePrompt } from './Prompt'
-import { cx, IconButton, SectionLabel } from './ui'
+import { Bar, ExpandArrow, IconButton, NavItem, SectionLabel } from './ui'
 
 function sameView(a: View, b: View): boolean {
   if (a.type !== b.type) return false
   if (a.type === 'collection' && b.type === 'collection') return a.id === b.id
   if (a.type === 'folder' && b.type === 'folder') return a.sourceId === b.sourceId && a.dir === b.dir
   return true
-}
-
-function NavItem({
-  icon,
-  label,
-  count,
-  countAccent,
-  active,
-  onClick,
-  onContextMenu,
-  indent = 0,
-  dataAttrs,
-  muted
-}: {
-  icon?: ReactNode
-  label: string
-  count?: number | null
-  countAccent?: boolean
-  active: boolean
-  onClick: () => void
-  onContextMenu?: (e: React.MouseEvent) => void
-  indent?: number
-  dataAttrs?: Record<string, string>
-  muted?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      {...dataAttrs}
-      className={cx(
-        'flex h-[30px] w-full items-center gap-2.5 rounded-md pr-2.5 text-left text-body transition-colors',
-        active ? 'bg-raised2 text-text' : 'text-text2 hover:bg-raised hover:text-text',
-        muted && 'opacity-60'
-      )}
-      style={{ paddingLeft: 10 + indent }}
-    >
-      {icon && <span className="grid w-4 shrink-0 place-items-center text-text3">{icon}</span>}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count != null && (
-        <span className={cx('font-mono text-micro tabular', countAccent ? 'text-accent-ink' : 'text-text3')}>{fmtCount(count)}</span>
-      )}
-    </button>
-  )
 }
 
 /** After folders have left the library: if one is on show (or one inside it), step out to its parent; otherwise refresh the list. */
@@ -153,19 +105,16 @@ function FolderTree({ source, dir, depth }: { source: SourceInfo; dir: string; d
           <div key={n.dir}>
             <div className="group relative">
               {n.hasChildren && (
-                <button
-                  type="button"
-                  aria-label={open ? `Collapse ${n.name}` : `Expand ${n.name}`}
+                <ExpandArrow
+                  open={open}
+                  name={n.name}
                   title={`${altKey}-click to close everything inside too`}
                   onClick={(e) => toggleFolder(e, source.id, n.dir)}
-                  className="absolute top-[7px] z-10 grid h-4 w-4 place-items-center rounded text-text3 hover:text-text"
+                  className="absolute top-[7px] z-10"
                   style={{ left: 6 + depth * 14 }}
-                >
-                  {open ? <ChevronDown size={12} strokeWidth={2.25} /> : <ChevronRight size={12} strokeWidth={2.25} />}
-                </button>
+                />
               )}
               <NavItem
-                label={n.name}
                 count={n.count}
                 active={active}
                 indent={14 + depth * 14}
@@ -186,7 +135,9 @@ function FolderTree({ source, dir, depth }: { source: SourceInfo; dir: string; d
                     }
                   ])
                 }
-              />
+              >
+                {n.name}
+              </NavItem>
             </div>
             {open && <FolderTree source={source} dir={n.dir} depth={depth + 1} />}
           </div>
@@ -202,7 +153,6 @@ function IndexStatus() {
   const sources = useLibrary((s) => s.sources)
   const offline = sources.filter((s) => !s.online).length
   const analyzing = progress.total > 0 && progress.done < progress.total
-  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t border-line px-5 pt-3 pb-3.5">
@@ -219,13 +169,11 @@ function IndexStatus() {
             >
               {progress.scanning ? 'Scanning and analyzing' : progress.refreshing ? 'Listening to your samples' : 'Analyzing new files'}
             </span>
-            <span className="font-mono text-micro text-text3 tabular">
+            <span className="font-mono text-micro whitespace-nowrap text-text3 tabular">
               {fmtCount(progress.done)} / {fmtCount(progress.total)}
             </span>
           </div>
-          <div className="h-[3px] overflow-hidden rounded-full bg-raised2">
-            <div className="h-[3px] bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
-          </div>
+          <Bar value={progress.done / progress.total} />
         </>
       ) : progress.scanning ? (
         <div className="flex items-baseline justify-between gap-2">
@@ -235,7 +183,7 @@ function IndexStatus() {
       ) : (
         <span className="text-small text-text2">{fmtCount(stats?.total)} samples</span>
       )}
-      <span className="text-micro text-text3">
+      <span className="text-micro text-text4">
         {offline > 0
           ? `${offline} ${offline === 1 ? 'drive' : 'drives'} not connected`
           : progress.watching > 0
@@ -398,39 +346,39 @@ export function Sidebar() {
     ])
 
   return (
-    <nav aria-label="Library" style={{ width }} className="relative flex shrink-0 flex-col border-r border-line bg-panel">
+    <nav aria-label="Library" style={{ width }} className="relative flex shrink-0 flex-col border-r border-line bg-chrome">
       <ResizeHandle width={width} />
-      <div className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-2.5 py-3.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5 py-3.5">
         <div className="flex flex-col gap-px">
           <SectionLabel className="px-2.5 pb-1.5">Library</SectionLabel>
           <NavItem
-            icon={<AudioLines size={16} strokeWidth={1.75} />}
-            label="All samples"
+            icon={<AudioLines strokeWidth={1.75} />}
             count={stats?.total}
             active={view.type === 'all'}
             onClick={() => go({ type: 'all' })}
-          />
+          >
+            All samples
+          </NavItem>
           <NavItem
-            icon={<Star size={16} strokeWidth={1.75} />}
-            label="Favorites"
+            icon={<Star strokeWidth={1.75} />}
             count={stats?.favorites}
             active={view.type === 'favorites'}
             onClick={() => go({ type: 'favorites' })}
-          />
+          >
+            Favorites
+          </NavItem>
+          <NavItem icon={<Clock strokeWidth={1.75} />} active={view.type === 'recent-played'} onClick={() => go({ type: 'recent-played' })}>
+            Recently played
+          </NavItem>
           <NavItem
-            icon={<Clock size={16} strokeWidth={1.75} />}
-            label="Recently played"
-            active={view.type === 'recent-played'}
-            onClick={() => go({ type: 'recent-played' })}
-          />
-          <NavItem
-            icon={<Sparkle size={16} strokeWidth={1.75} />}
-            label="Recently added"
+            icon={<Sparkle strokeWidth={1.75} />}
             count={stats?.recentlyAdded || null}
             countAccent
             active={view.type === 'recent-added'}
             onClick={() => go({ type: 'recent-added' })}
-          />
+          >
+            Recently added
+          </NavItem>
         </div>
 
         <div className="flex flex-col gap-px">
@@ -438,31 +386,27 @@ export function Sidebar() {
           {collections.map((c) => (
             <NavItem
               key={c.id}
-              dataAttrs={{ 'data-collection-id': String(c.id) }}
+              data-collection-id={c.id}
               icon={<span className="block h-2 w-2 rounded-full" style={{ background: c.color }} />}
-              label={c.name}
               count={c.count}
               active={view.type === 'collection' && view.id === c.id}
               onClick={() => go({ type: 'collection', id: c.id })}
               onContextMenu={(e) => collectionMenu(e, c.id, c.name)}
-            />
+            >
+              {c.name}
+            </NavItem>
           ))}
-          <button
-            type="button"
-            onClick={() => newCollection()}
-            className="flex h-[30px] items-center gap-2.5 rounded-md px-2.5 text-body text-text3 hover:bg-raised hover:text-text"
-          >
-            <Plus size={16} strokeWidth={1.75} />
-            <span>New collection</span>
-          </button>
+          <NavItem icon={<Plus strokeWidth={1.75} />} onClick={() => newCollection()}>
+            New collection…
+          </NavItem>
         </div>
 
         <div className="flex flex-col gap-px">
           <div className="flex items-center justify-between pr-1.5 pb-1.5 pl-2.5">
             <SectionLabel>Folders</SectionLabel>
             {anyOpen && (
-              <IconButton label="Collapse all folders" size={20} className="rounded text-text3" onClick={() => collapseAll()}>
-                <ChevronsDownUp size={13} strokeWidth={2} />
+              <IconButton label="Collapse all folders" size="xs" onClick={() => collapseAll()}>
+                <ChevronsDownUp />
               </IconButton>
             )}
           </div>
@@ -474,19 +418,16 @@ export function Sidebar() {
               <div key={s.id}>
                 <div className="relative">
                   {hasChildren && (
-                    <button
-                      type="button"
-                      aria-label={open ? `Collapse ${s.name}` : `Expand ${s.name}`}
+                    <ExpandArrow
+                      open={open}
+                      name={s.name}
                       title={`${altKey}-click to close everything inside too`}
                       onClick={(e) => toggleFolder(e, s.id, '')}
-                      className="absolute top-[7px] left-1 z-10 grid h-4 w-4 place-items-center rounded text-text3 hover:text-text"
-                    >
-                      {open ? <ChevronDown size={12} strokeWidth={2.25} /> : <ChevronRight size={12} strokeWidth={2.25} />}
-                    </button>
+                      className="absolute top-[7px] left-1 z-10"
+                    />
                   )}
                   <NavItem
-                    icon={s.online ? <Folder size={16} strokeWidth={1.75} /> : <HardDrive size={16} strokeWidth={1.75} />}
-                    label={s.name}
+                    icon={s.online ? <Folder strokeWidth={1.75} /> : <HardDrive strokeWidth={1.75} />}
                     count={s.count}
                     indent={12}
                     muted={!s.online}
@@ -496,20 +437,17 @@ export function Sidebar() {
                       if (hasChildren && !open) toggle(s.id, '')
                     }}
                     onContextMenu={(e) => sourceMenu(e, s, hasChildren)}
-                  />
+                  >
+                    {s.name}
+                  </NavItem>
                 </div>
                 {open && <FolderTree source={s} dir="" depth={1} />}
               </div>
             )
           })}
-          <button
-            type="button"
-            onClick={() => void chooseFolders()}
-            className="flex h-[30px] items-center gap-2.5 rounded-md px-2.5 text-body text-text3 hover:bg-raised hover:text-text"
-          >
-            <Plus size={16} strokeWidth={1.75} />
-            <span>Add folder</span>
-          </button>
+          <NavItem icon={<Plus strokeWidth={1.75} />} onClick={() => void chooseFolders()}>
+            Add folder…
+          </NavItem>
         </div>
       </div>
       <IndexStatus />

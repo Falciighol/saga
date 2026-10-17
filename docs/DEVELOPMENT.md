@@ -150,13 +150,18 @@ src
                waveform, takes), midiOut (MIDI out's port and channel, kept by the backend), midiClock
                (following the DAW's tempo and its port, kept by the backend), toasts
   hooks/       useHotkeys (every app-wide keyboard shortcut), useTheme (theme, fonts, size),
-               useElementSize, useMidiClip (a MIDI file's notes for the preview)
+               useElementSize and useElementWidth, useMidiClip (a MIDI file's notes for the preview)
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
                tempo & tuning, side panels
   components/record/  the Record panel, its live stage, controls and takes, and the mini player strip
   components/settings/  Settings sections in files of their own (Recording, MIDI out with following
-               the DAW's tempo)
-  components/  UI; shared buttons, switches, chips and labels are in ui.tsx, menus in Menu.tsx; the
+               the DAW's tempo) and the Row they share
+  components/ui/  the shared components every screen is built from (buttons, fields, toggles, tabs,
+               modals, nav rows, tags, empty states, icons) and the shared class strings in cx.ts
+               (card, floating, fieldClass, segmentClass); design/saga-design-system/DESIGN.md
+               says when to use which
+  components/  UI; menus in Menu.tsx; the transport pieces the preview and the mini player share
+               (clock, drag tile, pitch stepper, waveform seeking) in PlayerControls.tsx; the
                list's columns (cells, header, the Columns menu) in ListColumns.tsx; the What's new
                card and dialog in WhatsNew.tsx; a MIDI file's preview (note view, Sound, Kit) in
                NoteView.tsx
@@ -167,7 +172,8 @@ src
                voicing, rhythms, suggestions), keys and keyMidi (key names, Camelot, the key's
                MIDI clip), rename, renameTokens and renamePresets (the batch rename
                pattern, its tokens and presets), listColumns (the list's columns, their
-               order and which show), renders, soundmap, theme palette,
+               order and which show), renders, soundmap, theme (the palette for each theme and accent) and
+               color (the OKLCH ramps it's built from),
                fonts, interface size (scale), platform (⌘ or Ctrl), autoTitle (tooltips for
                cut-off text), changelog (reads the bundled CHANGELOG.md for What's new),
                waveform drawing, midi and noteRoll (MIDI files' roll, drums and facts, and drawing

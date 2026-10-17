@@ -36,13 +36,13 @@ export function ChordCard({
       onClick={onClick}
       className={cx(
         'flex min-w-0 flex-col gap-0.5 rounded-lg border px-2.5 pt-2 pb-1.5 text-left transition-colors active:bg-raised',
-        pressed ? 'border-accent bg-accent-soft' : 'border-line2 bg-panel hover:border-text3'
+        pressed ? 'border-accent bg-accent-soft' : 'border-line2 bg-panel hover:border-line3'
       )}
     >
-      <span className="text-[16px] font-semibold tracking-[-0.01em]">{chord.roman}</span>
+      <span className="text-title font-semibold tracking-[-0.01em]">{chord.roman}</span>
       <span className="truncate font-mono text-small text-text2">{chord.name}</span>
-      <span className="truncate font-mono text-[10.5px] text-text3">{chord.notes.join(' ')}</span>
-      <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] text-text3">
+      <span className="truncate font-mono text-micro text-text3">{chord.notes.join(' ')}</span>
+      <span className="mt-0.5 flex items-center gap-1.5 truncate text-micro text-text3">
         <FunctionDot fn={chord.fn} />
         {note ?? FUNCTION_LABELS[chord.fn]}
       </span>

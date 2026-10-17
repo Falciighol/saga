@@ -20,7 +20,7 @@ import {
 import { create } from 'zustand'
 import type { MenuItem } from '../components/Menu'
 import { usePrompt } from '../components/Prompt'
-import { SimilarIcon } from '../components/ViewToggle'
+import { SimilarIcon } from '../components/ui'
 import { targetIds, targetRows, useBrowse } from '../store/browse'
 import { useLab } from '../store/lab'
 import { useLibrary } from '../store/library'

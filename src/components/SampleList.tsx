@@ -1,5 +1,4 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Pause, Play, Star } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { count, dragSample, dragSamples, pickedMenu, sampleMenu } from '../lib/actions'
 import { hasMod } from '../lib/platform'
@@ -9,7 +8,7 @@ import { activeFilterCount, targetRows, useBrowse } from '../store/browse'
 import { usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { openContextMenu } from './Menu'
-import { cx } from './ui'
+import { Button, card, cx, EmptyState, FavoriteButton, GripIcon, PlayButton } from './ui'
 import { ColumnCell, ListHeader, useKeyFit, useVisibleColumns, type CellContext, type KeyFit } from './ListColumns'
 
 const ROW_H = 44
@@ -17,19 +16,6 @@ const ROW_H = 44
 const LIST_TOP = 32 + 4
 /** The sideways scrollbar's height (`::-webkit-scrollbar` in index.css). */
 const SCROLLBAR = 10
-
-function GripIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="fill-current">
-      <circle cx="9" cy="6" r="1.6" />
-      <circle cx="15" cy="6" r="1.6" />
-      <circle cx="9" cy="12" r="1.6" />
-      <circle cx="15" cy="12" r="1.6" />
-      <circle cx="9" cy="18" r="1.6" />
-      <circle cx="15" cy="18" r="1.6" />
-    </svg>
-  )
-}
 
 const SampleRowView = memo(function SampleRowView({
   row,
@@ -80,38 +66,26 @@ const SampleRowView = memo(function SampleRowView({
       aria-selected={selected || picked}
       className={cx(
         'group flex h-11 items-center gap-1 px-4',
-        picked ? 'bg-accent-soft' : selected ? 'bg-raised' : 'hover:bg-raised/60',
+        picked || selected ? 'bg-accent-soft' : 'hover:bg-raised',
+        selected && 'ring-1 ring-accent/50 ring-inset',
         !row.online && 'opacity-45'
       )}
       title={row.online ? undefined : "This sample's drive isn't connected"}
     >
-      <button
-        type="button"
-        aria-label={`${playing ? 'Pause' : 'Play'} ${row.name}`}
+      <PlayButton
+        playing={playing}
+        name={row.name}
         onClick={() => {
           select(false)
           usePlayer.getState().toggle(row)
         }}
-        className={cx(
-          'grid h-8 w-8 shrink-0 place-items-center rounded-full',
-          selected || playing ? 'text-accent-ink' : 'text-text3 hover:text-text'
-        )}
-      >
-        {playing ? <Pause size={14} fill="currentColor" strokeWidth={0} /> : <Play size={14} fill="currentColor" strokeWidth={0} />}
-      </button>
-      <button
-        type="button"
-        aria-label={row.favorite ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`}
-        aria-pressed={row.favorite}
+      />
+      <FavoriteButton
+        on={row.favorite}
+        name={row.name}
         onClick={() => useBrowse.getState().toggleFavorite(row)}
-        className={cx(
-          'grid h-7 w-7 shrink-0 place-items-center rounded-md',
-          row.favorite ? 'text-accent-ink' : 'text-text3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-          selected && 'opacity-100'
-        )}
-      >
-        <Star size={15} strokeWidth={1.75} fill={row.favorite ? 'currentColor' : 'none'} />
-      </button>
+        className={cx(!row.favorite && !selected && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
+      />
       <button
         type="button"
         onClick={(e) => {
@@ -126,9 +100,9 @@ const SampleRowView = memo(function SampleRowView({
         <span className="flex min-w-0 flex-1 flex-col gap-0.5" style={{ minWidth: NAME_MIN }}>
           <span className="truncate text-body font-medium text-text">
             {row.name}
-            <span className="font-normal text-text3">.{row.ext}</span>
+            <span className="font-normal text-text4">.{row.ext}</span>
           </span>
-          <span className="truncate text-[11.5px] text-text3">{unreadable ? `Can't read this file · ${where}` : where}</span>
+          <span className="truncate text-small text-text3">{unreadable ? `Can't read this file · ${where}` : where}</span>
         </span>
         {columns.map((c) => (
           <ColumnCell key={c.id} column={c} row={row} ctx={ctx} />
@@ -137,7 +111,7 @@ const SampleRowView = memo(function SampleRowView({
       <span
         aria-hidden="true"
         title="Drag into your DAW"
-        className="grid h-8 w-7 shrink-0 cursor-grab place-items-center rounded-md text-text3 opacity-0 group-hover:opacity-100"
+        className="grid h-8 w-7 shrink-0 cursor-grab place-items-center rounded-md text-text4 opacity-0 group-hover:opacity-100"
       >
         <GripIcon />
       </span>
@@ -145,7 +119,7 @@ const SampleRowView = memo(function SampleRowView({
   )
 })
 
-function EmptyState() {
+function NoSamples() {
   const view = useBrowse((s) => s.view)
   const text = useBrowse((s) => s.text)
   const filters = useBrowse((s) => s.filters)
@@ -160,19 +134,12 @@ function EmptyState() {
   if (midi > 0) {
     const files = count(midi, 'MIDI file')
     return (
-      <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center">
-        <span className="text-[14px] font-medium">
-          {view.type === 'folder' && !narrowed ? `This folder has ${files}` : `${files} ${midi === 1 ? 'matches' : 'match'}`}
-        </span>
-        <span className="max-w-[380px] text-ui text-text3">MIDI files have a tab of their own, so they stay out of your samples.</span>
-        <button
-          type="button"
-          onClick={() => useBrowse.getState().setKind('midi')}
-          className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised"
-        >
-          Show MIDI files
-        </button>
-      </div>
+      <EmptyState
+        title={view.type === 'folder' && !narrowed ? `This folder has ${files}` : `${files} ${midi === 1 ? 'matches' : 'match'}`}
+        action={<Button onClick={() => useBrowse.getState().setKind('midi')}>Show MIDI files</Button>}
+      >
+        MIDI files have a tab of their own, so they stay out of your samples.
+      </EmptyState>
     )
   }
 
@@ -202,22 +169,23 @@ function EmptyState() {
     }
   }
   return (
-    <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center">
-      <span className="text-[14px] font-medium">{title}</span>
-      <span className="max-w-[380px] text-ui text-text3">{body}</span>
-      {narrowed && (
-        <button
-          type="button"
-          onClick={() => {
-            setText('')
-            clearAll()
-          }}
-          className="mt-1 h-[30px] rounded-lg border border-line2 px-3 text-ui hover:bg-raised"
-        >
-          Clear search and filters
-        </button>
-      )}
-    </div>
+    <EmptyState
+      title={title}
+      action={
+        narrowed && (
+          <Button
+            onClick={() => {
+              setText('')
+              clearAll()
+            }}
+          >
+            Clear search and filters
+          </Button>
+        )
+      }
+    >
+      {body}
+    </EmptyState>
   )
 }
 
@@ -277,10 +245,10 @@ export function SampleList() {
 
   return (
     // The scrollbar's room is kept even when the rows fit, so the measured width doesn't change as results load.
-    <div ref={parentRef} className="min-h-0 flex-1 overflow-auto pb-1 [scrollbar-gutter:stable]" aria-label="Samples">
+    <div ref={parentRef} className={cx(card, 'mx-4 mb-3 min-h-0 flex-1 overflow-auto pb-1 [scrollbar-gutter:stable]')} aria-label="Samples">
       <ListHeader columns={layout.columns} minWidth={layout.minWidth} overflowing={overflowing} />
       {total === 0 ? (
-        <EmptyState />
+        <NoSamples />
       ) : (
         <div className="relative mt-1" style={{ height: virtualizer.getTotalSize(), minWidth: layout.minWidth }}>
           {items.map((vi) => {
@@ -295,8 +263,8 @@ export function SampleList() {
                   <SampleRowView row={row} index={vi.index} keyFit={keyFitFor ? keyFitFor(row) : null} columns={layout.columns} />
                 ) : (
                   <div className="flex h-11 items-center gap-4 px-[88px]">
-                    <span className="h-2.5 w-56 rounded bg-raised" />
-                    <span className="h-2.5 w-40 rounded bg-raised" />
+                    <span className="h-2.5 w-56 rounded bg-raised2" />
+                    <span className="h-2.5 w-40 rounded bg-raised2" />
                   </div>
                 )}
               </div>

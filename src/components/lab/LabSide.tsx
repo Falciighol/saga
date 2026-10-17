@@ -12,7 +12,7 @@ import { usePlayer } from '../../store/player'
 import { useProject } from '../../store/project'
 import { toast } from '../../store/toasts'
 import { useUi } from '../../store/ui'
-import { cx, SectionLabel } from '../ui'
+import { Button, cx, NavItem, SectionLabel } from '../ui'
 
 /** Samples in keys that fit the scale, one-shots whose root is in it, and keyless samples whose notes fit it. */
 export function fitFilter(pc: number, scale: Scale): KeyFilter {
@@ -59,14 +59,19 @@ function SampleButton({ row }: { row: SampleRow }) {
     <button
       type="button"
       onClick={() => usePlayer.getState().toggle(row)}
-      className="flex h-10 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-raised"
+      className="flex h-10 w-full items-center gap-2 rounded-lg px-1.5 text-left transition-colors hover:bg-raised"
     >
-      <span className={cx('grid h-6 w-6 shrink-0 place-items-center', playing ? 'text-accent-ink' : 'text-text3')}>
-        {playing ? <Pause size={12} fill="currentColor" strokeWidth={0} /> : <Play size={12} fill="currentColor" strokeWidth={0} />}
+      <span
+        className={cx(
+          'grid h-6 w-6 shrink-0 place-items-center rounded-full [&_svg]:size-3',
+          playing ? 'bg-accent text-on-accent' : 'text-text3'
+        )}
+      >
+        {playing ? <Pause fill="currentColor" strokeWidth={0} /> : <Play fill="currentColor" strokeWidth={0} className="translate-x-px" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-ui font-medium">{row.name}</span>
-        <span className="truncate text-micro text-text3">
+        <span className="truncate text-body font-medium">{row.name}</span>
+        <span className="truncate text-small text-text3">
           {row.pack}
           {row.kind === 'loop' && row.bpm ? ` · ${Math.round(row.bpm)} BPM` : ' · one-shot'}
         </span>
@@ -74,7 +79,7 @@ function SampleButton({ row }: { row: SampleRow }) {
       {row.key ? (
         <span className="shrink-0 font-mono text-small text-text2">{row.key}</span>
       ) : (
-        <span className="shrink-0 text-micro text-text3" title="No key in its name or tags; the notes Saga heard in it fit the scale">
+        <span className="shrink-0 text-small text-text3" title="No key in its name or tags; the notes Saga heard in it fit the scale">
           by its notes
         </span>
       )}
@@ -103,30 +108,22 @@ export function KeyActions({ pc, scale }: { pc: number; scale: Scale }) {
         <span className="truncate text-small text-text3">{project ? projectKeyLabel(project) : 'None'}</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
+        <Button
+          variant={isProject ? 'soft' : 'primary'}
           disabled={isProject}
           onClick={() => {
             setProject({ key: { pc, mode: q, scale: isPlain(scale) ? null : scale.id } })
             toast(`Project key set to ${rootName(pc, q)} ${scale.name}`)
           }}
-          className={cx(
-            'h-8 rounded-lg px-3 text-ui font-semibold transition-colors',
-            isProject ? 'border border-accent bg-accent-soft font-medium text-accent-ink' : 'bg-accent text-on-accent hover:brightness-105'
-          )}
         >
           {isProject ? 'Is the project key' : 'Set as project key'}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            showFitting(pc, scale)
-          }}
+        </Button>
+        <Button
+          onClick={() => showFitting(pc, scale)}
           title="Open the list filtered to samples in keys that fit, one-shots whose root is in the scale and samples without a key whose notes fit, best fit first"
-          className="h-8 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
         >
           Show samples that fit
-        </button>
+        </Button>
       </div>
     </section>
   )
@@ -152,7 +149,7 @@ export function LabSide({ pc, scale }: { pc: number; scale: Scale }) {
   return (
     <aside
       aria-label="Scale details"
-      className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(240px,1fr))] content-start gap-x-8 gap-y-5 border-t border-line bg-panel px-5 py-4 @min-[860px]/lab:flex @min-[860px]/lab:w-[280px] @min-[860px]/lab:flex-col @min-[860px]/lab:overflow-y-auto @min-[860px]/lab:border-t-0 @min-[860px]/lab:border-l @min-[860px]/lab:px-4"
+      className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(240px,1fr))] content-start gap-x-8 gap-y-5 border-t border-line bg-chrome px-5 py-4 @min-[860px]/lab:flex @min-[860px]/lab:w-[280px] @min-[860px]/lab:flex-col @min-[860px]/lab:overflow-y-auto @min-[860px]/lab:border-t-0 @min-[860px]/lab:border-l @min-[860px]/lab:px-4"
     >
       <KeyActions pc={pc} scale={scale} />
 
@@ -162,9 +159,9 @@ export function LabSide({ pc, scale }: { pc: number; scale: Scale }) {
           {fitting && <span className="font-mono text-small text-text2 tabular">{fmtCount(fitting.count)} fit</span>}
         </div>
         {!hasSources ? (
-          <p className="text-ui text-text3">Add sample folders to see which of your samples fit this scale.</p>
+          <p className="text-body text-text3">Add sample folders to see which of your samples fit this scale.</p>
         ) : fitting && fitting.rows.length === 0 ? (
-          <p className="text-ui text-text3">
+          <p className="text-body text-text3">
             Nothing in your library is in a key that fits yet. Tempo and key detection may still be running.
           </p>
         ) : (
@@ -179,19 +176,18 @@ export function LabSide({ pc, scale }: { pc: number; scale: Scale }) {
       <section className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <SectionLabel>Mix-friendly keys</SectionLabel>
-          <span className="text-micro text-text3">Camelot moves</span>
+          <span className="text-small text-text3">Camelot moves</span>
         </div>
         <div className="flex flex-col">
           {moves.map((m) => (
-            <button
+            <NavItem
               key={m.label}
-              type="button"
+              indent={-2}
               onClick={() => {
                 const next = plainScale(m.mode)
                 useLab.getState().set({ pc: m.pc, scaleId: next.id })
                 playScale(m.pc, next)
               }}
-              className="flex min-h-[30px] items-center gap-2 rounded-md px-2 text-left text-ui text-text2 hover:bg-raised hover:text-text"
             >
               <span className="min-w-0 flex-1 truncate">
                 {m.label}
@@ -203,7 +199,7 @@ export function LabSide({ pc, scale }: { pc: number; scale: Scale }) {
                   <span className="ml-1.5 inline-block min-w-7 text-right text-text2 tabular">{fmtCount(counts[m.pc * 2 + m.mode])}</span>
                 )}
               </span>
-            </button>
+            </NavItem>
           ))}
         </div>
       </section>
@@ -211,29 +207,28 @@ export function LabSide({ pc, scale }: { pc: number; scale: Scale }) {
       <section className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <SectionLabel>Related scales</SectionLabel>
-          <span className="text-micro text-text3">One note away</span>
+          <span className="text-small text-text3">One note away</span>
         </div>
         {related.length ? (
           <div className="flex flex-col">
             {related.map((r) => (
-              <button
+              <NavItem
                 key={`${r.pc}${r.scale.id}`}
-                type="button"
+                indent={-2}
                 onClick={() => {
                   useLab.getState().set({ pc: r.pc, scaleId: r.scale.id })
                   playScale(r.pc, r.scale)
                 }}
-                className="flex min-h-[30px] items-center gap-2 rounded-md px-2 text-left text-ui text-text2 hover:bg-raised hover:text-text"
               >
                 <span className="min-w-0 flex-1 truncate">
                   {rootName(r.pc, r.scale.mode)} {r.scale.name}
                 </span>
-                <span className="shrink-0 font-mono text-micro text-text3">{r.why}</span>
-              </button>
+                <span className="shrink-0 font-mono text-small text-text3">{r.why}</span>
+              </NavItem>
             ))}
           </div>
         ) : (
-          <p className="text-ui text-text3">No scale of the same size is one note away.</p>
+          <p className="text-body text-text3">No scale of the same size is one note away.</p>
         )}
       </section>
     </aside>

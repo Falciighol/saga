@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { dragOut, OPEN_PROJECT_KEY } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { fmtBpm } from '../lib/format'
@@ -13,30 +14,76 @@ import { clampBpm, useProject } from '../store/project'
 import { toast } from '../store/toasts'
 import { KeyWheel } from './KeyWheel'
 import { Popover } from './Popover'
-import { GripIcon } from './PreviewPanel'
-import { cx, Kbd, Switch } from './ui'
+import { Badge, Button, cx, fieldClass, GripIcon, Kbd, Switch } from './ui'
 
-/** Tap tempo: averages the last few intervals, restarting after a 2-second pause. */
-export function useTapTempo(onTempo: (bpm: number) => void) {
-  const taps = useRef<number[]>([])
-  return () => {
-    const now = performance.now()
-    const last = taps.current[taps.current.length - 1]
-    if (last && now - last > 2000) taps.current = []
-    taps.current = [...taps.current.slice(-7), now]
-    if (taps.current.length >= 3) {
-      const t = taps.current
-      const avg = (t[t.length - 1] - t[0]) / (t.length - 1)
-      onTempo(clampBpm(Math.round((60000 / avg) * 10) / 10))
-    }
+/** A pause this long between taps starts a new run. */
+const TAP_RESET_MS = 2000
+
+// One run of taps for the whole app, so the T key and every Tap button add to the same count.
+let taps: number[] = []
+let tapCount = 0
+let tapReset: ReturnType<typeof setTimeout> | undefined
+const tapListeners = new Set<() => void>()
+const tapChanged = () => tapListeners.forEach((l) => l())
+
+/**
+ * Tap tempo: sets the project tempo from the average of the last few intervals, from the third tap on, and starts over
+ * after a 2-second pause.
+ */
+export function tapTempo() {
+  const now = performance.now()
+  const last = taps[taps.length - 1]
+  if (last && now - last > TAP_RESET_MS) taps = []
+  taps = [...taps.slice(-7), now]
+  tapCount = last && now - last <= TAP_RESET_MS ? tapCount + 1 : 1
+  if (taps.length >= 3) {
+    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1)
+    useProject.getState().set({ bpm: clampBpm(Math.round((60000 / avg) * 10) / 10) })
   }
+  clearTimeout(tapReset)
+  tapReset = setTimeout(() => {
+    tapCount = 0
+    tapChanged()
+  }, TAP_RESET_MS)
+  tapChanged()
+}
+
+/** Where the current run of taps is in a bar of four: 1 to 4, or 0 when nobody is tapping. */
+function useTapBeat() {
+  const count = useSyncExternalStore(
+    (l) => {
+      tapListeners.add(l)
+      return () => tapListeners.delete(l)
+    },
+    () => tapCount
+  )
+  return count === 0 ? 0 : ((count - 1) % 4) + 1
+}
+
+/**
+ * The Tap button. Four dots under the word count the beats of a bar as you tap, so it reads as something to tap along
+ * on rather than press once, and shows the taps are landing (from the T key too).
+ */
+export function TapButton() {
+  const beat = useTapBeat()
+  return (
+    <Button onClick={tapTempo} title="Tap along to set the tempo (T)" className="active:bg-raised2">
+      <span className="flex flex-col items-center gap-1">
+        <span className="leading-none">Tap</span>
+        <span aria-hidden="true" className="flex gap-[3px]">
+          {[1, 2, 3, 4].map((i) => (
+            <span key={i} className={cx('size-1 rounded-full transition-colors duration-75', i <= beat ? 'bg-accent' : 'bg-text4/50')} />
+          ))}
+        </span>
+      </span>
+    </Button>
+  )
 }
 
 export function TempoControl({ compact }: { compact?: boolean }) {
   const bpm = useProject((s) => s.bpm)
   const set = useProject((s) => s.set)
   const [draft, setDraft] = useState<string | null>(null)
-  const tap = useTapTempo((b) => set({ bpm: b }))
 
   const commit = () => {
     if (draft == null) return
@@ -47,7 +94,7 @@ export function TempoControl({ compact }: { compact?: boolean }) {
 
   return (
     <div className="flex items-center gap-1.5">
-      <label className="flex h-8 items-center gap-1.5 rounded-lg border border-line2 pr-2.5 pl-2 focus-within:border-accent hover:bg-raised">
+      <label className={cx(fieldClass(), 'flex items-center gap-1.5 pr-2 pl-2')}>
         <input
           aria-label="Project tempo in BPM"
           value={draft ?? bpm.toFixed(2)}
@@ -73,22 +120,13 @@ export function TempoControl({ compact }: { compact?: boolean }) {
           }}
           className={cx(
             'bg-transparent text-right font-mono font-medium tabular text-text outline-none',
-            compact ? 'w-[44px] text-ui' : 'w-[52px] text-body'
+            compact ? 'w-[44px] text-small' : 'w-[52px] text-body'
           )}
         />
-        <span className="text-micro text-text3">BPM</span>
+        <span className="text-micro text-text4">BPM</span>
         <FollowingDaw />
       </label>
-      {!compact && (
-        <button
-          type="button"
-          onClick={tap}
-          title="Tap along to set the tempo (T)"
-          className="h-8 rounded-lg border border-line2 px-2.5 text-small text-text2 hover:bg-raised hover:text-text active:bg-raised2"
-        >
-          Tap
-        </button>
-      )}
+      {!compact && <TapButton />}
     </div>
   )
 }
@@ -106,16 +144,8 @@ function FollowingDaw() {
   const unheard = status.state === 'waiting' || status.state === 'off'
   const label = `${clockSummary(status)}${unheard ? ' The steps for your DAW are in Settings › MIDI out.' : ''}`
   return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      className={cx(
-        'rounded px-1 py-px font-mono text-[9.5px] leading-tight font-semibold tracking-wide',
-        heard ? 'bg-accent-soft text-accent-ink' : 'border border-line2 text-text3'
-      )}
-    >
-      DAW
+    <span role="img" aria-label={label} title={label}>
+      <Badge tone={heard ? 'accent' : 'outline'}>DAW</Badge>
     </span>
   )
 }
@@ -148,12 +178,12 @@ function KeyMidi({ projectKey }: { projectKey: ProjectKey | null }) {
             .then((path) => dragOut([path]))
             .catch((err) => toast(`Couldn't write the MIDI clip: ${errorMessage(err)}`))
         }}
-        className="flex h-11 cursor-grab items-center gap-2 rounded-lg border border-dashed border-accent-wave bg-accent-soft pr-3 pl-2 active:cursor-grabbing"
+        className="flex h-11 cursor-grab items-center gap-2 rounded-lg border border-dashed border-accent bg-accent-soft pr-3 pl-2 active:cursor-grabbing"
       >
         <GripIcon className="shrink-0 fill-accent-ink" />
         <span className="flex min-w-0 flex-col gap-px">
-          <span className="text-ui font-semibold">Drag scale as MIDI</span>
-          <span className="truncate font-mono text-[10.5px] text-text3">{file}</span>
+          <span className="text-body font-semibold">Drag scale as MIDI</span>
+          <span className="truncate font-mono text-micro text-text3">{file}</span>
         </span>
       </div>
       <Switch checked={related} onChange={(v) => setPrefs({ keyMidiRelated: v })} label="Include related keys" className="h-6" />
@@ -172,25 +202,22 @@ export function KeyControl({ compact }: { compact?: boolean }) {
       align="right"
       openOn={OPEN_PROJECT_KEY}
       trigger={({ open, toggle }) => (
-        <button
-          type="button"
+        <Button
           aria-expanded={open}
           aria-label={key ? `Project key, ${labScale ? projectKeyLabel(key) : keyLongName(key.pc, key.mode)}` : 'Set the project key'}
           onClick={toggle}
-          className={cx(
-            'flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 whitespace-nowrap hover:bg-raised',
-            open ? 'border-accent' : 'border-line2'
-          )}
         >
           {key ? (
             <>
-              <span className={cx('font-medium', compact ? 'text-ui' : 'text-body')}>{projectKeyLabel(key)}</span>
-              {!compact && <span className="font-mono text-micro text-text3">{camelot(key.pc, key.mode)}</span>}
+              <span className={cx('text-text', compact && 'text-small')}>{projectKeyLabel(key)}</span>
+              {!compact && <span className="font-mono text-micro text-text4">{camelot(key.pc, key.mode)}</span>}
             </>
           ) : (
-            <span className="text-body text-text2">Key</span>
+            'Key'
           )}
-        </button>
+          {/* A caret like a select's says this opens a picker, and turns while it's open. */}
+          <ChevronDown aria-hidden="true" className={cx('-mr-1 text-text3 transition-transform duration-150', open && 'rotate-180')} />
+        </Button>
       )}
     >
       {(close) => (
@@ -221,27 +248,29 @@ export function KeyControl({ compact }: { compact?: boolean }) {
           </div>
           <KeyMidi projectKey={key} />
           <div className="flex gap-1 self-stretch">
-            <button
-              type="button"
+            <Button
+              variant="subtle"
+              size="sm"
+              className="flex-1"
               onClick={() => {
                 set({ key: null })
                 close()
               }}
-              className="h-7 flex-1 rounded-md text-small text-text2 hover:bg-raised"
             >
               No project key
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="subtle"
+              size="sm"
+              className="flex-1"
+              title="Scales, modes and chords (H)"
               onClick={() => {
                 useUi.getState().setView('lab')
                 close()
               }}
-              title="Scales, modes and chords (H)"
-              className="h-7 flex-1 rounded-md text-small text-text2 hover:bg-raised"
             >
               Open the Lab
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -249,17 +278,18 @@ export function KeyControl({ compact }: { compact?: boolean }) {
   )
 }
 
-export function SyncSwitch() {
+export function SyncSwitch({ compact }: { compact?: boolean }) {
   const sync = useProject((s) => s.sync)
   const set = useProject((s) => s.set)
   const bpm = useProject((s) => s.bpm)
   return (
-    <div
+    <Switch
+      size="lg"
+      checked={sync}
+      onChange={(v) => set({ sync: v })}
       title={sync ? `Loops play at ${fmtBpm(bpm)} BPM (S)` : 'Play loops at the project tempo (S)'}
-      className="flex h-8 items-center rounded-lg border border-line2 pr-2 pl-3"
-    >
-      <Switch checked={sync} onChange={(v) => set({ sync: v })} label={<span className="text-small">Sync</span>} />
-    </div>
+      label={compact ? <span className="text-small">Sync</span> : 'Sync'}
+    />
   )
 }
 

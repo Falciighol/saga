@@ -12,7 +12,7 @@ import { usePrefs } from '../store/prefs'
 import { toast } from '../store/toasts'
 import { openMenuBelow } from './Menu'
 import { RenameStyles } from './RenameStyles'
-import { cx, IconButton, SectionLabel } from './ui'
+import { Button, Chip, cx, IconButton, Modal, SectionLabel, TextInput } from './ui'
 
 interface RenameState {
   /** The samples to rename, in the order the list shows them ({n} counts in it). */
@@ -168,168 +168,132 @@ function RenameDialog({ rows, collection }: { rows: SampleRow[]; collection: str
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={() => !busy && close()}>
-      <form
-        role="dialog"
-        aria-label={single ? 'Rename file' : `Rename ${rows.length} files`}
-        className="animate-pop flex max-h-[86vh] w-[700px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl border border-line2 bg-panel shadow-pop"
-        onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          void submit()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            if (!busy) close()
-          }
-        }}
-      >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
-          <h1 className="text-title font-semibold">{single ? 'Rename file' : `Rename ${plural(rows.length, 'file')}`}</h1>
-          <IconButton label="Close" onClick={close} disabled={busy}>
-            <X size={16} />
-          </IconButton>
-        </header>
+    <Modal
+      as="form"
+      label={single ? 'Rename file' : `Rename ${rows.length} files`}
+      onClose={busy ? undefined : close}
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+      className="w-[700px] overflow-hidden"
+    >
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
+        <h1 className="text-title font-semibold">{single ? 'Rename file' : `Rename ${plural(rows.length, 'file')}`}</h1>
+        <IconButton label="Close" onClick={close} disabled={busy}>
+          <X />
+        </IconButton>
+      </header>
 
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-5">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <SectionLabel>New name</SectionLabel>
-              <span className="text-micro text-text3">The extension stays as it is</span>
-            </div>
-            <div className="flex gap-2">
-              <input
-                ref={input}
-                value={p.template}
-                onChange={(e) => set({ template: e.target.value })}
-                aria-label="New name pattern"
-                spellCheck={false}
-                className="h-9 min-w-0 flex-1 rounded-lg border border-line2 bg-raised px-3 font-mono text-ui text-text outline-none focus:border-accent"
-              />
-              <button
-                type="button"
-                onClick={(e) => openMenuBelow(e.currentTarget, presetMenu(p, setP), 'right')}
-                className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line2 px-3 text-ui text-text2 hover:bg-raised hover:text-text"
-              >
-                Presets <ChevronDown size={14} />
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-small text-text3">Insert</span>
-              {TOKENS.map((t) => {
-                const on = uses(t.id)
-                // A token with nothing to give here can still be taken out, but not put in.
-                const unavailable = on ? null : (t.unavailable?.(info) ?? null)
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    title={unavailable ?? (on ? `${t.title}. Click again to take it out` : t.title)}
-                    aria-pressed={on}
-                    disabled={unavailable != null}
-                    onClick={() => (on ? replace(removeToken(p.template, t.id)) : insert(`{${t.id}}`))}
-                    className={cx(
-                      'flex h-6 items-center rounded-md border px-2 text-small transition-colors disabled:opacity-40',
-                      on
-                        ? 'border-accent bg-accent-soft text-accent-ink'
-                        : 'border-line2 text-text2 enabled:hover:bg-raised enabled:hover:text-text'
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                )
-              })}
-              <button
-                type="button"
-                onClick={() => replace('')}
-                disabled={!p.template}
-                className="ml-auto flex h-6 items-center rounded-md px-2 text-small text-text3 hover:bg-raised hover:text-text disabled:pointer-events-none disabled:opacity-40"
-              >
-                Clear
-              </button>
-            </div>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-5">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <SectionLabel>New name</SectionLabel>
+            <span className="text-small text-text3">The extension stays as it is</span>
           </div>
-
-          <RenameStyles p={p} set={set} />
-
-          <div className="flex min-h-0 flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <SectionLabel>Preview</SectionLabel>
-              <span className="flex items-baseline gap-2 text-micro text-text3">
-                {[
-                  `${plural(ready.length, 'file')} to rename`,
-                  unchanged ? `${unchanged.toLocaleString('en-US')} unchanged` : '',
-                  problems ? plural(problems, 'problem') : ''
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                {clashes && !uses('n') && (
-                  <button type="button" onClick={addNumber} className="font-medium text-accent-ink hover:underline">
-                    Add a number to tell them apart
-                  </button>
-                )}
-              </span>
-            </div>
-            <div className="flex max-h-[240px] min-h-[64px] flex-col overflow-y-auto rounded-xl border border-line">
-              {dates == null ? (
-                <span className="animate-soft-pulse px-3 py-2.5 text-ui text-text3">Reading the files…</span>
-              ) : (
-                plans.slice(0, SHOWN).map((x) => (
-                  <div
-                    key={x.row.id}
-                    className="grid grid-cols-[minmax(0,1fr)_14px_minmax(0,1fr)] items-center gap-2 border-b border-line px-3 py-1.5 last:border-b-0"
-                  >
-                    <span className="truncate font-mono text-small text-text3" title={x.row.path}>
-                      {x.row.name}
-                    </span>
-                    <ArrowRight size={12} className="text-text3" />
-                    <span
-                      className={cx(
-                        'truncate font-mono text-small',
-                        x.problem ? 'text-[#E5705E]' : x.unchanged ? 'text-text3' : 'text-text'
-                      )}
-                      title={x.problem ?? undefined}
-                    >
-                      {x.problem ? `${x.to || '—'} · ${x.problem}` : x.unchanged ? 'Unchanged' : x.to}
-                      {!x.problem && !x.unchanged && <span className="text-text3">.{x.row.ext}</span>}
-                    </span>
-                  </div>
-                ))
-              )}
-              {plans.length > SHOWN && (
-                <span className="px-3 py-2 text-small text-text3">and {(plans.length - SHOWN).toLocaleString('en-US')} more</span>
-              )}
-            </div>
+          <div className="flex gap-2">
+            <TextInput
+              ref={input}
+              value={p.template}
+              onChange={(e) => set({ template: e.target.value })}
+              aria-label="New name pattern"
+              spellCheck={false}
+              className="min-w-0 flex-1 font-mono"
+            />
+            <Button aria-haspopup="menu" onClick={(e) => openMenuBelow(e.currentTarget, presetMenu(p, setP), 'right')}>
+              Presets <ChevronDown className="text-text3" />
+            </Button>
           </div>
-
-          <p className="flex gap-2 text-small text-pretty text-text3">
-            <TriangleAlert size={14} className="mt-px shrink-0" />
-            <span>
-              This renames the files on your drive. Favorites, tags and collections stay with them, and you can undo straight after. DAW
-              projects that already use these files will look for them under their old names.
-            </span>
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-small text-text3">Insert</span>
+            {TOKENS.map((t) => {
+              const on = uses(t.id)
+              // A token with nothing to give here can still be taken out, but not put in.
+              const unavailable = on ? null : (t.unavailable?.(info) ?? null)
+              return (
+                <Chip
+                  key={t.id}
+                  on={on}
+                  title={unavailable ?? (on ? `${t.title}. Click again to take it out` : t.title)}
+                  disabled={unavailable != null}
+                  onClick={() => (on ? replace(removeToken(p.template, t.id)) : insert(`{${t.id}}`))}
+                >
+                  {t.label}
+                </Chip>
+              )
+            })}
+            <Button variant="subtle" size="sm" onClick={() => replace('')} disabled={!p.template} className="ml-auto">
+              Clear
+            </Button>
+          </div>
         </div>
 
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-line px-6 py-3.5">
-          <button
-            type="button"
-            onClick={close}
-            disabled={busy}
-            className="h-8 rounded-lg px-3 text-ui text-text2 hover:bg-raised disabled:opacity-40"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={!ready.length || busy || dates == null}
-            className="h-8 rounded-lg bg-accent px-3.5 text-ui font-semibold text-on-accent disabled:opacity-40"
-          >
-            {busy ? 'Renaming…' : ready.length ? `Rename ${plural(ready.length, 'file')}` : 'Rename'}
-          </button>
-        </footer>
-      </form>
-    </div>
+        <RenameStyles p={p} set={set} />
+
+        <div className="flex min-h-0 flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <SectionLabel>Preview</SectionLabel>
+            <span className="flex items-baseline gap-2 text-small text-text3">
+              {[
+                `${plural(ready.length, 'file')} to rename`,
+                unchanged ? `${unchanged.toLocaleString('en-US')} unchanged` : '',
+                problems ? plural(problems, 'problem') : ''
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              {clashes && !uses('n') && (
+                <Button variant="link" size="sm" onClick={addNumber}>
+                  Add a number to tell them apart
+                </Button>
+              )}
+            </span>
+          </div>
+          <div className="flex max-h-[240px] min-h-[64px] flex-col overflow-y-auto rounded-xl border border-line">
+            {dates == null ? (
+              <span className="animate-soft-pulse px-3 py-2.5 text-body text-text3">Reading the files…</span>
+            ) : (
+              plans.slice(0, SHOWN).map((x) => (
+                <div
+                  key={x.row.id}
+                  className="grid grid-cols-[minmax(0,1fr)_14px_minmax(0,1fr)] items-center gap-2 border-b border-line px-3 py-1.5 last:border-b-0"
+                >
+                  <span className="truncate font-mono text-small text-text3" title={x.row.path}>
+                    {x.row.name}
+                  </span>
+                  <ArrowRight size={12} className="text-text3" />
+                  <span
+                    className={cx('truncate font-mono text-small', x.problem ? 'text-danger' : x.unchanged ? 'text-text3' : 'text-text')}
+                    title={x.problem ?? undefined}
+                  >
+                    {x.problem ? `${x.to || '—'} · ${x.problem}` : x.unchanged ? 'Unchanged' : x.to}
+                    {!x.problem && !x.unchanged && <span className="text-text4">.{x.row.ext}</span>}
+                  </span>
+                </div>
+              ))
+            )}
+            {plans.length > SHOWN && (
+              <span className="px-3 py-2 text-small text-text3">and {(plans.length - SHOWN).toLocaleString('en-US')} more</span>
+            )}
+          </div>
+        </div>
+
+        <p className="flex gap-2 text-small text-pretty text-text3">
+          <TriangleAlert size={14} className="mt-px shrink-0" />
+          <span>
+            This renames the files on your drive. Favorites, tags and collections stay with them, and you can undo straight after. DAW
+            projects that already use these files will look for them under their old names.
+          </span>
+        </p>
+      </div>
+
+      <footer className="flex shrink-0 justify-end gap-2 border-t border-line px-6 py-3.5">
+        <Button variant="subtle" onClick={close} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={!ready.length || busy || dates == null}>
+          {busy ? 'Renaming…' : ready.length ? `Rename ${plural(ready.length, 'file')}` : 'Rename'}
+        </Button>
+      </footer>
+    </Modal>
   )
 }

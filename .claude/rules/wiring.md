@@ -122,7 +122,7 @@ settles and has really moved.
 | `useUi.setMini(true)` | closes the editor, then `api.setWindowMode(mini, prefs.miniOnTop)` |
 | `useUi.setOnTop` | writes `prefs.miniOnTop`, then calls `setWindowMode` if mini |
 | `prefs.uiScale` | `useThemeSync` → `api.setUiScale` (window zoom) → `measurePixelRatio` |
-| `prefs.theme` / `accent` | `applyPalette` writes CSS variables on `:root`, `usePalette()` serves canvas drawing |
+| `prefs.theme` / `accent` | `applyPalette` writes CSS variables on `:root` (first by `applyThemeAtStart` in `main.tsx`, before the first render, so nothing paints in the fallback colors), `usePalette()` serves canvas drawing |
 | `prefs.sansFont` / `monoFont` | `applyFonts` sets `--sans` / `--mono` |
 | `prefs.volume` | `api.setVolume` (also sent once at startup in `App.tsx`) |
 | `prefs.playNext` (via `setPlayNext`) | `shouldLoop` returns false for everything, and a repeating sample is told to stop looping. `toggleLoop` turning looping on turns it off |

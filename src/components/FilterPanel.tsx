@@ -1,4 +1,4 @@
-import { Copy, X } from 'lucide-react'
+import { Copy } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { clearFilters, copyText, count } from '../lib/actions'
 import { isMac } from '../lib/platform'
@@ -9,8 +9,8 @@ import { useBrowse, type AdvancedFilters } from '../store/browse'
 import { KeyWheel } from './KeyWheel'
 import { Histogram, linearScale, logScale, RangeSlider } from './RangeSlider'
 import { CreatedFilter } from './CreatedFilter'
-import { useElementWidth } from './PreviewPanel'
-import { Chip, cx, SectionLabel, Segmented, Switch } from './ui'
+import { Button, Chip, cx, floating, SectionLabel, Segmented, Switch, Tag, TextInput } from './ui'
+import { useElementWidth } from '../hooks/useElementSize'
 
 const BPM_MAX = BPM_HIST_MIN + BPM_HIST_BINS * BPM_HIST_STEP
 const bpmScale = linearScale(BPM_HIST_MIN, BPM_MAX)
@@ -161,7 +161,10 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
       aria-label="Filters"
       tabIndex={-1}
       style={{ maxHeight }}
-      className="animate-pop absolute top-full left-0 z-40 mt-3 flex w-[832px] max-w-[calc(100cqw-2rem)] flex-col overflow-hidden rounded-2xl border border-line2 bg-panel shadow-pop"
+      className={cx(
+        floating,
+        'animate-pop absolute top-full left-0 z-40 mt-3 flex w-[832px] max-w-[calc(100cqw-2rem)] flex-col overflow-hidden'
+      )}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -179,7 +182,7 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
           <section data-section="tempo" className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between">
               <SectionLabel>Tempo</SectionLabel>
-              <span className="font-mono text-ui tabular">
+              <span className="font-mono text-body tabular">
                 {tempoLabel(f) ? `${tempoLabel(f)} BPM` : <span className="text-text3">Any</span>}
               </span>
             </div>
@@ -192,7 +195,7 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
               value={[f.bpmMin, f.bpmMax]}
               onChange={([lo, hi]) => setFilters({ bpmMin: lo, bpmMax: hi })}
             />
-            <div className="flex justify-between font-mono text-[10.5px] text-text3">
+            <div className="flex justify-between font-mono text-micro text-text4">
               {[40, 85, 130, 175, 220].map((v) => (
                 <span key={v}>{v}</span>
               ))}
@@ -217,7 +220,7 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
           <section data-section="length" className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between">
               <SectionLabel>Length</SectionLabel>
-              <span className="font-mono text-ui tabular">{lengthLabel(f) ?? <span className="text-text3">Any</span>}</span>
+              <span className="font-mono text-body tabular">{lengthLabel(f) ?? <span className="text-text3">Any</span>}</span>
             </div>
             <Histogram counts={facets?.durHist ?? []} width={graphWidth} height={36} isSelected={durBinSelected} />
             <RangeSlider
@@ -248,7 +251,7 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
           <section data-section="audio" className={cx('flex flex-col gap-2.5', kind === 'midi' && 'hidden')}>
             <SectionLabel>Audio</SectionLabel>
             <div className="flex items-center gap-3">
-              <span className="w-16 shrink-0 text-ui text-text2">Channels</span>
+              <span className="w-16 shrink-0 text-body text-text2">Channels</span>
               <Segmented
                 size="sm"
                 label="Channels"
@@ -262,8 +265,8 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
               />
             </div>
             <div className="flex items-center gap-3">
-              <span className="w-16 shrink-0 text-ui text-text2">Format</span>
-              <div className="flex flex-wrap gap-0">
+              <span className="w-16 shrink-0 text-body text-text2">Format</span>
+              <div className="flex flex-wrap gap-1">
                 {FORMATS.map((x) => (
                   <Chip key={x} mono on={f.formats.includes(x)} onClick={() => setFilters({ formats: toggleIn(f.formats, x) })}>
                     {x.toUpperCase()}
@@ -272,8 +275,8 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <span className="w-16 shrink-0 text-ui text-text2">Rate</span>
-              <div className="flex flex-wrap gap-0.5">
+              <span className="w-16 shrink-0 text-body text-text2">Rate</span>
+              <div className="flex flex-wrap gap-1">
                 {RATES.map((r) => (
                   <Chip key={r} mono on={f.sampleRates.includes(r)} onClick={() => setFilters({ sampleRates: toggleIn(f.sampleRates, r) })}>
                     {r / 1000}k
@@ -288,7 +291,7 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
           <section data-section="key" className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between">
               <SectionLabel>Key</SectionLabel>
-              <span className="text-ui">{f.key ? keyFilterLabel(f.key) : <span className="text-text3">Any</span>}</span>
+              <span className="text-body">{f.key ? keyFilterLabel(f.key) : <span className="text-text3">Any</span>}</span>
             </div>
             <div className="flex justify-center">
               <KeyWheel
@@ -340,37 +343,23 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
             {(f.tags.length > 0 || f.excludeTags.length > 0) && (
               <div className="flex flex-wrap gap-1">
                 {f.tags.map((t) => (
-                  <span key={t} className="flex h-[26px] items-center gap-1 rounded-md bg-raised2 pr-1 pl-2.5 text-small">
+                  <Tag key={t} removeLabel={`Remove tag ${t}`} onRemove={() => setFilters({ tags: f.tags.filter((x) => x !== t) })}>
                     {t}
-                    <button
-                      type="button"
-                      aria-label={`Remove tag ${t}`}
-                      onClick={() => setFilters({ tags: f.tags.filter((x) => x !== t) })}
-                      className="grid h-[18px] w-[18px] place-items-center rounded text-text3 hover:text-text"
-                    >
-                      <X size={11} strokeWidth={2.25} />
-                    </button>
-                  </span>
+                  </Tag>
                 ))}
                 {f.excludeTags.map((t) => (
-                  <span
+                  <Tag
                     key={t}
-                    className="flex h-[26px] items-center gap-1 rounded-md border border-line2 pr-1 pl-2.5 text-small text-text2"
+                    excluded
+                    removeLabel={`Stop excluding ${t}`}
+                    onRemove={() => setFilters({ excludeTags: f.excludeTags.filter((x) => x !== t) })}
                   >
-                    <span className="line-through">{t}</span>
-                    <button
-                      type="button"
-                      aria-label={`Stop excluding ${t}`}
-                      onClick={() => setFilters({ excludeTags: f.excludeTags.filter((x) => x !== t) })}
-                      className="grid h-[18px] w-[18px] place-items-center rounded text-text3 hover:text-text"
-                    >
-                      <X size={11} strokeWidth={2.25} />
-                    </button>
-                  </span>
+                    {t}
+                  </Tag>
                 ))}
               </div>
             )}
-            <input
+            <TextInput
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={(e) => {
@@ -381,21 +370,20 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
               }}
               placeholder="Add a tag — prefix with − to exclude"
               aria-label="Add tag filter"
-              className="h-8 rounded-lg border border-line2 bg-raised px-2.5 text-ui text-text outline-none placeholder:text-text3 focus:border-accent"
             />
             {suggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-0.5">
                 <span className="mr-1 text-small text-text3">Common here</span>
                 {suggestions.map(([t, n]) => (
-                  <button
+                  <Button
                     key={t}
-                    type="button"
+                    variant="subtle"
+                    size="sm"
                     title={`${count(n, 'sample')} — ${isMac ? '⌥' : 'Alt'}-click to exclude`}
                     onClick={(e) => addTag(e.altKey ? `-${t}` : t)}
-                    className="h-6 rounded-md px-2 text-small text-text2 hover:bg-raised hover:text-text"
                   >
                     + {t}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
@@ -407,9 +395,9 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
         </div>
       </div>
 
-      <footer className="flex h-[50px] shrink-0 items-center gap-3 border-t border-line bg-bg pr-3 pl-6 @max-[520px]:pl-4">
+      <footer className="flex h-12 shrink-0 items-center gap-2 border-t border-line bg-bg pr-3 pl-6 @max-[520px]:pl-4">
         <SectionLabel className="shrink-0 @max-[640px]:hidden">As a search</SectionLabel>
-        <code className="min-w-0 flex-1 truncate font-mono text-ui text-text">
+        <code className="min-w-0 flex-1 truncate font-mono text-small text-text">
           {syntax || (
             <span className="text-text3">
               {f.createdFrom != null || f.createdTo != null ? "Date created can't be typed as a search yet" : 'No filters yet'}
@@ -420,28 +408,16 @@ export function FilterPanel({ id, section, onClose }: { id: string; section?: st
           {total != null ? (total === 1 ? '1 match' : `${total.toLocaleString('en-US')} matches`) : ''}
         </span>
         {syntax && (
-          <button
-            type="button"
-            onClick={() => void copyText(syntax, 'Search')}
-            className="flex h-[30px] items-center gap-1.5 rounded-md px-2.5 text-small text-text2 hover:bg-raised"
-          >
-            <Copy size={14} /> Copy
-          </button>
+          <Button variant="subtle" size="sm" onClick={() => void copyText(syntax, 'Search')}>
+            <Copy /> Copy
+          </Button>
         )}
-        <button
-          type="button"
-          onClick={clearFilters}
-          className="h-[30px] rounded-md px-2.5 text-small whitespace-nowrap text-text3 hover:bg-raised hover:text-text"
-        >
+        <Button variant="subtle" size="sm" onClick={clearFilters}>
           Clear filters
-        </button>
-        <button
-          type="button"
-          onClick={(e) => onClose(e.detail === 0)}
-          className="h-[30px] rounded-lg bg-accent px-3.5 text-small font-semibold text-on-accent"
-        >
+        </Button>
+        <Button variant="primary" size="sm" onClick={(e) => onClose(e.detail === 0)}>
           Done
-        </button>
+        </Button>
       </footer>
     </div>
   )

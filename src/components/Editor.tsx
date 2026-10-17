@@ -1,4 +1,4 @@
-import { ChevronLeft, Download, Minus, Pause, Play, Plus, Repeat, RotateCcw, Square, Star } from 'lucide-react'
+import { ChevronLeft, Download, Minus, Plus, Repeat, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePalette } from '../hooks/useTheme'
 import { askProjectKey, toggleLoop } from '../lib/actions'
@@ -14,8 +14,23 @@ import { useEditor, type Snap } from '../store/editor'
 import { playerPosition, useLoopOn, usePlayer } from '../store/player'
 import { useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
-import { Clock, DragTile, MetronomeIcon, PitchStepper, useElementWidth } from './PreviewPanel'
-import { cx, Divider, IconButton, Segmented, Switch } from './ui'
+import { Clock, DragTile, PitchStepper } from './PlayerControls'
+import {
+  Button,
+  card,
+  Chip,
+  cx,
+  Divider,
+  FavoriteButton,
+  fieldClass,
+  IconButton,
+  MetronomeIcon,
+  Pill,
+  PlayButton,
+  Segmented,
+  Switch
+} from './ui'
+import { useElementWidth } from '../hooks/useElementSize'
 
 const LANE_GAP = 10
 
@@ -276,7 +291,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
         {ruler.map((m) => (
           <span
             key={`${m.label}-${m.x}`}
-            className="absolute top-0 h-4 border-l border-line2 pl-1 font-mono text-[10.5px] leading-3 whitespace-nowrap text-text2"
+            className="absolute top-0 h-4 border-l border-line2 pl-1 font-mono text-micro leading-3 whitespace-nowrap text-text2"
             style={{ left: m.x }}
           >
             {m.label}
@@ -336,14 +351,10 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
         <div ref={hover} className="pointer-events-none absolute top-0 bottom-0 w-px bg-text3 opacity-0">
           <span
             ref={hoverLabel}
-            className="absolute -top-5 left-1.5 rounded bg-raised2 px-1 font-mono text-[10.5px] whitespace-nowrap text-text2"
+            className="absolute -top-5 left-1.5 rounded bg-panel px-1 font-mono text-micro whitespace-nowrap text-text2 ring-1 ring-line2"
           />
         </div>
-        {processing.params.reverse && (
-          <span className="pointer-events-none absolute top-2 right-2 rounded bg-raised2 px-1.5 py-0.5 text-micro text-text2">
-            Plays reversed
-          </span>
-        )}
+        {processing.params.reverse && <Pill className="pointer-events-none absolute top-2 right-2">Plays reversed</Pill>}
       </div>
     </div>
   )
@@ -351,9 +362,9 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
 
 function Card({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-panel p-4">
+    <section className={cx(card, 'flex min-w-0 flex-col gap-3 p-4')}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="m-0 text-micro font-semibold tracking-[0.06em] text-text3 uppercase">{title}</h2>
+        <h2 className="m-0 text-body font-semibold text-text">{title}</h2>
         {aside && <span className="truncate font-mono text-micro text-text3">{aside}</span>}
       </div>
       {children}
@@ -366,12 +377,12 @@ function Big({ from, to, unit }: { from: string; to?: string | null; unit?: stri
     <div className="flex min-w-0 items-baseline gap-2 font-mono whitespace-nowrap">
       {to && to !== from ? (
         <>
-          <span className="text-[20px] text-text2">{from}</span>
-          <span className="text-[15px] text-text3">→</span>
-          <span className="text-[20px] font-medium">{to}</span>
+          <span className="text-display text-text2">{from}</span>
+          <span className="text-title text-text3">→</span>
+          <span className="text-display font-medium">{to}</span>
         </>
       ) : (
-        <span className="text-[20px] font-medium">{from}</span>
+        <span className="text-display font-medium">{from}</span>
       )}
       {unit && <span className="text-micro text-text3">{unit}</span>}
     </div>
@@ -418,18 +429,9 @@ function TempoCard({ row, processing }: { row: SampleRow; processing: Processing
       {hasTempo && (
         <div role="group" aria-label="Half or double time" className="flex gap-1">
           {(['auto', 0.5, 1, 2] as const).map((m) => (
-            <button
-              key={String(m)}
-              type="button"
-              aria-pressed={edit.multiplier === m}
-              onClick={() => update(row.id, { multiplier: m })}
-              className={cx(
-                'h-[26px] flex-1 rounded-md border font-mono text-[11.5px]',
-                edit.multiplier === m ? 'border-text2 text-text' : 'border-line2 text-text2 hover:bg-raised'
-              )}
-            >
+            <Chip key={String(m)} mono on={edit.multiplier === m} onClick={() => update(row.id, { multiplier: m })} className="flex-1">
               {m === 'auto' ? 'Auto' : m === 0.5 ? '½×' : `${m}×`}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
@@ -461,7 +463,7 @@ function KeyCard({ row, processing }: { row: SampleRow; processing: Processing }
       />
       <PitchStepper row={row} processing={processing} />
       <label className="flex min-w-0 items-center gap-2 font-mono text-small text-text3" title="Fine tune in cents (double-click to reset)">
-        <span className="shrink-0 font-sans text-ui text-text2">Fine</span>
+        <span className="shrink-0 font-sans text-body text-text2">Fine</span>
         <input
           type="range"
           min={-50}
@@ -479,16 +481,12 @@ function KeyCard({ row, processing }: { row: SampleRow; processing: Processing }
           {edit.cents} ct
         </span>
       </label>
-      <label className={cx('flex items-center gap-2 text-ui text-text2', processing.mode === 'repitch' && 'opacity-45')}>
-        <input
-          type="checkbox"
-          checked={edit.formants ?? project.formants}
-          disabled={processing.mode === 'repitch'}
-          onChange={(e) => update(row.id, { formants: e.target.checked })}
-          className="m-0 h-3.5 w-3.5"
-        />
-        <span>Preserve formants (vocals)</span>
-      </label>
+      <Switch
+        checked={edit.formants ?? project.formants}
+        disabled={processing.mode === 'repitch'}
+        onChange={(v) => update(row.id, { formants: v })}
+        label="Preserve formants (vocals)"
+      />
     </Card>
   )
 }
@@ -509,11 +507,11 @@ function RegionCard({ row, processing }: { row: SampleRow; processing: Processin
   return (
     <Card title="Loop region" aside={`${fmtClock(processing.outputDuration)}`}>
       <div className="flex items-baseline gap-2 font-mono">
-        <span className="text-[20px] font-medium whitespace-nowrap">{label}</span>
+        <span className="text-display font-medium whitespace-nowrap">{label}</span>
         {bars != null && partial && <span className="text-micro text-text3">{Number(bars.toFixed(2))} bars</span>}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-ui text-text2">Snap</span>
+        <span className="text-body text-text2">Snap</span>
         <Segmented
           size="sm"
           label="Snap"
@@ -526,10 +524,10 @@ function RegionCard({ row, processing }: { row: SampleRow; processing: Processin
           ]}
         />
       </div>
-      <label className="flex flex-col gap-1.5 text-ui text-text2">
-        <span className="flex justify-between">
+      <label className="flex flex-col gap-1.5 text-body text-text2">
+        <span className="flex justify-between gap-2">
           <span>Crossfade at the loop point</span>
-          <span className="font-mono text-small text-text3">{Math.round(edit.crossfade * 1000)} ms</span>
+          <span className="shrink-0 font-mono text-small text-text3">{Math.round(edit.crossfade * 1000)} ms</span>
         </span>
         <input
           type="range"
@@ -541,14 +539,13 @@ function RegionCard({ row, processing }: { row: SampleRow; processing: Processin
           aria-label="Loop crossfade"
         />
       </label>
-      <button
-        type="button"
-        disabled={!partial}
-        onClick={() => update(row.id, { regionStart: null, regionEnd: null })}
-        className="h-7 rounded-md border border-line2 text-small text-text2 hover:bg-raised disabled:opacity-40"
-      >
-        {partial ? 'Loop the whole sample' : 'Drag across the waveform to set a region'}
-      </button>
+      {partial ? (
+        <Button size="sm" onClick={() => update(row.id, { regionStart: null, regionEnd: null })}>
+          Loop the whole sample
+        </Button>
+      ) : (
+        <p className="m-0 text-small leading-snug text-text3">Drag across the waveform to set a region.</p>
+      )}
     </Card>
   )
 }
@@ -558,7 +555,7 @@ function MsInput({ label, value, onChange }: { label: string; value: number; onC
   return (
     <label className="flex flex-col gap-1 text-small text-text3">
       <span>{label}</span>
-      <span className="flex h-7 items-center rounded-md border border-line2 bg-raised pr-2 focus-within:border-accent">
+      <span className={cx(fieldClass('sm'), 'flex items-center pr-2 pl-0')}>
         <input
           value={draft ?? String(Math.round(value * 1000))}
           onChange={(e) => setDraft(e.target.value)}
@@ -587,7 +584,7 @@ function ShapeCard({ row }: { row: SampleRow }) {
         <MsInput label="Fade in" value={edit.fadeIn} onChange={(v) => update(row.id, { fadeIn: v })} />
         <MsInput label="Fade out" value={edit.fadeOut} onChange={(v) => update(row.id, { fadeOut: v })} />
       </div>
-      <label className="flex flex-col gap-1.5 text-ui text-text2">
+      <label className="flex flex-col gap-1.5 text-body text-text2">
         <span className="flex justify-between">
           <span>Gain</span>
           <span className="font-mono text-small text-text3">{fmtDb(edit.gainDb, 'dB') || '0.0 dB'}</span>
@@ -634,24 +631,18 @@ function OutputCard({ row }: { row: SampleRow }) {
   }
   return (
     <Card title="Output">
-      <DragTile row={row} state={state} processing={processing} onRetry={retry} tall />
+      <DragTile row={row} state={state} processing={processing} onRetry={retry} size="lg" />
       <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
+        <Button
           disabled={busy || !processing?.processed}
           onClick={variation}
-          className="h-[30px] rounded-md border border-line2 text-small text-text2 hover:bg-raised disabled:opacity-40"
           title="Render into the Variations folder of your saved sounds (see Settings) and add it to your library"
         >
           Save variation
-        </button>
-        <button
-          type="button"
-          onClick={exportFile}
-          className="flex h-[30px] items-center justify-center gap-1.5 rounded-md border border-line2 text-small text-text2 hover:bg-raised"
-        >
-          <Download size={13} /> Export…
-        </button>
+        </Button>
+        <Button onClick={exportFile}>
+          <Download /> Export…
+        </Button>
       </div>
       <p className="m-0 text-small leading-snug text-text3">
         Your original file is never changed. Renders are kept in Music › Saga so DAW projects that use them keep working.
@@ -701,51 +692,36 @@ function Transport({ row, processing }: { row: SampleRow; processing: Processing
     setView({ start, end: start + len })
   }
   return (
-    <footer className="flex h-14 shrink-0 items-center gap-3 border-t border-line bg-panel px-8">
-      <button
-        type="button"
-        aria-label={playing ? 'Pause' : 'Play'}
-        onClick={() => usePlayer.getState().toggle(row)}
-        className="grid h-9 w-9 place-items-center rounded-full bg-accent text-on-accent"
-      >
-        {playing ? (
-          <Pause size={14} fill="currentColor" strokeWidth={0} />
-        ) : (
-          <Play size={14} fill="currentColor" strokeWidth={0} className="translate-x-px" />
-        )}
-      </button>
+    <footer className="flex h-14 shrink-0 items-center gap-3 border-t border-line bg-chrome px-8">
+      <PlayButton transport size="lg" playing={playing} onClick={() => usePlayer.getState().toggle(row)} />
       <IconButton label="Stop" onClick={() => usePlayer.getState().stop()}>
-        <Square size={12} fill="currentColor" strokeWidth={0} />
+        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-current" />
       </IconButton>
       <IconButton label="Loop (L)" active={loopOn} aria-pressed={loopOn} onClick={() => toggleLoop(row)}>
-        <Repeat size={16} strokeWidth={1.75} />
+        <Repeat strokeWidth={1.75} />
       </IconButton>
-      <button
-        type="button"
+      <Button
+        variant="subtle"
         aria-pressed={project.click}
         onClick={() => project.set({ click: !project.click })}
         disabled={!gridFor(processing)}
         title={gridFor(processing) ? "Metronome click on the sample's beat" : 'Needs a loop with a tempo'}
-        className={cx(
-          'flex h-8 items-center gap-2 rounded-lg px-2.5 text-ui disabled:opacity-40',
-          project.click ? 'bg-raised2 text-accent-ink' : 'text-text2 hover:bg-raised'
-        )}
       >
         <MetronomeIcon />
-        <span>Click</span>
-      </button>
+        Click
+      </Button>
       <Divider />
       <Position row={row} processing={processing} />
       <Clock row={row} />
       <div className="flex-1" />
       <IconButton label="Zoom out" onClick={() => zoom(1.6)}>
-        <Minus size={15} />
+        <Minus />
       </IconButton>
-      <button type="button" onClick={() => setView(null)} className="h-8 rounded-md px-2.5 text-small text-text2 hover:bg-raised">
+      <Button variant="subtle" onClick={() => setView(null)}>
         Fit
-      </button>
+      </Button>
       <IconButton label="Zoom in" onClick={() => zoom(1 / 1.6)}>
-        <Plus size={15} />
+        <Plus />
       </IconButton>
     </footer>
   )
@@ -763,9 +739,9 @@ export function Editor() {
   if (!row || row.id !== openId || !processing) {
     return (
       <div className="grid flex-1 place-items-center">
-        <button type="button" onClick={close} className="text-ui text-text2 underline">
+        <Button variant="link" onClick={close}>
           Back to the browser
-        </button>
+        </Button>
       </div>
     )
   }
@@ -782,43 +758,22 @@ export function Editor() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-start gap-3 px-8 pt-5">
-        <button
-          type="button"
-          onClick={close}
-          title="Back to the browser (Esc)"
-          className="mt-0.5 flex h-8 items-center gap-1 rounded-lg pr-2.5 pl-1.5 text-ui text-text2 hover:bg-raised hover:text-text"
-        >
-          <ChevronLeft size={16} /> Browser
-        </button>
+        <Button variant="subtle" onClick={close} title="Back to the browser (Esc)" className="mt-0.5 pl-1.5">
+          <ChevronLeft /> Browser
+        </Button>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="m-0 truncate text-[20px] font-semibold tracking-[-0.02em]">
+            <h1 className="m-0 truncate text-display font-semibold tracking-[-0.01em]">
               {row.name}
-              <span className="font-normal text-text3">.{row.ext}</span>
+              <span className="font-normal text-text4">.{row.ext}</span>
             </h1>
-            <button
-              type="button"
-              aria-label={row.favorite ? 'Remove from favorites' : 'Add to favorites'}
-              aria-pressed={row.favorite}
-              onClick={() => toggleFavorite(row)}
-              className={cx(
-                'grid h-7 w-7 shrink-0 place-items-center rounded-md',
-                row.favorite ? 'text-accent-ink' : 'text-text3 hover:text-text'
-              )}
-            >
-              <Star size={16} strokeWidth={1.75} fill={row.favorite ? 'currentColor' : 'none'} />
-            </button>
+            <FavoriteButton on={row.favorite} onClick={() => toggleFavorite(row)} />
           </div>
           <span className="font-mono text-small text-text3">{meta.join(' · ')}</span>
         </div>
-        <button
-          type="button"
-          disabled={edit === DEFAULT_EDIT}
-          onClick={() => reset(row.id)}
-          className="flex h-8 items-center gap-2 rounded-lg px-3 text-ui text-text3 hover:bg-raised hover:text-text disabled:opacity-40"
-        >
-          <RotateCcw size={14} /> Revert edits
-        </button>
+        <Button variant="subtle" disabled={edit === DEFAULT_EDIT} onClick={() => reset(row.id)}>
+          <RotateCcw /> Revert edits
+        </Button>
       </div>
 
       <Stage row={row} processing={processing} />

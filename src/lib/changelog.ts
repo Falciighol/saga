@@ -112,22 +112,36 @@ export function releasesBetween(since: string | null, current: string): Release[
   )
 }
 
+/** Plain text, a key or other `code` (file names, search terms, key spellings). Keys get Mod and Alt spelled for this computer. */
+export type Leaf = { kind: 'text' | 'key' | 'code'; text: string }
+
 /**
- * An entry's text as runs of plain text, **bold**, keys and other `code` (file names, search terms, key spellings).
- * Keys get Mod and Alt spelled for this computer.
+ * An entry's text as runs of leaves and **bold**. A bold run keeps its own leaves, so a key inside bold still shows as a
+ * key; its `text` is the same words unmarked.
  */
-export type Run = { kind: 'text' | 'bold' | 'key' | 'code'; text: string }
+export type Run = Leaf | { kind: 'bold'; text: string; runs: Leaf[] }
 
 export function inlineRuns(text: string): Run[] {
   const runs: Run[] = []
-  for (const part of text.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
-    if (!part) continue
-    if (part.startsWith('`')) {
+  // A code span is one token, so `**` inside one isn't bold and a bold span can hold code spans. Odd parts are the
+  // matches, so a stray ** stays text.
+  text.split(/(`[^`]+`|\*\*(?:`[^`]+`|[^*`])+\*\*)/).forEach((part, i) => {
+    if (i % 2 && part.startsWith('**')) {
+      const inner = leaves(part.slice(2, -2))
+      runs.push({ kind: 'bold', text: inner.map((r) => r.text).join(''), runs: inner })
+    } else runs.push(...leaves(part))
+  })
+  return runs
+}
+
+function leaves(text: string): Leaf[] {
+  const runs: Leaf[] = []
+  text.split(/(`[^`]+`)/).forEach((part, i) => {
+    if (i % 2) {
       const inner = part.slice(1, -1)
       runs.push(isKeys(inner) ? { kind: 'key', text: keyLabel(inner) } : { kind: 'code', text: inner })
-    } else if (part.startsWith('**')) runs.push({ kind: 'bold', text: part.slice(2, -2) })
-    else runs.push({ kind: 'text', text: part })
-  }
+    } else if (part) runs.push({ kind: 'text', text: part })
+  })
   return runs
 }
 

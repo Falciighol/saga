@@ -80,7 +80,7 @@ export function Keyboard({
             }}
             onClick={(e) => e.detail === 0 && onNote(midi)}
             className={cx(
-              'absolute top-0 z-10 flex h-[62%] flex-col items-center justify-end rounded-b-[5px] border border-t-0 border-line2 pb-1 font-mono text-[10px] transition-[filter] duration-75',
+              'absolute top-0 z-10 flex h-[62%] flex-col items-center justify-end rounded-b-[5px] border border-t-0 border-line2 pb-1 font-mono text-micro transition-[filter] duration-75',
               root ? 'bg-accent text-on-accent' : 'text-(--key-black-text)',
               on && 'brightness-150'
             )}

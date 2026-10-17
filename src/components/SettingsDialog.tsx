@@ -1,6 +1,6 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { openLink, reveal, setMidiVoice, setPlayNext } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from '../lib/fonts'
@@ -8,7 +8,7 @@ import { fmtBytes, fmtCount } from '../lib/format'
 import { forgetRenders } from '../lib/renders'
 import { altKey, modKey, revealLabel } from '../lib/platform'
 import { SCALES } from '../lib/scale'
-import { ACCENT_ORDER, ACCENTS, type ThemePref } from '../lib/theme'
+import { ACCENT_ORDER, ACCENTS, accentSwatch, type ThemePref } from '../lib/theme'
 import type { FileCount, RendersUsage, SavedSounds, SourceInfo } from '../lib/types'
 import { useLibrary } from '../store/library'
 import { DEFAULT_PREFS, usePrefs, type PrefValues } from '../store/prefs'
@@ -21,21 +21,10 @@ import { MidiSound } from './NoteView'
 import { useConfirm } from './Prompt'
 import { chooseFolders } from './Sidebar'
 import { InstalledFontPicker, type FontList } from './InstalledFontPicker'
-import { cx, IconButton, Kbd, SectionLabel, Segmented, Switch } from './ui'
+import { Button, cx, fieldClass, IconButton, Kbd, Modal, SectionLabel, Segmented, Select, Switch, Tag } from './ui'
 import { MidiOutSection } from './settings/MidiOutSection'
 import { RecordingSection } from './settings/RecordingSection'
-
-function Row({ label, hint, block, children }: { label: string; hint?: string; block?: boolean; children: ReactNode }) {
-  return (
-    <div className={cx('flex py-2.5', block ? 'flex-col gap-2' : 'items-center justify-between gap-6')}>
-      <div className="flex flex-col gap-0.5">
-        <span className="text-body">{label}</span>
-        {hint && <span className="text-small text-text3">{hint}</span>}
-      </div>
-      {children}
-    </div>
-  )
-}
+import { Row } from './settings/Row'
 
 /** A tile per font, each drawn in its own face so the choice is visible before it's made. */
 function FontChoices<T extends string>({
@@ -73,7 +62,7 @@ function FontChoices<T extends string>({
               on ? 'border-accent bg-accent-soft' : 'border-line2 hover:bg-raised'
             )}
           >
-            <span className="text-[19px] leading-none text-text">{sample}</span>
+            <span className="text-display leading-none text-text">{sample}</span>
             <span className={cx('w-full truncate text-small', on ? 'text-accent-ink' : 'text-text2')}>{fonts[f].label}</span>
           </button>
         )
@@ -118,18 +107,14 @@ function UpdatesSection() {
     <section>
       <SectionLabel className="pb-1">Updates</SectionLabel>
       <Row label={current ? `Saga ${current}` : 'Saga'} hint={updateHint(status, version, progress)}>
-        <button
-          type="button"
+        <Button
+          variant={ready ? 'primary' : 'ghost'}
           title={status === 'error' && error ? error : undefined}
           disabled={busy}
           onClick={() => void (ready ? useUpdates.getState().restart() : useUpdates.getState().check())}
-          className={cx(
-            'h-8 shrink-0 rounded-lg px-3 text-ui disabled:opacity-50',
-            ready ? 'bg-accent font-semibold text-on-accent' : 'border border-line2 bg-raised text-text hover:bg-raised2'
-          )}
         >
           {ready ? 'Restart to update' : 'Check for updates'}
-        </button>
+        </Button>
       </Row>
       <Row
         label="Check automatically"
@@ -138,13 +123,7 @@ function UpdatesSection() {
         <Switch checked={autoUpdate} onChange={(v) => usePrefs.getState().set({ autoUpdate: v })} />
       </Row>
       <Row label="What's new" hint="What changed in each version, newest first.">
-        <button
-          type="button"
-          onClick={() => useWhatsNew.getState().show()}
-          className="h-8 shrink-0 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2"
-        >
-          Open
-        </button>
+        <Button onClick={() => useWhatsNew.getState().show()}>Open</Button>
       </Row>
     </section>
   )
@@ -162,16 +141,9 @@ function SupportSection() {
       <Row label="Saga is free" hint="If it's earned a place in your workflow, a donation helps keep it going.">
         <div className="flex shrink-0 gap-2">
           {DONATE.map((d) => (
-            <button
-              key={d.label}
-              type="button"
-              title={d.url}
-              aria-label={`Donate with ${d.label}`}
-              onClick={() => void openLink(d.url)}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2"
-            >
-              <Heart size={13} className="text-accent" /> {d.label}
-            </button>
+            <Button key={d.label} title={d.url} aria-label={`Donate with ${d.label}`} onClick={() => void openLink(d.url)}>
+              <Heart className="text-accent-ink" /> {d.label}
+            </Button>
           ))}
         </div>
       </Row>
@@ -248,19 +220,16 @@ function ExcludedNames() {
           In every library folder, at any depth. Capitals don't matter, and * stands for anything: Vocal* also leaves out Vocal Stems.
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line px-2 py-1.5">
+      <div className={cx(fieldClass(), 'flex h-auto min-h-8 flex-wrap items-center gap-1.5 px-1.5 py-1')}>
         {names?.map((n) => (
-          <span key={n} className="flex h-6 items-center gap-0.5 rounded-md bg-raised2 pr-0.5 pl-2 font-mono text-small text-text">
+          <Tag
+            key={n}
+            className="font-mono"
+            removeLabel={`Stop leaving out folders named ${n}`}
+            onRemove={() => void save(names.filter((x) => x !== n))}
+          >
             {n}
-            <button
-              type="button"
-              aria-label={`Stop leaving out folders named ${n}`}
-              onClick={() => void save(names.filter((x) => x !== n))}
-              className="grid h-5 w-5 place-items-center rounded text-text3 hover:text-text"
-            >
-              <X size={11} strokeWidth={2.5} />
-            </button>
-          </span>
+          </Tag>
         ))}
         <input
           value={draft}
@@ -277,7 +246,7 @@ function ExcludedNames() {
           onBlur={add}
           placeholder={names?.length ? 'Add another' : 'e.g. Vocals, Stems, Old*'}
           aria-label="Folder name to leave out"
-          className="h-6 min-w-[160px] flex-1 bg-transparent px-1 text-ui text-text outline-none placeholder:text-text3"
+          className="h-6 min-w-[160px] flex-1 bg-transparent px-1 text-body text-text outline-none placeholder:text-text4"
         />
       </div>
     </div>
@@ -353,14 +322,9 @@ function RendersRow({ path }: { path: string | undefined }) {
           onChange={setAge}
           options={CLEAR_AGES.map(({ value, label }) => ({ value, label }))}
         />
-        <button
-          type="button"
-          disabled={busy || !target?.files}
-          onClick={ask}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50"
-        >
-          <Trash2 size={14} /> {busy ? 'Clearing…' : target?.files ? `Clear ${fmtBytes(target.bytes)}…` : 'Nothing to clear'}
-        </button>
+        <Button disabled={busy || !target?.files} onClick={ask}>
+          <Trash2 /> {busy ? 'Clearing…' : target?.files ? `Clear ${fmtBytes(target.bytes)}…` : 'Nothing to clear'}
+        </Button>
       </div>
     </Row>
   )
@@ -384,23 +348,21 @@ function SavedSoundsSection() {
     }
   }
 
-  const button =
-    'flex h-8 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50'
   return (
     <section>
       <SectionLabel className="pb-1">Saved sounds</SectionLabel>
       <Row label="Location" hint={saved ? `${saved.path}${saved.isDefault ? ' (default)' : ''}` : undefined} block>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={!saved} onClick={() => void move(api.pickSavedSoundsDir)} className={button}>
-            <FolderPen size={14} /> Change…
-          </button>
-          <button type="button" disabled={!saved} onClick={() => saved && void reveal(saved.path)} className={button}>
-            <FolderOpen size={14} /> {revealLabel()}
-          </button>
+          <Button disabled={!saved} onClick={() => void move(api.pickSavedSoundsDir)}>
+            <FolderPen /> Change…
+          </Button>
+          <Button disabled={!saved} onClick={() => saved && void reveal(saved.path)}>
+            <FolderOpen /> {revealLabel()}
+          </Button>
           {saved && !saved.isDefault && (
-            <button type="button" onClick={() => void move(api.resetSavedSoundsDir)} className={button}>
-              <RotateCcw size={14} /> Use default
-            </button>
+            <Button onClick={() => void move(api.resetSavedSoundsDir)}>
+              <RotateCcw /> Use default
+            </Button>
           )}
         </div>
       </Row>
@@ -524,272 +486,253 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={onClose}>
-        <div
-          role="dialog"
-          aria-label="Settings"
-          className="animate-pop flex max-h-[82vh] w-[620px] flex-col overflow-hidden rounded-2xl border border-line2 bg-panel shadow-pop"
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <header className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
-            <h1 className="text-title font-semibold">Settings</h1>
-            <IconButton label="Close settings" onClick={onClose}>
-              <X size={16} />
-            </IconButton>
-          </header>
-          <div className="flex flex-col gap-7 overflow-y-auto px-6 py-5">
-            <section>
-              <SectionLabel className="pb-1">Appearance</SectionLabel>
-              <Row label="Theme">
-                <Segmented<ThemePref>
-                  label="Theme"
-                  value={prefs.theme}
-                  onChange={(theme) => prefs.set({ theme })}
-                  options={[
-                    { value: 'system', label: 'System' },
-                    { value: 'dark', label: 'Graphite dark' },
-                    { value: 'light', label: 'Graphite light' }
-                  ]}
-                />
-              </Row>
-              <Row label="Accent">
-                <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
-                  {ACCENT_ORDER.map((a) => (
-                    <button
-                      key={a}
-                      type="button"
-                      role="radio"
-                      aria-checked={prefs.accent === a}
-                      aria-label={ACCENTS[a].label}
-                      title={ACCENTS[a].label}
-                      onClick={() => prefs.set({ accent: a })}
-                      className={cx(
-                        'h-7 w-7 rounded-full ring-offset-2 ring-offset-panel transition-shadow',
-                        prefs.accent === a ? 'ring-2 ring-text' : 'hover:ring-2 hover:ring-line2'
-                      )}
-                      style={{ background: ACCENTS[a].hex }}
-                    />
-                  ))}
-                </div>
-              </Row>
-              <Row label="Interface size" hint={`Or ${modKey}+ and ${modKey}− anywhere.`}>
-                <Segmented<number>
-                  label="Interface size"
-                  size="sm"
-                  value={prefs.uiScale}
-                  onChange={(uiScale) => prefs.set({ uiScale })}
-                  options={SCALES.map((s) => ({ value: s, label: `${Math.round(s * 100)}%` }))}
-                />
-              </Row>
-              <Row label="Interface font" hint="Names, labels and menus." block>
-                <FontChoices
-                  label="Interface font"
-                  value={prefs.sansFont}
-                  fonts={SANS_FONTS}
-                  order={SANS_ORDER}
-                  sample="Aa"
-                  onChange={(sansFont) => prefs.set({ sansFont })}
-                />
-                <InstalledFontPicker
-                  label="Interface font"
-                  fonts={fonts}
-                  value={prefs.sansInstalled}
-                  active={prefs.sansFont === 'installed'}
-                  fallback={SANS_FONTS.instrument.label}
-                  onPick={(family) => prefs.set({ sansFont: 'installed', sansInstalled: family })}
-                />
-              </Row>
-              <Row label="Numbers font" hint="Tempos, keys, times and file paths." block>
-                <FontChoices
-                  label="Numbers font"
-                  value={prefs.monoFont}
-                  fonts={MONO_FONTS}
-                  order={MONO_ORDER}
-                  sample="0:02.61"
-                  onChange={(monoFont) => prefs.set({ monoFont })}
-                />
-                <InstalledFontPicker
-                  label="Numbers font"
-                  mono
-                  fonts={fonts}
-                  value={prefs.monoInstalled}
-                  active={prefs.monoFont === 'installed'}
-                  fallback={MONO_FONTS['geist-mono'].label}
-                  onPick={(family) => prefs.set({ monoFont: 'installed', monoInstalled: family })}
-                />
-              </Row>
-              <Row
-                label="Tempos with two decimals"
-                hint="124.00 and 123.80 everywhere. Off, decimals show only when a tempo has them: 124, 123.8, 123.45."
-              >
-                <Switch checked={prefs.bpmFixed} onChange={(v) => prefs.set({ bpmFixed: v })} />
-              </Row>
-            </section>
-
-            <section>
-              <SectionLabel className="pb-1">Playback</SectionLabel>
-              <Row label="Play on select" hint="Preview a sample as soon as you select it.">
-                <Switch checked={prefs.autoplay} onChange={(v) => prefs.set({ autoplay: v })} />
-              </Row>
-              <Row label="Play next" hint="When a sample ends, the next one in the list plays. Loops play once while this is on.">
-                <Switch checked={prefs.playNext} onChange={setPlayNext} />
-              </Row>
-              <Row label="Loop loops" hint="Loops repeat until you stop them.">
-                <Switch checked={prefs.loopLoops} onChange={(v) => prefs.set({ loopLoops: v })} />
-              </Row>
-              <Row label="Loop one-shots">
-                <Switch checked={prefs.loopShots} onChange={(v) => prefs.set({ loopShots: v })} />
-              </Row>
-              <Row label="MIDI files play on" hint="The voice for a MIDI file's notes. Drum parts play one-shots from your library.">
-                <MidiSound />
-              </Row>
-              <Row label="Mini player stays on top" hint="Keeps the mini player above your DAW.">
-                <Switch checked={prefs.miniOnTop} onChange={(v) => useUi.getState().setOnTop(v)} />
-              </Row>
-              <Row label="Output" hint="Where previews play. Your DAW's output isn't affected.">
-                <select
-                  aria-label="Audio output"
-                  value={devices?.current ?? ''}
-                  onChange={async (e) => {
-                    const name = e.target.value || null
-                    await api.setOutputDevice(name)
-                    setDevices((d) => (d ? { ...d, current: name } : d))
-                  }}
-                  className="h-8 max-w-[260px] rounded-lg border border-line2 bg-raised px-2 text-ui text-text outline-none"
-                >
-                  <option value="">System default</option>
-                  {devices?.devices.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </Row>
-            </section>
-
-            <MidiOutSection />
-
-            <section>
-              <div className="flex items-center justify-between pb-2">
-                <SectionLabel>Library folders</SectionLabel>
-                <div className="flex items-center gap-1">
-                  {sources.filter((s) => s.online).length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => sources.filter((s) => s.online).forEach((s) => void useLibrary.getState().rescan(s.id))}
-                      className="flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-text2 hover:bg-raised hover:text-text"
-                    >
-                      <RefreshCw size={14} /> Rescan all
-                    </button>
-                  )}
+      <Modal label="Settings" onClose={onClose} className="w-[620px] overflow-hidden">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
+          <h1 className="text-title font-semibold">Settings</h1>
+          <IconButton label="Close settings" onClick={onClose}>
+            <X />
+          </IconButton>
+        </header>
+        <div className="flex flex-col gap-7 overflow-y-auto px-6 py-5">
+          <section>
+            <SectionLabel className="pb-1">Appearance</SectionLabel>
+            <Row label="Theme">
+              <Segmented<ThemePref>
+                label="Theme"
+                value={prefs.theme}
+                onChange={(theme) => prefs.set({ theme })}
+                options={[
+                  { value: 'system', label: 'System' },
+                  { value: 'dark', label: 'Graphite dark' },
+                  { value: 'light', label: 'Graphite light' }
+                ]}
+              />
+            </Row>
+            <Row label="Accent">
+              <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
+                {ACCENT_ORDER.map((a) => (
                   <button
+                    key={a}
                     type="button"
-                    onClick={() => void chooseFolders()}
-                    className="flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-text2 hover:bg-raised hover:text-text"
-                  >
-                    <FolderPlus size={14} /> Add folder
-                  </button>
-                </div>
+                    role="radio"
+                    aria-checked={prefs.accent === a}
+                    aria-label={ACCENTS[a].label}
+                    title={ACCENTS[a].label}
+                    onClick={() => prefs.set({ accent: a })}
+                    className={cx(
+                      'h-7 w-7 rounded-full ring-offset-2 ring-offset-panel transition-shadow',
+                      prefs.accent === a ? 'ring-2 ring-text' : 'hover:ring-2 hover:ring-line2'
+                    )}
+                    style={{ background: accentSwatch(a) }}
+                  />
+                ))}
               </div>
-              <div className="flex flex-col divide-y divide-line rounded-xl border border-line">
-                {sources.length === 0 && <span className="px-4 py-3 text-ui text-text3">No folders yet.</span>}
-                {sources.map((s) => (
-                  <div key={s.id} className="flex flex-col">
-                    <div className="flex items-center gap-3 px-4 py-2.5">
-                      <HardDrive size={15} className={s.online ? 'text-text3' : 'text-text3 opacity-50'} />
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-body">{s.name}</span>
-                        <span className="truncate font-mono text-micro text-text3">{s.path}</span>
-                      </div>
-                      <span className="font-mono text-small text-text3 tabular">{s.online ? fmtCount(s.count) : 'Not connected'}</span>
-                      <IconButton
-                        label={`Choose folders to exclude in ${s.name}`}
-                        size={28}
-                        disabled={!s.online}
-                        onClick={() => setExcluding(s)}
-                      >
-                        <FolderMinus size={14} />
-                      </IconButton>
-                      <IconButton label={`Rescan ${s.name}`} size={28} onClick={() => void useLibrary.getState().rescan(s.id)}>
-                        <RefreshCw size={14} />
-                      </IconButton>
-                      <IconButton
-                        label={`Remove ${s.name} from library`}
-                        size={28}
-                        onClick={() => void useLibrary.getState().removeSource(s.id)}
-                      >
-                        <Trash2 size={14} />
-                      </IconButton>
+            </Row>
+            <Row label="Interface size" hint={`Or ${modKey}+ and ${modKey}− anywhere.`}>
+              <Segmented<number>
+                label="Interface size"
+                size="sm"
+                value={prefs.uiScale}
+                onChange={(uiScale) => prefs.set({ uiScale })}
+                options={SCALES.map((s) => ({ value: s, label: `${Math.round(s * 100)}%` }))}
+              />
+            </Row>
+            <Row label="Interface font" hint="Names, labels and menus." block>
+              <FontChoices
+                label="Interface font"
+                value={prefs.sansFont}
+                fonts={SANS_FONTS}
+                order={SANS_ORDER}
+                sample="Aa"
+                onChange={(sansFont) => prefs.set({ sansFont })}
+              />
+              <InstalledFontPicker
+                label="Interface font"
+                fonts={fonts}
+                value={prefs.sansInstalled}
+                active={prefs.sansFont === 'installed'}
+                fallback={SANS_FONTS.instrument.label}
+                onPick={(family) => prefs.set({ sansFont: 'installed', sansInstalled: family })}
+              />
+            </Row>
+            <Row label="Numbers font" hint="Tempos, keys, times and file paths." block>
+              <FontChoices
+                label="Numbers font"
+                value={prefs.monoFont}
+                fonts={MONO_FONTS}
+                order={MONO_ORDER}
+                sample="0:02.61"
+                onChange={(monoFont) => prefs.set({ monoFont })}
+              />
+              <InstalledFontPicker
+                label="Numbers font"
+                mono
+                fonts={fonts}
+                value={prefs.monoInstalled}
+                active={prefs.monoFont === 'installed'}
+                fallback={MONO_FONTS['geist-mono'].label}
+                onPick={(family) => prefs.set({ monoFont: 'installed', monoInstalled: family })}
+              />
+            </Row>
+            <Row
+              label="Tempos with two decimals"
+              hint="124.00 and 123.80 everywhere. Off, decimals show only when a tempo has them: 124, 123.8, 123.45."
+            >
+              <Switch checked={prefs.bpmFixed} onChange={(v) => prefs.set({ bpmFixed: v })} />
+            </Row>
+          </section>
+
+          <section>
+            <SectionLabel className="pb-1">Playback</SectionLabel>
+            <Row label="Play on select" hint="Preview a sample as soon as you select it.">
+              <Switch checked={prefs.autoplay} onChange={(v) => prefs.set({ autoplay: v })} />
+            </Row>
+            <Row label="Play next" hint="When a sample ends, the next one in the list plays. Loops play once while this is on.">
+              <Switch checked={prefs.playNext} onChange={setPlayNext} />
+            </Row>
+            <Row label="Loop loops" hint="Loops repeat until you stop them.">
+              <Switch checked={prefs.loopLoops} onChange={(v) => prefs.set({ loopLoops: v })} />
+            </Row>
+            <Row label="Loop one-shots">
+              <Switch checked={prefs.loopShots} onChange={(v) => prefs.set({ loopShots: v })} />
+            </Row>
+            <Row label="MIDI files play on" hint="The voice for a MIDI file's notes. Drum parts play one-shots from your library.">
+              <MidiSound />
+            </Row>
+            <Row label="Mini player stays on top" hint="Keeps the mini player above your DAW.">
+              <Switch checked={prefs.miniOnTop} onChange={(v) => useUi.getState().setOnTop(v)} />
+            </Row>
+            <Row label="Output" hint="Where previews play. Your DAW's output isn't affected.">
+              <Select
+                aria-label="Audio output"
+                value={devices?.current ?? ''}
+                onChange={async (e) => {
+                  const name = e.target.value || null
+                  await api.setOutputDevice(name)
+                  setDevices((d) => (d ? { ...d, current: name } : d))
+                }}
+                className="max-w-[260px]"
+              >
+                <option value="">System default</option>
+                {devices?.devices.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </Select>
+            </Row>
+          </section>
+
+          <MidiOutSection />
+
+          <section>
+            <div className="flex items-center justify-between pb-2">
+              <SectionLabel>Library folders</SectionLabel>
+              <div className="flex items-center gap-1">
+                {sources.filter((s) => s.online).length > 1 && (
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    onClick={() => sources.filter((s) => s.online).forEach((s) => void useLibrary.getState().rescan(s.id))}
+                  >
+                    <RefreshCw /> Rescan all
+                  </Button>
+                )}
+                <Button variant="subtle" size="sm" onClick={() => void chooseFolders()}>
+                  <FolderPlus /> Add folder…
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-col divide-y divide-line rounded-xl border border-line">
+              {sources.length === 0 && <span className="px-4 py-3 text-body text-text3">No folders yet.</span>}
+              {sources.map((s) => (
+                <div key={s.id} className="flex flex-col">
+                  <div className="flex items-center gap-3 px-4 py-2.5">
+                    <HardDrive size={15} className={s.online ? 'text-text3' : 'text-text3 opacity-50'} />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-body">{s.name}</span>
+                      <span className="truncate font-mono text-micro text-text3">{s.path}</span>
                     </div>
-                    {s.excluded.map((dir) => (
-                      <div key={dir} className="flex h-8 items-center gap-3 pr-4 pl-[43px]">
-                        <span className="shrink-0 text-small text-text3">Excluded</span>
-                        <span className="min-w-0 flex-1 truncate font-mono text-micro text-text2" title={dir}>
-                          {dir}
+                    <span className="font-mono text-small text-text3 tabular">{s.online ? fmtCount(s.count) : 'Not connected'}</span>
+                    <IconButton
+                      label={`Choose folders to exclude in ${s.name}`}
+                      size="sm"
+                      disabled={!s.online}
+                      onClick={() => setExcluding(s)}
+                    >
+                      <FolderMinus />
+                    </IconButton>
+                    <IconButton label={`Rescan ${s.name}`} size="sm" onClick={() => void useLibrary.getState().rescan(s.id)}>
+                      <RefreshCw />
+                    </IconButton>
+                    <IconButton
+                      label={`Remove ${s.name} from library`}
+                      size="sm"
+                      onClick={() => void useLibrary.getState().removeSource(s.id)}
+                    >
+                      <Trash2 />
+                    </IconButton>
+                  </div>
+                  {s.excluded.map((dir) => (
+                    <div key={dir} className="flex h-8 items-center gap-3 pr-4 pl-[43px]">
+                      <span className="shrink-0 text-small text-text3">Excluded</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-micro text-text2" title={dir}>
+                        {dir}
+                      </span>
+                      <Button variant="subtle" size="sm" onClick={() => void useLibrary.getState().setExcluded(s.id, dir, false)}>
+                        Include
+                      </Button>
+                    </div>
+                  ))}
+                  {s.excluded.length > 0 && <div className="h-1.5" />}
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-small text-text3">
+              Removing a folder only removes it from Saga; the files stay where they are. To leave out folders inside one of these, use its
+              exclude button, or right-click the folder in the sidebar.
+            </p>
+            <ExcludedNames />
+          </section>
+
+          <SavedSoundsSection />
+
+          <RecordingSection />
+
+          <UpdatesSection />
+
+          <SupportSection />
+
+          <section>
+            <SectionLabel className="pb-2">Keyboard</SectionLabel>
+            <div className="flex flex-col gap-4">
+              {SHORTCUTS.map(({ group, keys }) => (
+                <div key={group}>
+                  <div className="pb-1.5 text-small font-medium text-text3">{group}</div>
+                  <div className="grid grid-cols-2 gap-x-8 gap-y-2">
+                    {keys.map(([alternatives, what]) => (
+                      <div key={what} className="flex items-center justify-between gap-3 text-body">
+                        <span className="text-text2">{what}</span>
+                        <span className="flex shrink-0 gap-1">
+                          {alternatives.map((k) => (
+                            <Kbd key={k}>{k}</Kbd>
+                          ))}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => void useLibrary.getState().setExcluded(s.id, dir, false)}
-                          className="h-6 rounded-md px-2 text-small text-text2 hover:bg-raised hover:text-text"
-                        >
-                          Include
-                        </button>
                       </div>
                     ))}
-                    {s.excluded.length > 0 && <div className="h-1.5" />}
                   </div>
-                ))}
-              </div>
-              <p className="mt-2 text-small text-text3">
-                Removing a folder only removes it from Saga; the files stay where they are. To leave out folders inside one of these, use
-                its exclude button, or right-click the folder in the sidebar.
-              </p>
-              <ExcludedNames />
-            </section>
+                </div>
+              ))}
+            </div>
+          </section>
 
-            <SavedSoundsSection />
-
-            <RecordingSection />
-
-            <UpdatesSection />
-
-            <SupportSection />
-
-            <section>
-              <SectionLabel className="pb-2">Keyboard</SectionLabel>
-              <div className="flex flex-col gap-4">
-                {SHORTCUTS.map(({ group, keys }) => (
-                  <div key={group}>
-                    <div className="pb-1.5 text-small font-medium text-text3">{group}</div>
-                    <div className="grid grid-cols-2 gap-x-8 gap-y-2">
-                      {keys.map(([alternatives, what]) => (
-                        <div key={what} className="flex items-center justify-between gap-3 text-ui">
-                          <span className="text-text2">{what}</span>
-                          <span className="flex shrink-0 gap-1">
-                            {alternatives.map((k) => (
-                              <Kbd key={k}>{k}</Kbd>
-                            ))}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="flex justify-end">
-              <button
-                type="button"
-                onClick={resetSettings}
-                className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-ui text-text2 hover:bg-raised hover:text-text"
-              >
-                <RotateCcw size={14} /> Reset settings
-              </button>
-            </section>
-          </div>
+          <section className="flex justify-end">
+            <Button variant="subtle" onClick={resetSettings}>
+              <RotateCcw /> Reset settings
+            </Button>
+          </section>
         </div>
-      </div>
+      </Modal>
       {excluding && (
         <ExcludeFoldersDialog
           key={excluding.id}

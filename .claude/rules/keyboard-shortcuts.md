@@ -60,7 +60,7 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 | `[` `]` | row selected | `stepPitch(row, ±1)` (project.ts; follows the scale when scale lock is on) | README, Settings list, key popover text |
 | `S` | | `project.set({ sync: !sync })` | README, Settings list, ProjectControls title |
 | `K` | a project key is set | `project.set({ matchKey: !matchKey })` | README, Settings list, PreviewPanel title |
-| `T` | | `useTapTempo` → `project.set({ bpm })` | README, Settings list, ProjectControls and TempoTools titles |
+| `T` | | `tapTempo()` (ProjectControls; one run of taps shared with the Tap buttons) → `project.set({ bpm })` | README, Settings list, ProjectControls and TempoTools titles |
 
 ### Escape, first match wins
 cancel recording (`similar.recording`) → stop the Record panel's source when armed or recording, keeping the take
@@ -88,7 +88,7 @@ in the Settings list's "In the Lab" group and in the Progressions "Clear bar ⌫
 - Esc closes: Prompt, Confirm, Rename, AddFolders, ExcludeFolders, FilterPanel/FilterBar, Popover,
   Menu (capture phase), SettingsDialog (only when it's the only dialog open).
 - PreviewPanel tag input, TempoTools and Editor number inputs: `Enter` commits/blurs, `Esc` cancels.
-- Preview and mini player waveforms (`useSeekOrDrag` in PreviewPanel), when focused: `← →` seek a beat (`⇧` a
+- Preview and mini player waveforms (`useSeekOrDrag` in PlayerControls), when focused: `← →` seek a beat (`⇧` a
   bar; a twentieth or a quarter of a one-shot), `Home` back to where playback starts. They stop propagation, so the
   global `←` waits until the waveform loses focus; `↑ ↓` still browse.
 - Drag tile and mini player Drag button after a failed render: `Enter`/`Space` try again.

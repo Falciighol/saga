@@ -57,7 +57,7 @@ export function PitchClock({ pc, scale }: { pc: number; scale: Scale }) {
                 y={ly}
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="font-mono text-[11px]"
+                className="font-mono text-micro"
                 style={{ fill: root ? 'var(--text)' : 'var(--text2)', fontWeight: root ? 600 : 400 }}
               >
                 {names[i]}
@@ -70,12 +70,12 @@ export function PitchClock({ pc, scale }: { pc: number; scale: Scale }) {
         x={C}
         y={C - 8}
         textAnchor="middle"
-        className="text-[9.5px] font-semibold tracking-[0.06em] uppercase"
+        className="text-micro font-semibold tracking-[0.06em] uppercase"
         style={{ fill: 'var(--text3)' }}
       >
         Steps
       </text>
-      <text x={C} y={C + 9} textAnchor="middle" className="font-mono text-[11px]" style={{ fill: 'var(--text)' }}>
+      <text x={C} y={C + 9} textAnchor="middle" className="font-mono text-micro" style={{ fill: 'var(--text)' }}>
         {steps}
       </text>
     </svg>

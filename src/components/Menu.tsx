@@ -2,7 +2,7 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { isTextInput } from '../lib/platform'
-import { cx } from './ui'
+import { cx, floating } from './ui'
 
 export type MenuItem =
   | 'separator'
@@ -259,7 +259,7 @@ function MenuList({
       <div
         ref={ref}
         role="menu"
-        className="animate-pop fixed z-[70] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-line2 bg-panel p-1 shadow-pop"
+        className={cx(floating, 'animate-pop fixed z-[70] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain p-1')}
         style={{
           ...(box ? { left: box.rect.left, top: box.rect.top } : { left: 0, top: 0, visibility: 'hidden' }),
           minWidth: Math.max(180, minWidth && minWidth > 0 ? minWidth : 0),
@@ -280,7 +280,7 @@ function MenuList({
                 followPointer(e.currentTarget)
               }}
               onClick={back.onBack}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-ui font-medium whitespace-nowrap text-text2 hover:bg-raised hover:text-text focus-visible:bg-raised focus-visible:text-text"
+              className="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-body font-medium whitespace-nowrap text-text2 hover:bg-accent-soft hover:text-text focus-visible:bg-accent-soft focus-visible:text-text"
             >
               <span className="grid w-4 shrink-0 place-items-center">
                 <ChevronLeft size={14} />
@@ -294,7 +294,11 @@ function MenuList({
           if (item === 'separator') return <div key={i} className="mx-2 my-1 h-px bg-line" />
           if (item.heading) {
             return (
-              <div key={i} role="presentation" className="px-2.5 pt-2 pb-1 text-micro font-medium text-text3 first:pt-1">
+              <div
+                key={i}
+                role="presentation"
+                className="px-2 pt-2 pb-1 text-micro font-semibold tracking-[0.06em] text-text4 uppercase first:pt-1"
+              >
                 {item.label}
               </div>
             )
@@ -325,9 +329,9 @@ function MenuList({
                 else onDone()
               }}
               className={cx(
-                'flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-ui whitespace-nowrap hover:bg-raised focus-visible:bg-raised disabled:opacity-40',
-                item.danger ? 'text-[#E5705E]' : item.muted ? 'text-text2' : 'text-text',
-                sub?.index === i && 'bg-raised'
+                'flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-body whitespace-nowrap enabled:hover:bg-accent-soft focus-visible:bg-accent-soft disabled:opacity-40',
+                item.danger ? 'text-danger' : item.muted ? 'text-text2' : 'text-text',
+                sub?.index === i && 'bg-accent-soft'
               )}
             >
               <span className={cx('grid w-4 shrink-0 place-items-center text-text3', item.muted && !item.checked && 'opacity-55')}>
@@ -338,7 +342,7 @@ function MenuList({
               {(item.hint || item.aside) && (
                 <span
                   className={cx(
-                    'shrink-0 text-right font-mono text-micro text-text3',
+                    'shrink-0 text-right font-mono text-micro text-text4',
                     item.aside && 'min-w-5 group-focus-within/row:invisible group-hover/row:invisible'
                   )}
                 >

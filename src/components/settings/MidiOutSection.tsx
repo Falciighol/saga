@@ -1,4 +1,4 @@
-import { ChevronRight, Play } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { setMidiClock, setMidiOutput } from '../../lib/actions'
 import { api, errorMessage } from '../../lib/api'
@@ -6,23 +6,10 @@ import { isMac } from '../../lib/platform'
 import { clockSummary, useMidiClock } from '../../store/midiClock'
 import { channelLabel, OWN_PORT_NAME, useMidiOut } from '../../store/midiOut'
 import { toast } from '../../store/toasts'
-import { cx, SectionLabel, Switch } from '../ui'
-
-function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-6 py-2.5">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-body">{label}</span>
-        {hint && <span className="text-small text-pretty text-text3">{hint}</span>}
-      </div>
-      {children}
-    </div>
-  )
-}
+import { Button, cx, DisclosureIcon, SectionLabel, Select, Switch } from '../ui'
+import { Row } from './Row'
 
 const CHANNELS = Array.from({ length: 16 }, (_, i) => i + 1)
-
-const SELECT = 'h-8 max-w-[260px] rounded-lg border border-line2 bg-raised px-2 text-ui text-text outline-none disabled:opacity-50'
 
 /**
  * Settings › MIDI out: MIDI files sent to your DAW's selected track instead of played on Saga's sounds, and the project
@@ -56,13 +43,13 @@ export function MidiOutSection() {
             : "Windows can't make a port for Saga. Make one with loopMIDI, then pick it here and as a MIDI input in your DAW."
         }
       >
-        <select
+        <Select
           aria-label="MIDI port"
           disabled={!output}
           value={output?.port ?? ''}
           onFocus={() => void useMidiOut.getState().load()}
           onChange={(e) => void setMidiOutput({ port: e.target.value || null })}
-          className={SELECT}
+          className="max-w-[260px]"
         >
           {ownPort ? (
             <option value="">{OWN_PORT_NAME} (made by Saga)</option>
@@ -79,18 +66,18 @@ export function MidiOutSection() {
               {p}
             </option>
           ))}
-        </select>
+        </Select>
       </Row>
       <Row
         label="Channel"
         hint="Channel 1 suits most DAW tracks and synths. The file's own channels keep a drum part on channel 10, for a General MIDI synth."
       >
-        <select
+        <Select
           aria-label="MIDI channel"
           disabled={!output}
           value={output?.channel ?? ''}
           onChange={(e) => void setMidiOutput({ channel: e.target.value ? Number(e.target.value) : null })}
-          className={SELECT}
+          className="max-w-[260px]"
         >
           <option value="">{channelLabel(null)}</option>
           {CHANNELS.map((c) => (
@@ -98,17 +85,12 @@ export function MidiOutSection() {
               {channelLabel(c)}
             </option>
           ))}
-        </select>
+        </Select>
       </Row>
       <Row label="Check it" hint="Plays a C major chord through the port. You should hear it on your DAW's selected track.">
-        <button
-          type="button"
-          disabled={!output?.enabled}
-          onClick={() => api.testMidiOutput().catch((e) => toast(errorMessage(e)))}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line2 bg-raised px-3 text-ui text-text hover:bg-raised2 disabled:opacity-50"
-        >
-          <Play size={14} /> Play a chord
-        </button>
+        <Button disabled={!output?.enabled} onClick={() => api.testMidiOutput().catch((e) => toast(errorMessage(e)))}>
+          <Play /> Play a chord
+        </Button>
       </Row>
       <FollowTempo />
     </section>
@@ -139,13 +121,13 @@ function FollowTempo() {
             : 'Make a second port with loopMIDI, just for clock. Pick it here, and send clock to it as below.'
         }
       >
-        <select
+        <Select
           aria-label="MIDI clock port"
           disabled={!clock}
           value={clock?.port ?? ''}
           onFocus={() => void useMidiClock.getState().load()}
           onChange={(e) => void setMidiClock({ port: e.target.value || null })}
-          className={SELECT}
+          className="max-w-[260px]"
         >
           {ownPort ? (
             <option value="">{OWN_PORT_NAME} (made by Saga)</option>
@@ -162,7 +144,7 @@ function FollowTempo() {
               {p}
             </option>
           ))}
-        </select>
+        </Select>
       </Row>
       <ClockSetup port={ownPort ? OWN_PORT_NAME : (clock?.port ?? 'your loopMIDI port')} />
     </>
@@ -208,7 +190,9 @@ function ClockSetup({ port }: { port: string }) {
         onClick={() => setOpen(!open)}
         className="-ml-1.5 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-small text-text2 hover:bg-raised hover:text-text"
       >
-        <ChevronRight size={14} aria-hidden="true" className={cx('text-text3 transition-transform duration-150', open && 'rotate-90')} />
+        <span className="text-text3">
+          <DisclosureIcon open={open} />
+        </span>
         How to send clock from your DAW
       </button>
       {open && (

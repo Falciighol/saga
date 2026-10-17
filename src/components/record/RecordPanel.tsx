@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { fmtTake } from '../../lib/format'
 import { usePrefs } from '../../store/prefs'
 import { useRecord } from '../../store/record'
-import { cx, IconButton } from '../ui'
+import { Button, cx, IconButton } from '../ui'
 import { RecordButton, SourceButton, TakeOptionsControls } from './controls'
 import { FirstRun, Stage, StageProblem, StateLabel } from './Stage'
 import { LatestTake, RetentionNote, TakeList, TakesHeader, useVisibleTakes } from './Takes'
@@ -19,14 +19,14 @@ export function RecordPanel() {
     <aside
       aria-label="Record"
       className={cx(
-        'flex w-[340px] shrink-0 flex-col border-l border-line bg-panel',
+        'flex w-[340px] shrink-0 flex-col border-l border-line bg-chrome',
         'max-[1100px]:absolute max-[1100px]:inset-y-0 max-[1100px]:right-0 max-[1100px]:z-20 max-[1100px]:shadow-pop'
       )}
     >
       <header className="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
         <h2 className="m-0 text-title font-semibold">Record</h2>
-        <IconButton label="Close (Esc)" size={28} onClick={() => useRecord.getState().setOpen(false)}>
-          <X size={15} />
+        <IconButton label="Close (Esc)" size="sm" onClick={() => useRecord.getState().setOpen(false)}>
+          <X />
         </IconButton>
       </header>
       <div className="flex shrink-0 flex-col gap-3 px-4 pb-4">
@@ -63,7 +63,7 @@ export function MiniRecord() {
   const count = useVisibleTakes().length
   return (
     <>
-      <section aria-label="Record" className="flex shrink-0 flex-col gap-2 border-b border-line bg-panel px-3 py-2.5">
+      <section aria-label="Record" className="flex shrink-0 flex-col gap-2 border-b border-line bg-chrome px-3 py-2.5">
         <div className="flex items-center gap-2.5">
           <RecordButton size={34} />
           <div className="min-w-0 flex-1">
@@ -82,19 +82,16 @@ export function MiniRecord() {
         <div className="flex items-center gap-2">
           <SourceButton compact />
           <div className="flex-1" />
-          <button
-            type="button"
+          <Button
+            variant="subtle"
+            size="sm"
             aria-pressed={miniTakes}
             title={miniTakes ? 'Back to the samples' : 'Show all your takes in place of the samples'}
             onClick={() => useRecord.getState().setMiniTakes(!miniTakes)}
-            className={cx(
-              'flex h-7 items-center gap-1.5 rounded-md px-2 text-small',
-              miniTakes ? 'bg-raised2 text-accent-ink' : 'text-text2 hover:bg-raised hover:text-text'
-            )}
           >
             Takes
             <span className="font-mono text-micro tabular">{count}</span>
-          </button>
+          </Button>
         </div>
         {!source && <p className="m-0 text-small text-text3">Pick what to record, then press R.</p>}
       </section>

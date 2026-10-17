@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ChevronDown, Plus, Shuffle, X } from 'lucide-react'
+import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ChevronDown, Plus, Shuffle } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { fmtCount } from '../lib/format'
 import { keyFilterLabel } from '../lib/keys'
@@ -7,9 +7,10 @@ import { modKey } from '../lib/platform'
 import type { SortKey } from '../lib/types'
 import { activeFilterCount, firstDesc, useBrowse } from '../store/browse'
 import { createdLabel } from './CreatedFilter'
+import { FilterPill } from './FilterPill'
 import { FilterPanel, lengthLabel, tempoLabel } from './FilterPanel'
 import { openMenuBelow, type MenuItem } from './Menu'
-import { cx, Divider, IconButton } from './ui'
+import { Button, cx, Divider, IconButton } from './ui'
 import { ViewToggle } from './ViewToggle'
 
 /** The sort orders, grouped as the menu shows them. A directional one names its two directions in its own words. */
@@ -28,45 +29,6 @@ const SORTS: { key: SortKey; label: string; group?: string; dir?: [up: string, d
 
 /** Which part of the filter panel each pill opens at. */
 type Section = 'tempo' | 'length' | 'audio' | 'key' | 'tags' | 'created'
-
-function Pill({
-  label,
-  value,
-  removeLabel = `Remove ${label.toLowerCase()} filter`,
-  onOpen,
-  onRemove
-}: {
-  label: string
-  value: ReactNode
-  removeLabel?: string
-  onOpen: () => void
-  onRemove: () => void
-}) {
-  // The label is text2 rather than text3: on the pill's raised fill text3 falls just under 4.5:1 in the light theme.
-  return (
-    <span className="flex h-7 shrink-0 items-center rounded-md bg-raised text-ui">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={onOpen}
-        className="flex h-7 items-center gap-1.5 rounded-l-md pr-1.5 pl-2.5 hover:bg-raised2"
-      >
-        <span className="text-text2">{label}</span>
-        {/* A long tag or a list of every format stops at a readable width; the full value shows on hover. */}
-        <span className="max-w-48 truncate text-text">{value}</span>
-      </button>
-      <button
-        type="button"
-        data-remove
-        aria-label={removeLabel}
-        onClick={onRemove}
-        className="grid h-7 w-6 place-items-center rounded-r-md text-text3 hover:bg-raised2 hover:text-text"
-      >
-        <X size={12} strokeWidth={2.25} />
-      </button>
-    </span>
-  )
-}
 
 /** Space between the bar's items (`gap-2`), counted when working out whether the pills fit beside the controls. */
 const GAP = 8
@@ -212,37 +174,40 @@ export function FilterBar() {
   const tempo = tempoLabel(f)
   if (tempo)
     pills.push(
-      <Pill
+      <FilterPill
         key="bpm"
         label="Tempo"
-        value={
-          <span className="font-mono text-small">
-            {tempo}
-            {f.halfDouble ? ' ×½×2' : ''}
-          </span>
-        }
+        mono
+        value={`${tempo}${f.halfDouble ? ' ×½×2' : ''}`}
         onOpen={() => show('tempo')}
         onRemove={() => setFilters({ bpmMin: null, bpmMax: null, halfDouble: false })}
       />
     )
   if (f.key)
     pills.push(
-      <Pill key="key" label="Key" value={keyFilterLabel(f.key)} onOpen={() => show('key')} onRemove={() => setFilters({ key: null })} />
+      <FilterPill
+        key="key"
+        label="Key"
+        value={keyFilterLabel(f.key)}
+        onOpen={() => show('key')}
+        onRemove={() => setFilters({ key: null })}
+      />
     )
   const length = lengthLabel(f)
   if (length)
     pills.push(
-      <Pill
+      <FilterPill
         key="len"
         label="Length"
-        value={<span className="font-mono text-small">{length}</span>}
+        mono
+        value={length}
         onOpen={() => show('length')}
         onRemove={() => setFilters({ durMin: null, durMax: null })}
       />
     )
   if (f.formats.length)
     pills.push(
-      <Pill
+      <FilterPill
         key="fmt"
         label="Format"
         value={f.formats.map((x) => x.toUpperCase()).join(', ')}
@@ -252,7 +217,7 @@ export function FilterBar() {
     )
   if (f.channels)
     pills.push(
-      <Pill
+      <FilterPill
         key="ch"
         label="Channels"
         value={f.channels === 1 ? 'Mono' : 'Stereo'}
@@ -262,7 +227,7 @@ export function FilterBar() {
     )
   if (f.sampleRates.length)
     pills.push(
-      <Pill
+      <FilterPill
         key="sr"
         label="Rate"
         value={f.sampleRates.map((r) => `${r / 1000}k`).join(', ')}
@@ -273,7 +238,7 @@ export function FilterBar() {
   const created = createdLabel(f)
   if (created)
     pills.push(
-      <Pill
+      <FilterPill
         key="created"
         label="Created"
         value={created}
@@ -283,7 +248,7 @@ export function FilterBar() {
     )
   for (const t of f.tags)
     pills.push(
-      <Pill
+      <FilterPill
         key={`t-${t}`}
         label="Tag"
         value={t}
@@ -294,7 +259,7 @@ export function FilterBar() {
     )
   for (const t of f.excludeTags)
     pills.push(
-      <Pill
+      <FilterPill
         key={`x-${t}`}
         label="Without"
         value={t}
@@ -369,25 +334,22 @@ export function FilterBar() {
   })
 
   return (
-    <div ref={barRef} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+    <div ref={barRef} className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-2.5">
       <span data-fixed className="relative flex shrink-0">
-        <button
+        <Button
           ref={filterButton}
-          type="button"
+          size="sm"
           title={`Filters (${modKey}⇧F)`}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           onClick={() => (open ? close(false) : show())}
-          className={cx(
-            'flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-dashed px-2.5 text-ui transition-colors',
-            open ? 'border-accent text-text' : 'border-line2 text-text2 hover:text-text'
-          )}
+          className="border-dashed"
         >
-          <Plus size={13} strokeWidth={2} />
+          <Plus strokeWidth={2} />
           <span className="@max-[440px]:sr-only">Filters</span>
           {n > 0 && <span className="rounded bg-accent-soft px-1 font-mono text-micro text-accent-ink">{n}</span>}
-        </button>
+        </Button>
         {open && (
           <>
             <div className="fixed inset-0 z-30" onMouseDown={() => close(false)} />
@@ -405,14 +367,9 @@ export function FilterBar() {
               {pills}
             </PillRow>
           )}
-          <button
-            type="button"
-            data-fixed
-            onClick={clearFilters}
-            className="h-7 shrink-0 px-1.5 text-ui whitespace-nowrap text-text3 hover:text-text"
-          >
+          <Button variant="subtle" size="sm" data-fixed onClick={clearFilters}>
             Clear<span className="@max-[440px]:sr-only"> filters</span>
-          </button>
+          </Button>
         </div>
       )}
 
@@ -431,30 +388,21 @@ export function FilterBar() {
           )}
         </span>
         <Divider className="@max-[400px]:hidden" />
-        <button
-          type="button"
-          aria-haspopup="menu"
-          onClick={(e) => sortMenu(e.currentTarget)}
-          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ui hover:bg-raised"
-        >
-          <ArrowDownWideNarrow size={15} strokeWidth={1.75} className="hidden text-text2 @max-[540px]:block" />
+        <Button variant="subtle" size="sm" aria-haspopup="menu" onClick={(e) => sortMenu(e.currentTarget)}>
+          <ArrowDownWideNarrow strokeWidth={1.75} className="hidden @max-[540px]:block" />
           <span className="text-text3 @max-[740px]:sr-only">Sort</span>
-          <span className="@max-[540px]:sr-only">{current.label}</span>
+          <span className="text-text @max-[540px]:sr-only">{current.label}</span>
           {current.dir && (
             <>
-              {desc ? (
-                <ArrowDown size={12} className="text-text3 @max-[540px]:hidden" />
-              ) : (
-                <ArrowUp size={12} className="text-text3 @max-[540px]:hidden" />
-              )}
+              {desc ? <ArrowDown className="text-text3 @max-[540px]:hidden" /> : <ArrowUp className="text-text3 @max-[540px]:hidden" />}
               <span className="sr-only">, {current.dir[desc ? 1 : 0]}</span>
             </>
           )}
-          <ChevronDown size={12} strokeWidth={2.25} className="text-text3" />
-        </button>
+          <ChevronDown strokeWidth={2.25} className="text-text3" />
+        </Button>
         {/* Not a toggle: pressing it again deals a new order, and the Sort menu leaves shuffled. */}
-        <IconButton label={sort === 'random' ? 'Shuffle again' : 'Shuffle results'} size={28} active={sort === 'random'} onClick={shuffle}>
-          <Shuffle size={15} strokeWidth={1.75} />
+        <IconButton label={sort === 'random' ? 'Shuffle again' : 'Shuffle results'} size="sm" active={sort === 'random'} onClick={shuffle}>
+          <Shuffle strokeWidth={1.75} />
         </IconButton>
         <Divider />
         <ViewToggle />

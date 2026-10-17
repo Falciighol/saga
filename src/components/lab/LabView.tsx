@@ -17,8 +17,7 @@ import {
 } from '../../store/lab'
 import { openContextMenu } from '../Menu'
 import { usePrompt } from '../Prompt'
-import { cx, IconButton, SectionLabel } from '../ui'
-import { ScaleIcon } from '../ViewToggle'
+import { cx, IconButton, NavItem, ScaleIcon, SectionLabel } from '../ui'
 import { KeyFinder } from './KeyFinder'
 import { Progressions } from './Progressions'
 import { ScaleExplorer } from './ScaleExplorer'
@@ -99,33 +98,6 @@ const TOOLS: { id: LabTool; label: string; icon: ReactNode; hint: string; about:
   }
 ]
 
-function RailButton({
-  on,
-  onClick,
-  onContextMenu,
-  children
-}: {
-  on: boolean
-  onClick: () => void
-  onContextMenu?: (e: React.MouseEvent) => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-current={on ? 'page' : undefined}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      className={cx(
-        'flex h-[30px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-body transition-colors',
-        on ? 'bg-raised2 text-text' : 'text-text2 hover:bg-raised hover:text-text'
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
 function ideaMenu(e: React.MouseEvent, id: string) {
   const idea = useLab.getState().ideas.find((i) => i.id === id)
   if (!idea) return
@@ -166,35 +138,41 @@ export function LabView() {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <nav aria-label="Lab" className="flex w-[232px] shrink-0 flex-col border-r border-line bg-panel">
-        <div className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-2.5 py-3.5">
+      <nav aria-label="Lab" className="flex w-[232px] shrink-0 flex-col border-r border-line bg-chrome">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5 py-3.5">
           <div className="flex flex-col gap-px">
             <SectionLabel className="px-2.5 pb-1.5">Lab</SectionLabel>
             {TOOLS.map((t) => (
-              <RailButton key={t.id} on={t.id === tool} onClick={() => useLab.getState().set({ tool: t.id })}>
-                <span className="grid w-4 shrink-0 place-items-center text-text3">{t.icon}</span>
-                <span className="min-w-0 flex-1 truncate">{t.label}</span>
-                {t.id === 'scales' && <span className="font-mono text-micro text-text3 tabular">{SCALES.length}</span>}
-              </RailButton>
+              <NavItem
+                key={t.id}
+                icon={t.icon}
+                count={t.id === 'scales' ? SCALES.length : undefined}
+                active={t.id === tool}
+                aria-current={t.id === tool ? 'page' : undefined}
+                onClick={() => useLab.getState().set({ tool: t.id })}
+              >
+                {t.label}
+              </NavItem>
             ))}
           </div>
 
           <div className="flex flex-col gap-px">
             <div className="flex items-center justify-between pr-1 pb-0.5 pl-2.5">
               <SectionLabel>Saved</SectionLabel>
-              <IconButton label="New progression" size={22} onClick={newSketch}>
-                <Plus size={14} />
+              <IconButton label="New progression" size="xs" onClick={newSketch}>
+                <Plus />
               </IconButton>
             </div>
             {ideas.length === 0 ? (
-              <p className="px-2.5 text-micro leading-snug text-text3">Save a progression to keep it here.</p>
+              <p className="px-2.5 text-small text-text3">Save a progression to keep it here.</p>
             ) : (
               ideas.map((idea) => {
                 const first = idea.sketch.bars.find(Boolean)
                 return (
-                  <RailButton
+                  <NavItem
                     key={idea.id}
-                    on={tool === 'progressions' && idea.id === ideaId}
+                    active={tool === 'progressions' && idea.id === ideaId}
+                    aria-current={tool === 'progressions' && idea.id === ideaId ? 'page' : undefined}
                     onClick={() => openIdea(idea.id)}
                     onContextMenu={(e) => ideaMenu(e, idea.id)}
                   >
@@ -207,8 +185,8 @@ export function LabView() {
                     >
                       {idea.sketch.name}
                     </span>
-                    <span className="shrink-0 font-mono text-micro text-text3 tabular">{idea.sketch.length} bars</span>
-                  </RailButton>
+                    <span className="shrink-0 font-mono text-small text-text4 tabular">{idea.sketch.length} bars</span>
+                  </NavItem>
                 )
               })
             )}
@@ -219,28 +197,18 @@ export function LabView() {
             {PRESETS.map((p) => {
               const on = p.id === preset
               return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => pickPreset(p.id)}
-                  className={cx(
-                    'flex h-[30px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-body transition-colors',
-                    on ? 'bg-raised2 text-text' : 'text-text2 hover:bg-raised hover:text-text'
-                  )}
-                >
+                <NavItem key={p.id} role="radio" aria-checked={on} active={on} onClick={() => pickPreset(p.id)}>
                   <span className="grid w-4 shrink-0 place-items-center">
                     <span className={cx('h-2 w-2 rounded-full', on ? 'bg-accent' : 'border border-text3')} />
                   </span>
                   <span className="min-w-0 flex-1 truncate">{p.label}</span>
-                  <span className="truncate text-micro text-text3">{p.hint}</span>
-                </button>
+                  <span className="truncate text-small text-text4">{p.hint}</span>
+                </NavItem>
               )
             })}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-1.5 border-t border-line px-5 pt-3 pb-3.5 text-micro text-text3">
+        <div className="flex shrink-0 flex-col gap-1.5 border-t border-line px-5 pt-3 pb-3.5 text-small text-text3">
           <span className="text-small text-text2">{current.about}</span>
           <span>{current.hint}</span>
         </div>

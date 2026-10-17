@@ -1,0 +1,80 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:43:00.800Z",
+        "reason": "Claude: specimen window mock clips like an app window; its only positioned child (the playhead) sits inside the waveform well"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.382Z",
+        "reason": "Claude: remaining hits are app chrome — tab underline sits on its rule by design, toolbar meets the window frame, the dialog demo stage is filled by its backdrop; real row/card insets were fixed"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.399Z",
+        "reason": "Claude: Saga's shipped light ground (#F2F1ED in src/lib/theme.ts) — the system keeps Saga's existing warm paper on purpose"
+      },
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.416Z",
+        "reason": "Claude: Saga's shipped default font (SANS_FONTS.instrument in src/lib/fonts.ts)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.433Z",
+        "reason": "Claude: Saga's shipped mono (--mono in src/index.css), used for values only"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.450Z",
+        "reason": "Claude: the recording indicator is the system's single sanctioned pulse; it signals live recording literally"
+      },
+      {
+        "rule": "gpt-thin-border-wide-shadow",
+        "value": "*",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.467Z",
+        "reason": "Claude: overlay recipe — in dark mode the hairline defines the edge where the shadow can't; Saga's current --shadow already pairs a 1px ring with a 48px blur"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "design/saga-design-system/components.html"
+        ],
+        "createdAt": "2026-10-17T16:46:50.483Z",
+        "reason": "Claude: the preview card sits inside the specimen's window mock (a frame, not a card)"
+      }
+    ]
+  }
+}

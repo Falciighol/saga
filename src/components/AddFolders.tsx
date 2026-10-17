@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import type { FolderCandidate } from '../lib/types'
 import { useLibrary } from '../store/library'
 import { FolderChecklist, keyOf, offIn } from './FolderChecklist'
+import { Button, Modal, ModalFooter, ModalHeader } from './ui'
 
 interface AddFoldersState {
   candidates: FolderCandidate[] | null
@@ -54,47 +55,31 @@ function AddFoldersDialog({ candidates, onClose }: { candidates: FolderCandidate
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={onClose}>
-      <form
-        role="dialog"
-        aria-label="Add to your library"
-        className="animate-pop flex max-h-[80vh] w-[520px] flex-col rounded-2xl border border-line2 bg-panel p-5 shadow-pop"
-        onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (chosen.length) submit()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            onClose()
-          }
-        }}
-      >
-        <div className="flex flex-col gap-1.5">
-          <span className="text-title font-semibold">Add to your library</span>
-          <span className="text-ui text-pretty text-text2">
-            Untick any folders you'd rather leave out. You can change this later from the sidebar or Settings.
-          </span>
-        </div>
-        <div className="mt-4 -mx-1.5 flex min-h-0 flex-col overflow-y-auto">
-          <FolderChecklist roots={candidates} off={off} setOff={setOff} />
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="h-8 rounded-lg px-3 text-ui text-text2 hover:bg-raised">
-            Cancel
-          </button>
-          <button
-            ref={add}
-            type="submit"
-            disabled={chosen.length === 0}
-            className="h-8 rounded-lg bg-accent px-3.5 text-ui font-semibold text-on-accent disabled:opacity-40"
-          >
-            Add {chosen.length === 1 ? 'folder' : `${chosen.length} folders`}
-          </button>
-        </div>
-      </form>
-    </div>
+    <Modal
+      as="form"
+      label="Add to your library"
+      onClose={onClose}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (chosen.length) submit()
+      }}
+      className="w-[520px] p-5"
+    >
+      <ModalHeader title="Add to your library">
+        Untick any folders you'd rather leave out. You can change this later from the sidebar or Settings.
+      </ModalHeader>
+      <div className="mt-4 -mx-1.5 flex min-h-0 flex-col overflow-y-auto">
+        <FolderChecklist roots={candidates} off={off} setOff={setOff} />
+      </div>
+      <ModalFooter className="mt-4">
+        <Button variant="subtle" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button ref={add} type="submit" variant="primary" disabled={chosen.length === 0}>
+          Add {chosen.length === 1 ? 'folder' : `${chosen.length} folders`}
+        </Button>
+      </ModalFooter>
+    </Modal>
   )
 }
 

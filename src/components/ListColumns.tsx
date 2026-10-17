@@ -28,7 +28,7 @@ import { openContextMenu, openMenuBelow, useMenu, type MenuItem } from './Menu'
 
 /** "Tempo (BPM)" → "tempo (BPM)", for a column's name mid-sentence. */
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
-import { cx, IconButton } from './ui'
+import { cx, IconButton, Tag } from './ui'
 import { MiniRoll, MiniWave } from './Waveforms'
 
 /** How a sample's key sits with the project key, or with the key filter when one is set. */
@@ -98,8 +98,8 @@ export function keyFitText(f: KeyFit): string {
 
 /** The colour of the word after a key: strongest for the same notes, quiet for a key that needs moving. */
 export const KEY_FIT_TONE: Record<KeyFit['fit'], string> = {
-  in: 'text-accent-ink',
-  relative: 'text-accent-ink',
+  in: 'text-success',
+  relative: 'text-success',
   fits: 'text-text2',
   off: 'text-text3'
 }
@@ -107,7 +107,7 @@ export const KEY_FIT_TONE: Record<KeyFit['fit'], string> = {
 // Read out as "none" rather than "em dash".
 const dash = (
   <>
-    <span aria-hidden="true" className="text-text3">
+    <span aria-hidden="true" className="text-text4">
       —
     </span>
     <span className="sr-only">none</span>
@@ -120,7 +120,7 @@ function pending(row: SampleRow): ReactNode {
   if (row.status !== 0) return null
   return (
     <>
-      <span aria-hidden="true" className="animate-soft-pulse text-text3">
+      <span aria-hidden="true" className="animate-soft-pulse text-text4">
         …
       </span>
       <span className="sr-only">not known yet</span>
@@ -150,10 +150,10 @@ const CELLS: Record<
     className: 'relative',
     render: (row, ctx, width) =>
       row.status === 2 ? (
-        <span className="block text-center text-micro text-text3">Can't read this file</span>
+        <span className="block text-center text-small text-text3">Can't read this file</span>
       ) : row.kind === 'midi' ? (
         row.status === 1 && !row.roll ? (
-          <span className="block text-center text-micro text-text3">No notes</span>
+          <span className="block text-center text-small text-text3">No notes</span>
         ) : (
           <MiniRoll row={row} width={width} height={28} emphasized={ctx.selected} />
         )
@@ -161,7 +161,7 @@ const CELLS: Record<
         <MiniWave peaks={row.peaks} width={width} height={28} sampleId={row.id} emphasized={ctx.selected} />
       )
   },
-  category: { className: 'truncate text-ui text-text2', render: (row) => row.category ?? dash },
+  category: { className: 'truncate text-body text-text2', render: (row) => row.category ?? dash },
   bpm: {
     className: mono,
     title: (row) => (hasTempo(row) ? sourceHint('Tempo', row.bpmSource, row.kind === 'midi') : undefined),
@@ -204,9 +204,7 @@ const CELLS: Record<
     render: (row) => (
       <>
         {row.tags.slice(0, 2).map((t) => (
-          <span key={t} className="flex h-5 min-w-0 items-center rounded bg-raised2 px-[7px] text-micro text-text2">
-            <span className="truncate">{t}</span>
-          </span>
+          <Tag key={t}>{t}</Tag>
         ))}
         {row.tags.length > 2 && (
           <span className="shrink-0 font-mono text-micro text-text3">
@@ -221,7 +219,7 @@ const CELLS: Record<
   format: { className: mono, render: (row) => row.ext.toUpperCase() },
   rate: { className: mono, render: (row) => fmtRate(row.sampleRate) || dash },
   bits: { className: mono, render: (row) => (row.bitDepth ? `${row.bitDepth}-bit` : dash) },
-  channels: { className: 'truncate text-ui text-text2', render: (row) => fmtChannels(row.channels) || dash },
+  channels: { className: 'truncate text-body text-text2', render: (row) => fmtChannels(row.channels) || dash },
   loudness: { className: mono, render: (row) => fmtDb(row.loudness, 'LUFS') || dash },
   plays: { className: mono, render: (row) => (row.playCount ? row.playCount.toLocaleString('en-US') : dash) }
 }
@@ -310,11 +308,7 @@ function SortHeader({
       title={movable ? MOVE_HINT : undefined}
       aria-keyshortcuts={movable ? TITLE_KEYS : 'Shift+F10'}
       onClick={() => setSort(sortKey, on ? !desc : firstDesc(sortKey))}
-      className={cx(
-        'flex w-full min-w-0 items-center gap-1 uppercase hover:text-text2',
-        on && 'text-text2',
-        align === 'right' && 'justify-end'
-      )}
+      className={cx('flex w-full min-w-0 items-center gap-1 hover:text-text', on && 'text-text2', align === 'right' && 'justify-end')}
     >
       <span className="truncate">{label}</span>
       {on && (desc ? <ArrowDown size={11} className="shrink-0" /> : <ArrowUp size={11} className="shrink-0" />)}
@@ -422,7 +416,7 @@ export function ListHeader({ columns, minWidth, overflowing }: { columns: Column
     <div
       ref={box}
       className={cx(
-        'sticky top-0 z-10 flex h-8 shrink-0 items-center gap-1 border-b border-line bg-bg px-4 text-micro font-medium tracking-[0.05em] text-text3 select-none',
+        'sticky top-0 z-10 flex h-8 shrink-0 items-center gap-1 border-b border-line bg-panel px-4 text-small font-medium text-text4 select-none',
         drag && 'cursor-grabbing'
       )}
       style={{ minWidth }}
@@ -466,7 +460,7 @@ export function ListHeader({ columns, minWidth, overflowing }: { columns: Column
                 aria-keyshortcuts={TITLE_KEYS}
                 title={MOVE_HINT}
                 onClick={(e) => e.detail === 0 && openMenuBelow(e.currentTarget, () => columnsMenu(c.id))}
-                className={cx('flex w-full min-w-0 items-center uppercase', c.align === 'right' && 'justify-end')}
+                className={cx('flex w-full min-w-0 items-center hover:text-text', c.align === 'right' && 'justify-end')}
               >
                 <span className="truncate">{c.id === 'waveform' && midiTab ? 'Notes' : c.header}</span>
               </button>
@@ -476,20 +470,20 @@ export function ListHeader({ columns, minWidth, overflowing }: { columns: Column
       </div>
       {/* Stays in reach when the list scrolls sideways. Its right padding stands in for the header's own, so it
           lines up with the rows' drag grip. */}
-      <span className="sticky right-0 -mr-4 flex shrink-0 bg-bg pr-4">
+      <span className="sticky right-0 -mr-4 flex shrink-0 bg-panel pr-4">
         {overflowing && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-full w-6 bg-linear-to-r from-transparent to-bg"
+            className="pointer-events-none absolute inset-y-0 right-full w-6 bg-linear-to-r from-transparent to-panel"
           />
         )}
         <IconButton
           label="Choose columns"
           aria-haspopup="menu"
-          size={28}
+          size="sm"
           onClick={(e) => openMenuBelow(e.currentTarget, () => columnsMenu(), 'right')}
         >
-          <Columns3 size={14} />
+          <Columns3 />
         </IconButton>
       </span>
       {drag && (

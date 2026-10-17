@@ -1,4 +1,4 @@
-import { PictureInPicture2, Search, Settings2, X } from 'lucide-react'
+import { PictureInPicture2, Settings2 } from 'lucide-react'
 import { forwardRef, useId } from 'react'
 import { fmtCount } from '../lib/format'
 import { isMac, isWindows, modKey } from '../lib/platform'
@@ -7,7 +7,7 @@ import { useLibrary } from '../store/library'
 import { useUi } from '../store/ui'
 import { ProjectControls } from './ProjectControls'
 import { RecordToggle } from './record/RecordPanel'
-import { cx, Divider, IconButton, Kbd } from './ui'
+import { cx, Divider, IconButton, SearchField } from './ui'
 import { UpdateIndicator } from './UpdateIndicator'
 import { WindowControls } from './WindowControls'
 
@@ -41,54 +41,37 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
   return (
     <header
       data-tauri-drag-region
-      className={cx('flex h-12 shrink-0 items-center gap-3.5 border-b border-line bg-panel', isWindows ? 'pr-0' : 'pr-4')}
+      className={cx('flex h-12 shrink-0 items-center gap-2 border-b border-line bg-chrome', isWindows ? 'pr-0' : 'pr-3')}
     >
       <div data-tauri-drag-region className="flex w-58 shrink-0 items-center gap-2.5" style={{ paddingLeft: isMac ? 90 : 16 }}>
         <Logo size={22} />
-        <span data-tauri-drag-region className="accent-gradient-text text-[16px] font-semibold tracking-[-0.01em]">
+        <span data-tauri-drag-region className="accent-gradient-text text-title font-semibold tracking-[-0.01em]">
           Saga
         </span>
       </div>
-      <label className="flex h-8 max-w-[640px] min-w-0 flex-1 items-center gap-2.5 rounded-lg bg-raised pr-2 pl-3 text-text3 focus-within:ring-1 focus-within:ring-line2">
-        <Search size={15} strokeWidth={2} aria-hidden="true" />
-        <input
-          ref={searchRef}
-          type="text"
-          spellCheck={false}
-          autoCorrect="off"
-          aria-label="Search samples"
-          placeholder={total ? `Search ${fmtCount(total)} samples — try “dusty kick” or bpm:120-128` : 'Search samples'}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text3"
-        />
-        {text ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setText('')}
-            className="grid h-5 w-5 place-items-center rounded text-text3 hover:text-text"
-          >
-            <X size={14} />
-          </button>
-        ) : (
-          <Kbd>{modKey}K</Kbd>
-        )}
-      </label>
+      <SearchField
+        ref={searchRef}
+        label="Search samples"
+        placeholder={total ? `Search ${fmtCount(total)} samples — try “dusty kick” or bpm:120-128` : 'Search samples'}
+        value={text}
+        onChange={setText}
+        shortcut={`${modKey}K`}
+        className="max-w-[640px] min-w-0 flex-1"
+      />
       <div data-tauri-drag-region className="h-full flex-1" />
       <ProjectControls />
-      <Divider />
+      <Divider className="mx-1" />
       <RecordToggle />
       <IconButton
         label="Switch to the mini player"
         title="Mini player: a small window that stays next to your DAW"
         onClick={() => useUi.getState().setMini(true)}
       >
-        <PictureInPicture2 size={16} strokeWidth={1.75} />
+        <PictureInPicture2 strokeWidth={1.75} />
       </IconButton>
       <UpdateIndicator />
       <IconButton label="Settings" onClick={onOpenSettings}>
-        <Settings2 size={16} strokeWidth={1.75} />
+        <Settings2 strokeWidth={1.75} />
       </IconButton>
       <WindowControls />
     </header>

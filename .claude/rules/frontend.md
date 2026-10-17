@@ -10,10 +10,17 @@ paths:
 
 ## Structure
 - `src/components/`: one main component per file, PascalCase, plus small private helpers in the
-  same file. Lab UI lives in `components/lab/`. Shared primitives are in `components/ui.tsx`
-  (`cx`, `Switch`, `Segmented`, `Chip`, `IconButton`, `SectionLabel`, `Divider`, `Kbd`), and `Popover.tsx`,
-  `Menu.tsx` (`openContextMenu`, `openMenuBelow`) and `Prompt.tsx` (`usePrompt`, confirm) cover
-  overlays. Use these before writing a new button, toggle, menu or modal.
+  same file. Lab UI lives in `components/lab/`. Every screen is built from the shared components in
+  `components/ui/` (import from `./ui`): `Button`, `IconButton`, `PlayButton`, `FavoriteButton`, `ValueButton`,
+  `TextInput`, `SearchField`, `Select`, `Switch`, `Segmented`, `Chip`, `Tabs`, `NavItem`, `Modal`, `Notice`,
+  `EmptyState`, `Bar`, `Badge`, `Pill`, `Tag`, `Kbd`, `SectionLabel`, `ExpandArrow`, and the class strings `card`,
+  `floating`, `fieldClass` and `segmentClass` for the few controls that can't be one of those. `Popover.tsx`,
+  `Menu.tsx` (`openContextMenu`, `openMenuBelow`) and `Prompt.tsx` (`usePrompt`, confirm) cover overlays, and
+  `PlayerControls.tsx` the transport pieces the preview and the mini player share. Never build a button, field,
+  toggle, menu or modal of your own: use one of these, or add the missing look to it as a prop or variant.
+  `design/saga-design-system/DESIGN.md` says when to use which.
+- A shared component's `className` is for layout only (margin, width, flex, position). There's no class merger,
+  so a second color, size or padding utility doesn't reliably win.
 - `src/store/`: one Zustand store per domain (`useX = create<XState>(…)`). Cross-store reads use
   `useOther.getState()` inside actions, never hooks. Exported helper functions next to the store
   (`targetIds`, `editFor`, `shouldLoop`, `paramsFor`) are fine. Keep them pure or clearly named
@@ -53,11 +60,18 @@ paths:
   every pointer move without one.
 
 ## Styling
-- Tailwind utilities with the theme tokens from `index.css` `@theme`: colors `bg panel raised
-  raised2 seg line line2 text text2 text3 accent accent-ink accent-soft on-accent`, text sizes
-  `text-micro/small/ui/body/title`, `font-sans`/`font-mono`, `shadow-pop`. **Never hardcode
-  colors.** Palette values come from `lib/theme.ts` (`applyPalette`), and canvas drawing reads
-  `usePalette()`.
+- Tailwind utilities with the role tokens from `index.css` `@theme`. **Never hardcode colors.**
+  - Grounds `bg` (the window), `chrome` (title bar, side panels), `panel` (cards, dialogs); fills `raised`, `raised2`
+    (hover, wells), `seg` (the chosen segment); edges `line`, `line2`, `line3` (hover).
+  - Text `text`, `text2`, `text3`, `text4` (quietest; every one passes AA on every ground).
+  - `accent`, `accent-hover`, `accent-ink` (accent-colored text), `accent-soft` (selected fills), `on-accent`.
+  - `success`, `danger`, `warning`, `info` (text), each with `-soft`, and `danger-fill` for a destructive button.
+  - Saga's own: `rec`, `rec-soft`, `on-rec`, `wave`, `wave2`, `key-black`, `overlay`, `shadow-pop`.
+  - Text sizes `text-micro` (11), `text-small` (12), `text-body` (13), `text-title` (15), `text-display` (20), each
+    with its line height. `font-sans` / `font-mono`.
+  Palette values come from `lib/theme.ts` (`palette`, `applyPalette`), built on the OKLCH ramps in `lib/color.ts`, and
+  canvas drawing reads `usePalette()`. A new role goes in `Palette`, both themes and `index.css`,
+  and text roles keep 4.5:1 against every ground and fill they sit on, in both themes and every accent.
 - Numbers (tempo, key, time, paths) use `font-mono` and `tabular`.
 - Combine classes with `cx(...)`. Inline `style` is only for computed values (sizes, transforms,
   CSS variables).

@@ -1,32 +1,34 @@
-import { ChevronRight, Info, Sparkles, X } from 'lucide-react'
+import { Info, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CHANGE_LABELS, inlineRuns, plainText, RELEASES, type Change, type Release } from '../lib/changelog'
+import { CHANGE_LABELS, inlineRuns, plainText, RELEASES, type Change, type Leaf, type Release } from '../lib/changelog'
 import { useUi } from '../store/ui'
 import { useUpdates } from '../store/updates'
 import { useWhatsNew } from '../store/whatsNew'
-import { cx, IconButton, Kbd, SectionLabel } from './ui'
+import { Badge, Button, cx, DisclosureIcon, IconButton, Kbd, Modal, Notice, SectionLabel } from './ui'
 
 /** An entry's text with its keys as key caps and file names, search terms and key spellings in the numbers font. */
 function Rich({ text }: { text: string }) {
   return (
     <>
       {inlineRuns(text).map((r, i) =>
-        r.kind === 'key' ? (
-          <Kbd key={i}>{r.text}</Kbd>
-        ) : r.kind === 'code' ? (
-          <span key={i} className="font-mono text-[0.92em] text-text">
-            {r.text}
-          </span>
-        ) : r.kind === 'bold' ? (
+        r.kind === 'bold' ? (
           <span key={i} className="font-medium text-text">
-            {r.text}
+            {r.runs.map((l, j) => (
+              <LeafRun key={j} run={l} />
+            ))}
           </span>
         ) : (
-          r.text
+          <LeafRun key={i} run={r} />
         )
       )}
     </>
   )
+}
+
+function LeafRun({ run }: { run: Leaf }) {
+  if (run.kind === 'key') return <Kbd>{run.text}</Kbd>
+  if (run.kind === 'code') return <span className="font-mono text-[0.92em] text-text">{run.text}</span>
+  return run.text
 }
 
 /** The card has room for one sentence; the dialog has the rest. */
@@ -69,45 +71,33 @@ export function WhatsNewNotice() {
   const skipped = since && unread.length > 1 ? `${plural(unread.length, 'update')} since ${since}` : null
 
   return (
-    <div
-      role="status"
-      aria-label={`What's new in Saga ${current}`}
-      className="animate-pop fixed top-16 right-4 z-40 flex w-[300px] items-start gap-3 rounded-xl border border-line2 bg-panel p-3.5 shadow-pop"
-    >
-      <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <div className="flex flex-col gap-1">
-          <span className="text-body font-semibold">You're on Saga {current}</span>
-          <p className="m-0 line-clamp-3 text-small text-pretty text-text2">
-            {heads.length > 0 ? (
-              <>
-                <span className="font-medium text-text">Good to know: </span>
-                {firstSentence(plainText(heads[0].text))}
-              </>
-            ) : (
-              plainText(releases[0]?.headline ?? '')
-            )}
-          </p>
-          {(skipped || summary) && <span className="text-small text-text3">{skipped ?? summary}</span>}
-        </div>
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => useWhatsNew.getState().later()}
-            className="h-7 rounded-lg px-2.5 text-ui text-text2 hover:bg-raised hover:text-text"
-          >
+    <Notice
+      icon={<Sparkles />}
+      title={`You're on Saga ${current}`}
+      label={`What's new in Saga ${current}`}
+      actions={
+        <>
+          <Button variant="subtle" size="sm" onClick={() => useWhatsNew.getState().later()}>
             Later
-          </button>
-          <button
-            type="button"
-            onClick={() => useWhatsNew.getState().show()}
-            className="h-7 rounded-lg bg-accent px-3 text-ui font-semibold text-on-accent"
-          >
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => useWhatsNew.getState().show()}>
             See what's new
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <p className="m-0 line-clamp-3 text-small text-pretty text-text2">
+        {heads.length > 0 ? (
+          <>
+            <span className="font-medium text-text">Good to know: </span>
+            {firstSentence(plainText(heads[0].text))}
+          </>
+        ) : (
+          plainText(releases[0]?.headline ?? '')
+        )}
+      </p>
+      {(skipped || summary) && <span className="text-small text-text3">{skipped ?? summary}</span>}
+    </Notice>
   )
 }
 
@@ -147,36 +137,27 @@ function WhatsNewDialog() {
     })
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-(--overlay)" onMouseDown={close}>
-      <div
-        role="dialog"
-        aria-labelledby="whats-new-title"
-        className="animate-pop flex max-h-[82vh] w-[min(580px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-line2 bg-panel shadow-pop"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
-          <h1 id="whats-new-title" className="text-title font-semibold">
-            What's new
-          </h1>
-          <IconButton label="Close What's new" onClick={close}>
-            <X size={16} />
-          </IconButton>
-        </header>
-        <div ref={body} className="overflow-y-auto px-3 pt-2 pb-4">
-          {RELEASES.length === 0 && <p className="m-0 px-3 py-6 text-body text-text3">No notes yet.</p>}
-          {RELEASES.map((r, i) => (
-            <ReleaseNotes
-              key={r.version}
-              release={r}
-              first={i === 0}
-              open={expanded.has(r.version)}
-              tag={r.version === current ? 'Installed' : unread.includes(r.version) ? 'New to you' : null}
-              onToggle={() => toggle(r.version)}
-            />
-          ))}
-        </div>
+    <Modal label="What's new" onClose={close} className="w-[580px] overflow-hidden">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
+        <h1 className="text-title font-semibold">What's new</h1>
+        <IconButton label="Close What's new" onClick={close}>
+          <X />
+        </IconButton>
+      </header>
+      <div ref={body} className="overflow-y-auto px-3 pt-2 pb-4">
+        {RELEASES.length === 0 && <p className="m-0 px-3 py-6 text-body text-text3">No notes yet.</p>}
+        {RELEASES.map((r, i) => (
+          <ReleaseNotes
+            key={r.version}
+            release={r}
+            first={i === 0}
+            open={expanded.has(r.version)}
+            tag={r.version === current ? 'Installed' : unread.includes(r.version) ? 'New to you' : null}
+            onToggle={() => toggle(r.version)}
+          />
+        ))}
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -202,17 +183,15 @@ function ReleaseNotes({
         aria-expanded={open}
         aria-controls={panel}
         onClick={onToggle}
-        className="group flex w-full items-start gap-2.5 rounded-lg px-3 pt-3.5 pb-3 text-left hover:bg-raised"
+        className="group flex w-full items-start gap-2.5 rounded-lg px-3 pt-3.5 pb-3 text-left transition-colors hover:bg-raised"
       >
-        <ChevronRight
-          size={14}
-          className={cx('mt-[3px] shrink-0 text-text3 transition-transform duration-150', open && 'rotate-90')}
-          aria-hidden="true"
-        />
+        <span className="mt-[3px] text-text3">
+          <DisclosureIcon open={open} />
+        </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-baseline gap-2">
             <span className="text-body font-semibold">Saga {version}</span>
-            {tag && <span className="rounded-md bg-accent-soft px-1.5 py-px text-micro font-medium text-accent-ink">{tag}</span>}
+            {tag && <Badge tone="accent">{tag}</Badge>}
             {date && <span className="ml-auto shrink-0 font-mono text-small text-text3 tabular">{date}</span>}
           </span>
           {!open && headline && <span className="truncate text-small text-text3">{plainText(headline)}</span>}
@@ -231,7 +210,7 @@ function ReleaseNotes({
               <div className="flex flex-col gap-1.5">
                 <span className="text-small font-semibold text-accent-ink">{CHANGE_LABELS.good}</span>
                 {changes.good.map((c, i) => (
-                  <p key={i} className="m-0 text-ui leading-relaxed text-text">
+                  <p key={i} className="m-0 text-body leading-relaxed text-text">
                     <Entry change={c} />
                   </p>
                 ))}
@@ -244,8 +223,12 @@ function ReleaseNotes({
                 <Group key={k} label={CHANGE_LABELS[k]}>
                   {changes[k].map((c, i) => (
                     <li key={i} className="flex flex-col gap-0.5">
-                      {c.name && <span className="text-body font-medium text-text">{c.name}</span>}
-                      <span className="text-ui leading-relaxed text-text2">
+                      {c.name && (
+                        <span className="text-body font-medium text-text">
+                          <Rich text={c.name} />
+                        </span>
+                      )}
+                      <span className="text-body leading-relaxed text-text2">
                         <Rich text={c.text} />
                       </span>
                     </li>
@@ -256,7 +239,7 @@ function ReleaseNotes({
           {changes.fixed.length > 0 && (
             <Group label={CHANGE_LABELS.fixed} tight>
               {changes.fixed.map((c, i) => (
-                <li key={i} className="flex gap-2 text-ui leading-relaxed text-text2">
+                <li key={i} className="flex gap-2 text-body leading-relaxed text-text2">
                   <span className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-text3" aria-hidden="true" />
                   <span>
                     <Entry change={c} />
@@ -284,7 +267,11 @@ function Group({ label, tight, children }: { label: string; tight?: boolean; chi
 function Entry({ change }: { change: Change }) {
   return (
     <>
-      {change.name && <span className="font-medium text-text">{change.name}: </span>}
+      {change.name && (
+        <span className="font-medium text-text">
+          <Rich text={change.name} />:{' '}
+        </span>
+      )}
       <Rich text={change.text} />
     </>
   )
