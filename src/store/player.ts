@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, errorMessage } from '../lib/api'
+import { heardTime, keptSpans, sourceTime, spansLength, type Span } from '../lib/cuts'
 import { computeProcessing, type ProcessParams } from '../lib/processing'
 import type { PlaybackEvent, SampleRow } from '../lib/types'
 import { usePrefs, type PrefValues } from './prefs'
@@ -21,8 +22,8 @@ interface PlayerState {
   /** Seconds of the original per second heard. */
   rate: number
   reverse: boolean
-  regionStart: number
-  regionEnd: number
+  /** The parts of the original the timeline runs through, in order. */
+  kept: Span[]
 
   play: (row: SampleRow, start?: number | null) => void
   toggle: (row: SampleRow | null) => void
@@ -52,10 +53,7 @@ export function paramsFor(row: SampleRow): ProcessParams {
   return computeProcessing(row, useProject.getState(), editFor(row.id)).params
 }
 
-type Timeline = Pick<
-  PlayerState,
-  'status' | 'anchor' | 'anchorAt' | 'length' | 'rate' | 'looping' | 'reverse' | 'regionStart' | 'regionEnd'
->
+type Timeline = Pick<PlayerState, 'status' | 'anchor' | 'anchorAt' | 'length' | 'rate' | 'looping' | 'reverse' | 'kept'>
 
 /** Seconds along the playback timeline, extrapolated from the last engine event. */
 export function timelinePosition(s: Timeline): number {
@@ -67,23 +65,17 @@ export function timelinePosition(s: Timeline): number {
 
 /** Current position in seconds of the original file. */
 export function playerPosition(s: Timeline): number {
-  const t = timelinePosition(s)
-  return s.reverse ? s.regionEnd - t : s.regionStart + t
+  return sourceTime(s.kept, timelinePosition(s), s.reverse)
 }
 
 /** Where a sample will play before the engine confirms, so the playhead starts in the right place. */
 function expectedTimeline(row: SampleRow, params: ProcessParams, start: number | null) {
   const duration = row.duration ?? 0
-  const regionStart = params.regionStart ?? 0
-  const regionEnd = params.regionEnd ?? duration
-  const length = Math.max(0, regionEnd - regionStart)
-  let anchor = 0
-  if (start != null) {
-    const t = Math.min(regionEnd, Math.max(regionStart, start))
-    anchor = params.reverse ? regionEnd - t : t - regionStart
-  }
+  const kept = keptSpans(params.cuts, params.regionStart ?? 0, params.regionEnd ?? duration)
+  const length = Math.max(0, spansLength(kept))
+  const anchor = start == null ? 0 : heardTime(kept, start, params.reverse)
   const processedRate = params.mode === 'repitch' || Math.abs(params.rate - 1) > 1e-4 || Math.abs(params.semitones) > 1e-3
-  return { anchor, length, rate: processedRate ? params.rate : 1, reverse: params.reverse, regionStart, regionEnd }
+  return { anchor, length, rate: processedRate ? params.rate : 1, reverse: params.reverse, kept }
 }
 
 export const usePlayer = create<PlayerState>((set, get) => ({
@@ -96,8 +88,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   length: 0,
   rate: 1,
   reverse: false,
-  regionStart: 0,
-  regionEnd: 0,
+  kept: [],
 
   play: (row, start = null) => {
     if (!row.online) {
@@ -135,8 +126,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
       s.play(row, seconds)
       return
     }
-    const t = Math.min(s.regionEnd, Math.max(s.regionStart, seconds))
-    set({ anchor: s.reverse ? s.regionEnd - t : t - s.regionStart, anchorAt: performance.now() })
+    set({ anchor: heardTime(s.kept, seconds, s.reverse), anchorAt: performance.now() })
     void api.seek(seconds)
   },
 
@@ -158,8 +148,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
       length: e.length,
       rate: e.rate,
       reverse: e.reverse,
-      regionStart: e.regionStart,
-      regionEnd: e.regionEnd,
+      kept: e.kept.length ? e.kept : ([[e.regionStart, e.regionEnd]] as Span[]),
       looping: e.looping
     }
     switch (e.state) {

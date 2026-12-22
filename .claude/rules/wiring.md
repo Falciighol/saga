@@ -21,7 +21,7 @@ component / store
   ↳ faked by src/dev/mockBackend.ts for `npm run dev` in a browser
 ```
 
-- Today there are 92 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
+- Today there are 93 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
   that way. Steps for adding a command are in [ipc-contract.md](ipc-contract.md).
 - Argument names: Tauri turns camelCase JS keys into snake_case Rust parameters
   (`sourceId` → `source_id`). Struct payloads use `#[serde(rename_all = "camelCase")]`.
@@ -73,7 +73,7 @@ a subscription in `App.tsx`.
 
 ```
 useProject (bpm, key, sync, matchKey, scaleLock, mode, formants)   persisted "saga-project"
-useEdits   (per-sample Edit, this session only)
+useEdits   (per-sample Edit, this session only; its cuts are changed through store/cuts.ts, which keeps their undo steps)
 SampleRow  (bpm, keyPc/keyMode, kind)
    └─► computeProcessing()  src/lib/processing.ts  ─► ProcessParams (mirrors dsp.rs)
           ├─ usePlayer.play → api.play(id, start, looping, params)
@@ -85,7 +85,13 @@ Rust: audio.rs (live voices) and render.rs (offline), both on dsp.rs
 ```
 
 Changing `ProcessParams` means changing processing.ts, dsp.rs, the `ipc_tests` bodies and the
-mock, all together.
+mock, all together. A new field also changes `render::render_key`, which hashes the JSON: leave it out
+when it's at its default (as `cuts` is), or every render made before is made again.
+
+Cuts (`ProcessParams.cuts`) are in seconds of the original. `shape` takes them out or mutes them inside the
+region, so the timeline no longer runs straight through the file: `Shaped.kept` lists the parts that are left, and
+`PlaybackEvent.kept` sends them to `usePlayer`, whose `playerPosition` maps the playhead through them. Never add a
+timeline position to a region start; go through `sourceTime` / `heardTime` (lib/cuts.ts).
 
 MIDI files take the same path with their own branch: `computeProcessing` → `midiProcessing` (whole
 semitones, the project tempo in beats, no half/double time). `api.play` makes `commands::play` add
@@ -110,7 +116,7 @@ settles and has really moved.
 
 | Action | Also does |
 | --- | --- |
-| `useUi.setView(v)` | closes the editor (`useEditor.close`); opening the map from the MIDI tab goes back to All (MIDI files aren't on it) |
+| `useUi.setView(v)` | when the view changes, stops the preview, the Lab's notes and progression (leaving the Lab) and Find by recording (leaving the map); closes the editor (`useEditor.close`); opening the map from the MIDI tab goes back to All (MIDI files aren't on it) |
 | `useBrowse.setKind(k)` | crossing between MIDI and the audio tabs clears the category chips; into MIDI it also clears the channels, format and sample-rate filters |
 | `setMidiVoice(p)` (actions) | writes `prefs.midiVoice`, then `api.setMidiVoice` (a playing MIDI file renders again); also sent once at startup in `App.tsx` |
 | `setMidiKit(role, id)` (actions) | `api.setMidiKit`, then plays a playing MIDI file again from where it is, so it picks up the new one-shot |
@@ -118,8 +124,10 @@ settles and has really moved.
 | `useMidiOut.load()` | on App mount, when Settings opens and when the Port list is focused; `api.midiOutputs`. An answer that left before a `setOutput` updates only the ports |
 | `setMidiClock(change)` (actions) | merges into `useMidiClock.clock`, `api.setMidiClock` (reverted with a toast if refused). The tempo itself arrives as `daw-tempo` |
 | `useMidiClock.load()` | on App mount, when Settings opens and when the Clock from list is focused; `api.midiInputs`. An answer that left before a `setClock` updates only the ports |
+| `cutSelection`, `restoreCut`, `resizeCut`, `trimSilence`, `undoCut` (store/cuts) | write `cuts` into `useEdits` as one undo step each; a region made into a cut is cleared; the selected cut is `useEditor.cut` |
+| `revertEdits(row)` (store/cuts) | `useEdits.reset`, plus the sample's cut undo steps and the selected cut. Use it instead of `reset` |
 | `useUi.toggleView` / `toggleLab` | `setView` between list and map, or list and lab |
-| `useUi.setMini(true)` | closes the editor, then `api.setWindowMode(mini, prefs.miniOnTop)` |
+| `useUi.setMini(true)` | closes the editor and silences the Lab (the preview carries on), then `api.setWindowMode(mini, prefs.miniOnTop)` |
 | `useUi.setOnTop` | writes `prefs.miniOnTop`, then calls `setWindowMode` if mini |
 | `prefs.uiScale` | `useThemeSync` → `api.setUiScale` (window zoom) → `measurePixelRatio` |
 | `prefs.theme` / `accent` | `applyPalette` writes CSS variables on `:root` (first by `applyThemeAtStart` in `main.tsx`, before the first render, so nothing paints in the fallback colors), `usePalette()` serves canvas drawing |
@@ -147,6 +155,7 @@ whether an action applies to the picked set or the selected row. `editFor` / `us
 | `src/lib/types.ts` | `src-tauri/src/model.rs` | every type exchanged, plus `BPM_HIST_*` / `DUR_HIST_*` constants |
 | `api.ts` `NoteEvent`, `TransportEvent`, `Sequence` | `synth.rs`, `sequence.rs` | Lab audio payloads |
 | `processing.ts` `ProcessParams` | `dsp.rs` `ProcessParams` | the processing contract |
+| `lib/cuts.ts` `Cut`, `keptSpans`, `sourceTime`, `heardTime` | `dsp.rs` `Cut`, `kept_ranges`, `Shaped::original_time`, `Shaped::frame_for` | what's left of a sample with cuts, and where the playhead is in the file |
 | `theory.ts` `scaleFit`, `fittingKeys`, key profiles | `keys.rs` `scale_fit`, `fitting_keys`, `detect.rs` profiles | scale fit, key finding |
 | `mockBackend.ts` `MIN_SCALE_FIT` | `keys.rs` `MIN_SCALE_FIT` | the threshold for notes that fit |
 | `soundmap.ts` group order | `sounds.rs` `group_of`, `OTHER_GROUP` | map color groups |

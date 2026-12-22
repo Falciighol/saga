@@ -143,6 +143,11 @@ Press `E` for the editor: a full-width, zoomable waveform with a bar ruler, a lo
 to bars or beats (with a crossfade at the loop point), reverse, fades, gain and normalize, and a
 metronome click locked to the project tempo.
 
+To clean up a recording, drag across the part you don't want and press `⌫` to cut it out and join up the rest, or
+`⇧⌫` to silence it and keep the length. **Trim silence** does the start and end for you. What you cut stays on the
+waveform, dimmed: click it to drag its ends, switch between the two, or restore it. Like every edit, it leaves your
+file alone and lasts until you quit, unless you save a variation.
+
 ![The editor: a zoomable stereo waveform with a bar ruler, and cards for tempo, pitch and key, loop region, shape and output](docs/screenshots/editor.webp)
 
 Drag any row, the preview's waveform or the editor's output into your DAW or Finder. A processed sample is
@@ -298,6 +303,8 @@ On Windows, use Ctrl where these say ⌘.
 | Processing | |
 | --- | --- |
 | `E` | Editor |
+| `⌫` / `⇧⌫` | In the editor: cut out / silence the selected part |
+| `⌘Z` / `⌘⇧Z` | In the editor: undo / redo a cut |
 | `⇧R` | Reverse |
 | `[ ]` | Semitone down / up (through the key's scale with scale lock) |
 | `S` / `K` | Sync to project tempo / match project key |

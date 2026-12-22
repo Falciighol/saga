@@ -16,6 +16,19 @@ Write for producers, not developers: say what changed for them, not which file c
 
 # Changelog
 
+## Unreleased
+Clean up a recording without leaving Saga: cut out or silence any part of a sample in the editor.
+
+### New
+- **Cut out or silence a part**: in the editor, drag across the waveform, then press `⌫` to cut that part out and join up the rest, or `⇧ ⌫` to silence it and keep the length. It works anywhere in a sample, start, middle or end. Your file is never changed: what you removed stays on the waveform, dimmed, so you can click it to adjust it, switch between the two, or restore it.
+- **Trim silence**: one click in the editor cuts the quiet before and after the sound.
+- **Undo for cuts**: `Mod Z` takes back a cut, a silence or a change to one, and `Mod ⇧ Z` does it again.
+
+### Fixed
+- Switching between the list, the Sound Map and the Lab now stops what was playing, so a loop no longer carries on over your chords.
+- The Loop button in the list view now lights up or dims as soon as you click it or press `L`.
+- The metronome button in the list view is now greyed out for samples without a tempo, which have no beat to click on.
+
 ## 1.0.6 — 2026-10-17
 MIDI files join your library: find them, hear them in your project's tempo and key, even on the instruments in your DAW, and drag them in as you heard them.
 

@@ -416,6 +416,9 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
     group: 'Processing',
     keys: [
       [['E'], 'Open the editor'],
+      [['⌫'], 'In the editor: cut out the selected part'],
+      [['⇧ ⌫'], 'In the editor: silence it'],
+      [[`${modKey} Z`, `${modKey} ⇧ Z`], 'In the editor: undo or redo a cut'],
       [['⇧ R'], 'Reverse'],
       [['[ ]'], "Semitone down / up (through the key's scale with scale lock)"],
       [['S'], 'Sync to project tempo'],

@@ -50,6 +50,8 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 | `←` | row selected | `player.seek(row, 0)` | README, Settings list |
 | `F` | row selected | `browse.toggleFavorite(row)` | README, Settings list, `sampleMenu` hint |
 | `⌫` / `Del` | a collection is open, list view or mini, no editor | `removeFromCollection(view.id, targetIds())` (lib/actions, Undo toast) | README, Settings list, "Remove from this collection" menu hints |
+| `⌫` / `Del`, `⇧ ⌫` | editor open, not typing | `cutSelection(row, silence)` (store/cuts): cuts out or silences the selected region, or turns the selected cut into that kind | README, Settings list, Cut out and Silence button titles |
+| `Mod Z`, `Mod ⇧ Z` | editor open, not typing | `undoCut(row, forward)` (store/cuts): cuts only, not other edits | README, Settings list |
 | `L` | row selected | `toggleLoop(row)` (lib/actions): flips `prefs.loopLoops` or `loopShots` by kind, turns Play next off when turning looping on, then `player.setLooping` | README, Settings list, "Loop (L)" labels in PreviewPanel, MiniPlayer, Editor |
 | `E` | row selected, not mini | `useEditor.open(id)` / `close()` | README, Settings list, PreviewPanel title |
 | `M` | not mini, no editor | `ui.toggleView()` (list ⇄ map) | README, Settings list |
@@ -65,7 +67,7 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 ### Escape, first match wins
 cancel recording (`similar.recording`) → stop the Record panel's source when armed or recording, keeping the take
 (not typing) → clear picks (more than one picked, not typing, not on
-the map) → close the editor (not typing) → clear search text (in search with text) → blur the
+the map) → deselect the editor's cut → close the editor (not typing) → clear search text (in search with text) → blur the
 focused input → clear the map lasso selection → stop playback → close the Record panel. In the Lab, Esc (when not typing)
 calls `stopNotes()`, `stopProgression()` and `player.stop()` instead.
 

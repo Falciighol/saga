@@ -292,9 +292,33 @@ pub fn load_detail(src: &Path) -> Result<Detail, String> {
     Ok(Detail { samples, channels, rate: info.sample_rate, peak })
 }
 
+/// Dead air is judged against the quietest fiftieth of a file, so a fifth of a second of it in ten is enough.
+const FLOOR_SHARE: usize = 50;
+const FLOOR_BLOCK: f32 = 0.005;
+/// A file that never gets quieter than -40 dBFS has no dead air to measure: that's the sound itself. It's then judged
+/// as if from digital silence, so a pad's fade in isn't mistaken for noise.
+const MAX_FLOOR: f32 = 0.01;
+/// The sound starts 12 dB above the noise, and never below -60 dBFS.
+const OVER_FLOOR: f32 = 4.0;
+const MIN_THRESHOLD: f32 = 0.001;
+
 impl Detail {
     pub fn duration(&self) -> f64 {
         self.samples.len() as f64 / self.channels as f64 / self.rate as f64
+    }
+
+    /// Where the sound starts and ends, in seconds, with a little room around it: what's outside is
+    /// silence or steady background noise. `None` when there's no sound at all. Takes are trimmed the
+    /// same way (`capture::trim_bounds`), but by the noise heard before they started.
+    pub fn sound_bounds(&self) -> Option<(f64, f64)> {
+        let peaks: Vec<f32> = self.samples.chunks_exact(self.channels).map(|f| f.iter().fold(0f32, |a, s| a.max(s.abs()))).collect();
+        let block = ((FLOOR_BLOCK * self.rate as f32) as usize).max(1);
+        let mut blocks: Vec<f32> = peaks.chunks(block).map(|c| c.iter().fold(0f32, |a, &b| a.max(b))).collect();
+        blocks.sort_by(f32::total_cmp);
+        let floor = blocks.get(blocks.len() / FLOOR_SHARE).copied().filter(|&f| f <= MAX_FLOOR).unwrap_or(0.0);
+        let threshold = (floor * OVER_FLOOR).max(MIN_THRESHOLD);
+        let (start, end) = crate::capture::trim_bounds(peaks.iter().copied(), self.rate, threshold, floor)?;
+        Some((start as f64 / self.rate as f64, end as f64 / self.rate as f64))
     }
 
     /// `buckets` peaks per channel between `start` and `end` seconds, scaled to the file's peak (0–255).
@@ -465,6 +489,37 @@ mod tests {
         let b = render_key(&src, &ProcessParams::default());
         assert_eq!(a, b);
         assert_ne!(b, render_key(&src, &ProcessParams { reverse: true, ..Default::default() }));
+    }
+
+    /// Ten seconds at 8 kHz of `level(seconds)`, as a square wave so every frame peaks at its level.
+    fn detail_of(level: impl Fn(f32) -> f32) -> Detail {
+        let samples: Vec<f32> = (0..80_000).map(|i| level(i as f32 / 8000.0) * if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        Detail { samples, channels: 1, rate: 8000, peak: 1.0 }
+    }
+
+    #[test]
+    fn finds_the_sound_between_dead_air() {
+        // Hiss at -54 dBFS around a sound that rings out.
+        let hiss = 0.002;
+        let d = detail_of(|t| if t < 1.0 { hiss } else { (0.5 * (-(t - 1.0)).exp()).max(hiss) });
+        let (start, end) = d.sound_bounds().unwrap();
+        assert!((0.95..1.0).contains(&start), "{start}");
+        // The tail is kept until it sinks into the hiss: 0.5·e^-t falls to twice the hiss after 4.8 s.
+        assert!((5.7..6.0).contains(&end), "{end}");
+        // Two digital silences.
+        let (start, end) = detail_of(|t| if (2.0..7.0).contains(&t) { 0.3 } else { 0.0 }).sound_bounds().unwrap();
+        assert!((1.95..2.0).contains(&start) && (7.0..7.05).contains(&end), "{start} {end}");
+        assert_eq!(detail_of(|_| 0.0).sound_bounds(), None);
+    }
+
+    #[test]
+    fn a_quiet_fade_in_is_not_dead_air() {
+        // A pad that swells over four seconds and never stops: nothing worth trimming.
+        let (start, end) = detail_of(|t| 0.4 * (t / 4.0).min(1.0)).sound_bounds().unwrap();
+        assert!(start < 0.02 && end > 9.99, "{start} {end}");
+        // A sound that fills the file, however quiet.
+        let (start, end) = detail_of(|_| 0.02).sound_bounds().unwrap();
+        assert!(start < 1e-6 && end > 9.99, "{start} {end}");
     }
 
     #[test]

@@ -680,24 +680,44 @@ pub struct WaveformDetail {
     duration: f64,
 }
 
+/// The decoded audio of the file open in the editor, kept while it's the last one asked for.
+async fn detail_of(state: &AppState, id: i64) -> CmdResult<Arc<render::Detail>> {
+    if let Some(d) = state.detail.lock().as_ref().filter(|(cid, _)| *cid == id).map(|(_, d)| d.clone()) {
+        return Ok(d);
+    }
+    let src = source_path(state, id)?;
+    let d = Arc::new(tauri::async_runtime::spawn_blocking(move || render::load_detail(&src)).await.map_err(err)??);
+    *state.detail.lock() = Some((id, d.clone()));
+    Ok(d)
+}
+
 /// Peaks for part of a file, at the editor's zoom level.
 #[tauri::command]
 pub async fn waveform_detail(state: State<'_, AppState>, id: i64, start: f64, end: f64, buckets: usize) -> CmdResult<WaveformDetail> {
-    let cached = state.detail.lock().as_ref().filter(|(cid, _)| *cid == id).map(|(_, d)| d.clone());
-    let detail = match cached {
-        Some(d) => d,
-        None => {
-            let src = source_path(&state, id)?;
-            let d = Arc::new(tauri::async_runtime::spawn_blocking(move || render::load_detail(&src)).await.map_err(err)??);
-            *state.detail.lock() = Some((id, d.clone()));
-            d
-        }
-    };
+    let detail = detail_of(&state, id).await?;
     let peaks = detail.peaks(start, end, buckets);
     Ok(WaveformDetail {
         channels: peaks.iter().map(|p| base64::engine::general_purpose::STANDARD.encode(p)).collect(),
         duration: detail.duration(),
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundBounds {
+    start: f64,
+    end: f64,
+    /// How much of the file was listened to: Saga reads the first 15 minutes of a longer one.
+    heard: f64,
+}
+
+/// Where a sample's sound starts and ends in its file, for Trim silence. Null when it's silent throughout.
+#[tauri::command]
+pub async fn sound_bounds(state: State<'_, AppState>, id: i64) -> CmdResult<Option<SoundBounds>> {
+    let detail = detail_of(&state, id).await?;
+    tauri::async_runtime::spawn_blocking(move || detail.sound_bounds().map(|(start, end)| SoundBounds { start, end, heard: detail.duration() }))
+        .await
+        .map_err(err)
 }
 
 #[tauri::command]

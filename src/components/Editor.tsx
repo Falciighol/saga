@@ -5,15 +5,18 @@ import { askProjectKey, toggleLoop } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { ESTIMATE, fmtBpm, fmtChannels, fmtClock, fmtDb, fmtRate } from '../lib/format'
 import { DEFAULT_EDIT, type Processing } from '../lib/processing'
+import type { Cut } from '../lib/cuts'
 import { useRender } from '../lib/renders'
 import { usePixelRatio } from '../lib/scale'
 import type { SampleRow } from '../lib/types'
 import { setupCanvas } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
+import { resizeCut, revertEdits } from '../store/cuts'
 import { useEditor, type Snap } from '../store/editor'
 import { playerPosition, useLoopOn, usePlayer } from '../store/player'
 import { useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
+import { CutButtons, CutSettings, TrimSilenceButton } from './editor/CutControls'
 import { Clock, DragTile, PitchStepper } from './PlayerControls'
 import {
   Button,
@@ -30,6 +33,7 @@ import {
   Segmented,
   Switch
 } from './ui'
+import { WaveRanges } from './WaveRanges'
 import { useElementWidth } from '../hooks/useElementSize'
 
 const LANE_GAP = 10
@@ -58,6 +62,12 @@ function barPosition(t: number, beat: number): string {
   return `${Math.floor(b / 4) + 1}.${(b % 4) + 1}.${Math.floor((beats - b) * 4 + 1e-6) + 1}`
 }
 
+/** A part of the sample as text: bars and beats with a tempo, seconds without. */
+function rangeLabel(start: number, end: number, beat: number | null): string {
+  if (!beat) return `${start.toFixed(2)} – ${end.toFixed(2)} s`
+  return `${barPosition(start, beat).replace(/\.1$/, '')} – ${barPosition(end, beat).replace(/\.1$/, '')}`
+}
+
 function Stage({ row, processing }: { row: SampleRow; processing: Processing }) {
   const duration = row.duration ?? 0
   const [box, width] = useElementWidth<HTMLDivElement>()
@@ -70,6 +80,9 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
   const setView = useEditor((s) => s.setView)
   const snap = useEditor((s) => s.snap)
   const update = useEdits((s) => s.update)
+  const cuts = useEdit(row.id).cuts
+  const selected = useEditor((s) => s.cut)
+  const setCut = useEditor((s) => s.setCut)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
   const [peaks, setPeaks] = useState<Uint8Array[] | null>(null)
   const [height, setHeight] = useState(240)
@@ -139,20 +152,25 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
         const step = width / p.length
         ctx.lineCap = 'round'
         ctx.lineWidth = Math.max(1, Math.min(2, step * 0.7))
-        // Three passes: outside the region, the played part, the rest of the region.
+        // Four passes: outside the region, the played part, the rest of the region, and what's cut out or silenced.
         const played = pos == null ? null : xOf(pos)
-        const bucket = (color: string, test: (x: number) => boolean) => {
+        const edges = cuts.map((c) => [xOf(c.start), xOf(c.end)])
+        const isCut = (x: number) => edges.some(([a, b]) => x >= a && x <= b)
+        const bucket = (color: string, test: (x: number) => boolean, ghost = false) => {
           ctx.strokeStyle = color
           ctx.beginPath()
           for (let i = 0; i < p.length; i++) {
             const x = i * step + step / 2
-            if (!test(x)) continue
+            if (isCut(x) !== ghost || !test(x)) continue
             const a = Math.max(0.5, Math.pow(p[i] / 255, 0.85) * (laneH / 2 - 2))
             ctx.moveTo(x, mid - a)
             ctx.lineTo(x, mid + a)
           }
           ctx.stroke()
         }
+        ctx.globalAlpha = 0.55
+        bucket(colors.wave, () => true, true)
+        ctx.globalAlpha = 1
         bucket(colors.wave, (x) => x < x0 || x > x1)
         if (played != null) {
           const reverse = processing.params.reverse
@@ -179,7 +197,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     loop()
     return () => cancelAnimationFrame(raf)
     // xOf depends on view/width, both listed.
-  }, [peaks, width, height, colors, ratio, status, view.start, view.end, rs, re, beat, row.id, processing.params.reverse])
+  }, [peaks, width, height, colors, ratio, status, view.start, view.end, rs, re, beat, row.id, processing.params.reverse, cuts])
 
   // Zoom with ⌘/Ctrl + wheel (or pinch), pan with horizontal scroll.
   useEffect(() => {
@@ -212,10 +230,13 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     const r = box.current!.getBoundingClientRect()
     const x0 = e.clientX - r.left
     const t0 = tOf(x0)
+    // A click on a cut selects it (WaveRanges does); a drag that starts on one still makes a region.
+    const onCut = (e.target as Element).closest('[data-wave-range]') != null
     let dragged = false
     const move = (ev: MouseEvent) => {
       const x = ev.clientX - r.left
       if (!dragged && Math.abs(x - x0) < 4) return
+      if (!dragged) setCut(null)
       dragged = true
       const a = snapTime(t0, snap, beat, duration)
       const b = snapTime(tOf(x), snap, beat, duration)
@@ -224,7 +245,16 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     const up = () => {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
-      if (!dragged) usePlayer.getState().seek(row, Math.max(0, Math.min(duration, t0)))
+      if (dragged) {
+        // Letting go over the cut the drag began on would also click it.
+        const swallow = (ev: MouseEvent) => ev.stopPropagation()
+        window.addEventListener('click', swallow, { capture: true, once: true })
+        window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
+        return
+      }
+      if (onCut) return
+      setCut(null)
+      usePlayer.getState().seek(row, Math.max(0, Math.min(duration, t0)))
     }
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
@@ -298,7 +328,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
           </span>
         ))}
       </div>
-      <div className="relative mt-1 h-3.5 shrink-0" title="Loop region: drag the ends to resize, the middle to move">
+      <div className="relative mt-1 h-3.5 shrink-0" title="Selected part: drag the ends to resize, the middle to move">
         {braceRight > braceLeft && (
           <>
             <div
@@ -335,11 +365,6 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
         onMouseLeave={() => {
           if (hover.current) hover.current.style.opacity = '0'
         }}
-        role="slider"
-        tabIndex={-1}
-        aria-label="Waveform. Click to play from a position, drag to set the loop region."
-        aria-valuemin={0}
-        aria-valuemax={duration}
       >
         {partial && (
           <div
@@ -347,7 +372,34 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
             style={{ left: braceLeft, width: Math.max(0, braceRight - braceLeft) }}
           />
         )}
-        <canvas ref={canvas} style={{ width: width || '100%', height }} className="absolute inset-0 block" />
+        <div
+          role="slider"
+          tabIndex={-1}
+          aria-label="Waveform. Click to play from a position, drag to select a part to loop, cut out or silence."
+          aria-valuemin={0}
+          aria-valuemax={duration}
+          // Only a click focuses it, so a key pressed afterwards shouldn't ring the whole waveform.
+          className="absolute inset-0 focus-visible:outline-none"
+        >
+          <canvas ref={canvas} style={{ width: width || '100%', height }} className="absolute inset-0 block" />
+        </div>
+        <WaveRanges
+          ranges={cuts.map((c) => ({
+            start: c.start,
+            end: c.end,
+            look: c.silence ? 'muted' : 'removed',
+            label: `${c.silence ? 'Silenced' : 'Cut out'}: ${rangeLabel(c.start, c.end, beat)}`
+          }))}
+          toX={xOf}
+          width={width}
+          lanes={peaks?.length ?? 1}
+          selected={selected}
+          onSelect={setCut}
+          onResize={(i, edge) => {
+            const resize = resizeCut(row, i, edge)
+            return (x) => resize(snapTime(tOf(x), snap, beat, duration))
+          }}
+        />
         <div ref={hover} className="pointer-events-none absolute top-0 bottom-0 w-px bg-text3 opacity-0">
           <span
             ref={hoverLabel}
@@ -491,39 +543,67 @@ function KeyCard({ row, processing }: { row: SampleRow; processing: Processing }
   )
 }
 
+function SnapSetting({ beat }: { beat: number | null }) {
+  const snap = useEditor((s) => s.snap)
+  const setSnap = useEditor((s) => s.setSnap)
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-body text-text2">Snap</span>
+      <Segmented
+        size="sm"
+        label="Snap"
+        value={beat ? snap : 'off'}
+        onChange={setSnap}
+        options={[
+          { value: 'off', label: 'Off' },
+          { value: 'beat', label: 'Beat' },
+          { value: 'bar', label: 'Bar' }
+        ]}
+      />
+    </div>
+  )
+}
+
+/** The range a card is about, with its length in bars or seconds. */
+function RangeTitle({ start, end, beat }: { start: number; end: number; beat: number | null }) {
+  const bars = beat && Number(((end - start) / (beat * 4)).toFixed(2))
+  const length = bars ? `${bars} ${bars === 1 ? 'bar' : 'bars'}` : `${(end - start).toFixed(2)} s`
+  return (
+    <div className="flex items-baseline gap-2 font-mono">
+      <span className="text-display font-medium whitespace-nowrap">{rangeLabel(start, end, beat)}</span>
+      <span className="truncate text-micro text-text3">{length}</span>
+    </div>
+  )
+}
+
+/** The card for the selected cut, in place of the loop region's. */
+function CutCard({ row, cut, index, beat, length }: { row: SampleRow; cut: Cut; index: number; beat: number | null; length: string }) {
+  return (
+    <Card title={cut.silence ? 'Silence' : 'Cut'} aside={length}>
+      <RangeTitle start={cut.start} end={cut.end} beat={beat} />
+      <SnapSetting beat={beat} />
+      <CutSettings row={row} cut={cut} index={index} />
+    </Card>
+  )
+}
+
 function RegionCard({ row, processing }: { row: SampleRow; processing: Processing }) {
   const edit = useEdit(row.id)
   const update = useEdits((s) => s.update)
-  const snap = useEditor((s) => s.snap)
-  const setSnap = useEditor((s) => s.setSnap)
+  const selected = useEditor((s) => s.cut)
   const beat = gridFor(processing)
   const partial = processing.params.regionStart != null
-  const label = partial
-    ? beat
-      ? `${barPosition(processing.regionStart, beat).replace(/\.1$/, '')} – ${barPosition(processing.regionEnd, beat).replace(/\.1$/, '')}`
-      : `${processing.regionStart.toFixed(2)} – ${processing.regionEnd.toFixed(2)} s`
-    : 'Whole sample'
-  const bars = beat ? (processing.regionEnd - processing.regionStart) / (beat * 4) : null
+  const length = fmtClock(processing.outputDuration)
+  const cut = selected == null ? undefined : edit.cuts[selected]
+  if (cut) return <CutCard row={row} cut={cut} index={selected!} beat={beat} length={length} />
   return (
-    <Card title="Loop region" aside={`${fmtClock(processing.outputDuration)}`}>
-      <div className="flex items-baseline gap-2 font-mono">
-        <span className="text-display font-medium whitespace-nowrap">{label}</span>
-        {bars != null && partial && <span className="text-micro text-text3">{Number(bars.toFixed(2))} bars</span>}
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-body text-text2">Snap</span>
-        <Segmented
-          size="sm"
-          label="Snap"
-          value={beat ? snap : 'off'}
-          onChange={setSnap}
-          options={[
-            { value: 'off', label: 'Off' },
-            { value: 'beat', label: 'Beat' },
-            { value: 'bar', label: 'Bar' }
-          ]}
-        />
-      </div>
+    <Card title="Loop region" aside={length}>
+      {partial ? (
+        <RangeTitle start={processing.regionStart} end={processing.regionEnd} beat={beat} />
+      ) : (
+        <span className="font-mono text-display font-medium whitespace-nowrap">Whole sample</span>
+      )}
+      <SnapSetting beat={beat} />
       <label className="flex flex-col gap-1.5 text-body text-text2">
         <span className="flex justify-between gap-2">
           <span>Crossfade at the loop point</span>
@@ -540,11 +620,22 @@ function RegionCard({ row, processing }: { row: SampleRow; processing: Processin
         />
       </label>
       {partial ? (
-        <Button size="sm" onClick={() => update(row.id, { regionStart: null, regionEnd: null })}>
-          Loop the whole sample
-        </Button>
+        <>
+          <CutButtons row={row} />
+          <Button
+            variant="link"
+            size="sm"
+            className="-mt-1 self-start"
+            onClick={() => update(row.id, { regionStart: null, regionEnd: null })}
+          >
+            Loop the whole sample
+          </Button>
+        </>
       ) : (
-        <p className="m-0 text-small leading-snug text-text3">Drag across the waveform to set a region.</p>
+        <>
+          <TrimSilenceButton row={row} />
+          <p className="m-0 -mt-1 text-small leading-snug text-text3">Drag on the waveform to select a part.</p>
+        </>
       )}
     </Card>
   )
@@ -655,10 +746,11 @@ function Position({ row, processing }: { row: SampleRow; processing: Processing 
   const ref = useRef<HTMLSpanElement>(null)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
   const beat = gridFor(processing)
+  const start = processing.kept[0][0]
   useEffect(() => {
     const set = () => {
       const s = usePlayer.getState()
-      const t = s.id === row.id && s.status !== 'idle' ? playerPosition(s) : processing.regionStart
+      const t = s.id === row.id && s.status !== 'idle' ? playerPosition(s) : start
       if (ref.current) ref.current.textContent = beat ? barPosition(t, beat) : fmtClock(t)
     }
     set()
@@ -670,7 +762,7 @@ function Position({ row, processing }: { row: SampleRow; processing: Processing 
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [status, row.id, beat, processing.regionStart])
+  }, [status, row.id, beat, start])
   return <span ref={ref} className="w-16 font-mono text-body tabular" />
 }
 
@@ -733,7 +825,6 @@ export function Editor() {
   const close = useEditor((s) => s.close)
   const toggleFavorite = useBrowse((s) => s.toggleFavorite)
   const edit = useEdit(row?.id)
-  const reset = useEdits((s) => s.reset)
   const { processing } = useRender(row)
 
   if (!row || row.id !== openId || !processing) {
@@ -771,7 +862,7 @@ export function Editor() {
           </div>
           <span className="font-mono text-small text-text3">{meta.join(' · ')}</span>
         </div>
-        <Button variant="subtle" disabled={edit === DEFAULT_EDIT} onClick={() => reset(row.id)}>
+        <Button variant="subtle" disabled={edit === DEFAULT_EDIT} onClick={() => revertEdits(row)}>
           <RotateCcw /> Revert edits
         </Button>
       </div>

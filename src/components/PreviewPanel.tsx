@@ -25,9 +25,10 @@ import { usePixelRatio } from '../lib/scale'
 import type { SampleRow } from '../lib/types'
 import { decodePeaks, setupCanvas, toBars } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
+import { revertEdits } from '../store/cuts'
 import { useMidiOut } from '../store/midiOut'
 import { useIsTake, useRecord } from '../store/record'
-import { playerPosition, shouldLoop, useLoopOn, usePlayer } from '../store/player'
+import { playerPosition, useLoopOn, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
@@ -53,9 +54,10 @@ import {
   Tag,
   ValueButton
 } from './ui'
+import { WaveRanges } from './WaveRanges'
 import { Clock, DragTile, PitchStepper, PLAY_NEXT_LABEL, useSeekOrDrag } from './PlayerControls'
 
-/** The waveform as you hear it: reversed when reversing, with the loop region highlighted. */
+/** The waveform as you hear it: reversed when reversing, with the loop region highlighted and the editor's cuts marked. */
 function BigWaveform({
   row,
   processing,
@@ -108,6 +110,7 @@ function BigWaveform({
   const regionLeft = Math.min(rs, re)
   const regionRight = Math.max(rs, re)
   const partial = processing.params.regionStart != null
+  const cuts = processing.params.cuts
 
   useEffect(() => {
     const c = canvas.current
@@ -138,11 +141,14 @@ function BigWaveform({
         const lo = Math.round(regionLeft * count)
         const hi = Math.round(regionRight * count)
         const cut = pos == null ? -1 : Math.round(pos * count)
-        const pass = (from: number, to: number, color: string) => {
+        const edges = cuts.map((c) => [toX(c.start) * count, toX(c.end) * count].sort((a, b) => a - b))
+        const isCut = (i: number) => edges.some(([a, b]) => i + 0.5 >= a && i + 0.5 <= b)
+        const pass = (from: number, to: number, color: string, ghost = false) => {
           if (to <= from) return
           ctx.strokeStyle = color
           ctx.beginPath()
           for (let i = from; i < to; i++) {
+            if (isCut(i) !== ghost) continue
             const a = Math.max(0.5, values[i] * (mid - 2))
             const x = i * step + step / 2
             ctx.moveTo(x, mid - a)
@@ -150,7 +156,10 @@ function BigWaveform({
           }
           ctx.stroke()
         }
-        // Outside the loop region is dimmed; inside, played audio is in the accent color.
+        // What's cut out or silenced is a ghost. Outside the loop region is dimmed; inside, played audio is in the accent color.
+        ctx.globalAlpha = 0.55
+        pass(0, count, colors.wave, true)
+        ctx.globalAlpha = 1
         pass(0, lo, colors.wave)
         pass(hi, count, colors.wave)
         // The display is flipped when reversing, so playback always moves left to right.
@@ -176,7 +185,7 @@ function BigWaveform({
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [values, width, height, colors, ratio, status, bars, row.id, regionLeft, regionRight, reverse])
+  }, [values, width, height, colors, ratio, status, bars, row.id, regionLeft, regionRight, reverse, cuts])
 
   const timeAt = (clientX: number) => {
     const r = box.current!.getBoundingClientRect()
@@ -265,6 +274,16 @@ function BigWaveform({
           />
         )}
         <canvas ref={canvas} style={{ width: width || '100%', height: height || '100%' }} className="absolute inset-0 block" />
+        <WaveRanges
+          ranges={cuts.map((c) => ({
+            start: c.start,
+            end: c.end,
+            look: c.silence ? 'muted' : 'removed',
+            label: c.silence ? 'Silenced' : 'Cut out'
+          }))}
+          toX={(t) => toX(t) * width}
+          width={width}
+        />
         <div ref={hoverRef} className="pointer-events-none absolute top-0 bottom-0 w-px bg-text3 opacity-0" style={{ left: 0 }}>
           <span
             ref={hoverLabel}
@@ -584,11 +603,10 @@ function PreviewBody({
   const project = useProject()
   const edit = useEdit(row.id)
   const update = useEdits((s) => s.update)
-  const reset = useEdits((s) => s.reset)
   const take = useIsTake(row)
 
   const playing = status === 'playing' || status === 'loading'
-  const loopOn = shouldLoop(row)
+  const loopOn = useLoopOn(row)
   const segments = row.dir.split('/').filter(Boolean)
   const midi = row.kind === 'midi'
   const clip = useMidiClip(row)
@@ -647,7 +665,7 @@ function PreviewBody({
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {edited && (
-            <Button variant="subtle" onClick={() => reset(row.id)}>
+            <Button variant="subtle" onClick={() => revertEdits(row)}>
               Revert edits
             </Button>
           )}
@@ -799,6 +817,8 @@ function PreviewBody({
             active={project.click}
             aria-pressed={project.click}
             onClick={() => project.set({ click: !project.click })}
+            disabled={!processing.sourceBpm}
+            title={processing.sourceBpm ? 'Metronome click' : 'Needs a sample with a tempo'}
           >
             <MetronomeIcon />
           </IconButton>

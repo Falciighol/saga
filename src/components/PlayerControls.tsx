@@ -11,6 +11,7 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import { dragOut, dragSample } from '../lib/actions'
+import { heardTime, sourceTime, spansLength } from '../lib/cuts'
 import { fmtClock } from '../lib/format'
 import { projectKeyLabel } from '../lib/keys'
 import { keyLabel, type Processing } from '../lib/processing'
@@ -93,7 +94,15 @@ export function useSeekOrDrag(
         // The app's own ← (back to the start) and ↑ ↓ wait until the waveform lets go of focus.
         e.preventDefault()
         e.stopPropagation()
-        seekTo(e.key === 'Home' ? 0 : position() + dir * step)
+        const s = usePlayer.getState()
+        const from = position()
+        if (e.key === 'Home') seekTo(0)
+        else if (s.id === row.id && s.status !== 'idle') {
+          // Along what's heard, so a step back from the far side of a cut gets past it.
+          const by = dir * step * (reverse ? -1 : 1)
+          const heard = Math.max(0, Math.min(spansLength(s.kept), heardTime(s.kept, flip(from), false) + by))
+          seekTo(flip(sourceTime(s.kept, heard, false)))
+        } else seekTo(from + dir * step)
       }
     }
   }

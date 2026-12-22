@@ -208,6 +208,7 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::export_sample,
             commands::save_variation,
             commands::waveform_detail,
+            commands::sound_bounds,
             commands::pitch_profile,
             commands::find_similar,
             commands::similar_to_file,
@@ -771,6 +772,21 @@ mod ipc_tests {
         let detail = call(&w, "waveform_detail", json!({ "id": bass_id, "start": 0.0, "end": 2.0, "buckets": 300 })).unwrap();
         assert_eq!(detail["channels"].as_array().unwrap().len(), 1);
         assert!((detail["duration"].as_f64().unwrap() - 7.742).abs() < 0.01);
+        // The sine fills the file, so Trim silence has nothing to take.
+        let bounds = call(&w, "sound_bounds", json!({ "id": bass_id })).unwrap();
+        assert!(bounds["start"].as_f64().unwrap() < 0.01 && bounds["end"].as_f64().unwrap() > 7.73, "{bounds}");
+        assert!((bounds["heard"].as_f64().unwrap() - 7.742).abs() < 0.01, "{bounds}");
+        assert_eq!(call(&w, "sound_bounds", json!({ "id": 999_999 })), Err(json!("Sample not found")));
+
+        // Cuts as the editor sends them: a second out of the middle, and a silence that keeps its place.
+        let mut with_cuts = params.clone();
+        with_cuts["regionStart"] = json!(null);
+        with_cuts["regionEnd"] = json!(null);
+        with_cuts["cuts"] = json!([{ "start": 1.0, "end": 2.0, "silence": false }, { "start": 3.0, "end": 3.5, "silence": true }]);
+        let cut = call(&w, "render_sample", json!({ "id": bass_id, "params": with_cuts, "label": "cut", "keep": false })).unwrap();
+        let r = hound::WavReader::open(cut.as_str().unwrap()).unwrap();
+        assert!((r.duration() as f64 / 44_100.0 - 6.742 / 1.25).abs() < 0.01, "{}", r.duration());
+        assert!(call(&w, "set_params", json!({ "params": with_cuts })).is_ok());
 
         // Transport commands accept the frontend's arguments without touching an audio device.
         assert_eq!(call(&w, "play", json!({ "id": 999_999, "start": null, "looping": true, "params": params })), Err(json!("Sample not found")));

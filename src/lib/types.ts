@@ -317,6 +317,8 @@ export interface PlaybackEvent {
   reverse: boolean
   regionStart: number
   regionEnd: number
+  /** The parts of the original the timeline runs through, in order. Empty for MIDI files, which can't be cut. */
+  kept: [number, number][]
   looping: boolean
   message: string | null
 }
@@ -325,6 +327,14 @@ export interface WaveformDetail {
   /** Base64 peaks per channel. */
   channels: string[]
   duration: number
+}
+
+/** Where a sample's sound starts and ends in its file, in seconds. */
+export interface SoundBounds {
+  start: number
+  end: number
+  /** How much of the file was listened to: Saga reads the first 15 minutes of a longer one. */
+  heard: number
 }
 
 /** Where renders, Lab clips and saved variations go. */

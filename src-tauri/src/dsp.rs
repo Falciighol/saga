@@ -1,5 +1,5 @@
 //! Sample processing shared by preview and render, so what you hear is what you drag:
-//! shaping (loop region, reverse, fades, gain), repitching and time-stretching.
+//! shaping (loop region, cuts, reverse, fades, gain), repitching and time-stretching.
 //! All buffers are stereo, interleaved.
 
 use rubato::{FftFixedIn, Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction};
@@ -14,6 +14,16 @@ pub enum Mode {
     Stretch,
     /// Tape-style: speed and pitch move together.
     Repitch,
+}
+
+/// A part of a sample taken out, or muted in place. Seconds of the original file.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cut {
+    pub start: f64,
+    pub end: f64,
+    /// Keep its length and play silence, instead of joining up what's around it.
+    pub silence: bool,
 }
 
 /// How a sample should sound. Computed by the frontend from the project tempo/key and the
@@ -32,6 +42,10 @@ pub struct ProcessParams {
     /// Loop region in seconds of the original file.
     pub region_start: Option<f64>,
     pub region_end: Option<f64>,
+    /// Parts taken out or muted, in any order. Left out of the JSON when there are none, so renders
+    /// made before cuts existed keep their identity (`render::render_key`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cuts: Vec<Cut>,
     pub fade_in: f64,
     pub fade_out: f64,
     pub gain_db: f64,
@@ -53,6 +67,7 @@ impl Default for ProcessParams {
             reverse: false,
             region_start: None,
             region_end: None,
+            cuts: Vec::new(),
             fade_in: 0.0,
             fade_out: 0.0,
             gain_db: 0.0,
@@ -79,11 +94,12 @@ impl ProcessParams {
         self.mode == Mode::Repitch && (self.rate() - 1.0).abs() > 1e-4
     }
 
-    /// True when both describe the same shaped audio (region, direction, fades, gain).
+    /// True when both describe the same shaped audio (region, cuts, direction, fades, gain).
     pub fn same_shape(&self, o: &ProcessParams) -> bool {
         self.reverse == o.reverse
             && self.region_start == o.region_start
             && self.region_end == o.region_end
+            && self.cuts == o.cuts
             && self.fade_in == o.fade_in
             && self.fade_out == o.fade_out
             && self.gain_db == o.gain_db
@@ -97,7 +113,7 @@ impl ProcessParams {
     }
 }
 
-/// A region of a sample after reverse/fades/gain, ready to play or process.
+/// A region of a sample after cuts/reverse/fades/gain, ready to play or process.
 #[derive(Debug, Clone)]
 pub struct Shaped {
     pub data: Vec<f32>,
@@ -106,20 +122,34 @@ pub struct Shaped {
     /// Region bounds in frames of the original.
     pub start: usize,
     pub end: usize,
+    /// The parts of the original that are left, in order, in frames. One part, the region, without cuts.
+    pub kept: Vec<(usize, usize)>,
     pub reverse: bool,
 }
 
 impl Shaped {
     /// Seconds in the original file for a frame position in this shaped buffer.
     pub fn original_time(&self, q: f64) -> f64 {
-        let f = if self.reverse { self.end as f64 - q } else { self.start as f64 + q };
+        let mut left = if self.reverse { self.frames as f64 - q } else { q };
+        let mut f = self.end as f64;
+        for (i, &(a, b)) in self.kept.iter().enumerate() {
+            let len = (b - a) as f64;
+            // On a join, playing forwards is already in the next part; reversed, it's about to play this one.
+            if left < len || i + 1 == self.kept.len() || (self.reverse && left == len) {
+                f = a as f64 + left;
+                break;
+            }
+            left -= len;
+        }
         f / self.rate as f64
     }
 
-    /// Shaped-buffer frame for a time in the original file.
+    /// Shaped-buffer frame for a time in the original file. A time inside a part that was cut out
+    /// lands on the join.
     pub fn frame_for(&self, seconds: f64) -> f64 {
         let f = seconds * self.rate as f64;
-        let q = if self.reverse { self.end as f64 - f } else { f - self.start as f64 };
+        let before: f64 = self.kept.iter().map(|&(a, b)| (f - a as f64).clamp(0.0, (b - a) as f64)).sum();
+        let q = if self.reverse { self.frames as f64 - before } else { before };
         q.clamp(0.0, self.frames.saturating_sub(1) as f64)
     }
 
@@ -146,20 +176,82 @@ impl Shaped {
     }
 }
 
-/// Applies region, loop crossfade, reverse, gain/normalize and fades.
+/// Fades around a cut, so a join or the edge of a silence never clicks. They sit in the audio that's
+/// left: nothing of what was cut is heard. The fade in is shorter, to keep the attack of a hit.
+const CUT_FADE_OUT: f64 = 0.005;
+const CUT_FADE_IN: f64 = 0.002;
+
+/// Sorted, non-overlapping frame ranges of the cuts `which` picks, inside `start..end`.
+fn cut_ranges(cuts: &[Cut], start: usize, end: usize, to_frame: impl Fn(f64) -> usize, which: impl Fn(&Cut) -> bool) -> Vec<(usize, usize)> {
+    let mut v: Vec<(usize, usize)> = cuts
+        .iter()
+        .filter(|c| c.start.is_finite() && c.end.is_finite() && which(c))
+        .map(|c| (to_frame(c.start).clamp(start, end), to_frame(c.end).clamp(start, end)))
+        .filter(|(a, b)| b > a)
+        .collect();
+    v.sort_unstable();
+    let mut out: Vec<(usize, usize)> = Vec::with_capacity(v.len());
+    for (a, b) in v {
+        match out.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out
+}
+
+/// What's left of `start..end` without `gone`. A region that lies entirely in what was cut out plays
+/// as it was, so you can hear what you took away. Mirrors `keptRanges` in src/lib/cuts.ts.
+fn kept_ranges(gone: &[(usize, usize)], start: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut kept = Vec::with_capacity(gone.len() + 1);
+    let mut from = start;
+    for &(a, b) in gone {
+        if a > from {
+            kept.push((from, a));
+        }
+        from = b;
+    }
+    if from < end {
+        kept.push((from, end));
+    }
+    if kept.is_empty() {
+        kept.push((start, end));
+    }
+    kept
+}
+
+/// Fades `n` frames of a stereo buffer: in from frame `at` when `rising`, or out up to it.
+fn fade_edge(data: &mut [f32], at: usize, n: usize, rising: bool) {
+    for i in 0..n {
+        let g = i as f32 / n as f32;
+        let k = if rising { at + i } else { at - 1 - i };
+        data[k * 2] *= g;
+        data[k * 2 + 1] *= g;
+    }
+}
+
+/// Applies region, cuts, loop crossfade, reverse, gain/normalize and fades.
 pub fn shape(src: &[f32], rate: u32, p: &ProcessParams) -> Shaped {
     let total = src.len() / 2;
     let to_frame = |s: f64| ((s.max(0.0) * rate as f64).round() as usize).min(total);
-    let start = p.region_start.map(to_frame).unwrap_or(0).min(total.saturating_sub(1));
-    let end = p.region_end.map(to_frame).unwrap_or(total).clamp(start + 1, total.max(start + 1)).min(total);
-    let mut data = src[start * 2..end * 2].to_vec();
-    let len = end - start;
+    let region_start = p.region_start.map(to_frame).unwrap_or(0).min(total.saturating_sub(1));
+    let region_end = p.region_end.map(to_frame).unwrap_or(total).clamp(region_start + 1, total.max(region_start + 1)).min(total);
+    let kept = kept_ranges(&cut_ranges(&p.cuts, region_start, region_end, to_frame, |c| !c.silence), region_start, region_end);
+    let (start, end) = (kept[0].0, kept[kept.len() - 1].1);
+    let mut data = if p.cuts.is_empty() {
+        src[start * 2..end * 2].to_vec()
+    } else {
+        cut_audio(&src[region_start * 2..region_end * 2], rate, p, region_start, &kept, to_frame)
+    };
+    let len = data.len() / 2;
+    // The loop crossfade borrows audio from just outside the region, but never any that was cut.
+    let untouched = |a: usize, b: usize| !p.cuts.iter().any(|c| to_frame(c.start) < b && to_frame(c.end) > a);
 
     // Blend the loop point with the audio just outside the region so the wrap is seamless.
     let partial = start > 0 || end < total;
     let x = ((p.crossfade.max(0.0) * rate as f64) as usize).min(len / 2);
     if partial && x > 1 {
-        if start >= x {
+        if start >= x && untouched(start - x, start) {
             for i in 0..x {
                 let w = (i + 1) as f32 / x as f32;
                 let (g_out, g_in) = ((w * std::f32::consts::FRAC_PI_2).cos(), (w * std::f32::consts::FRAC_PI_2).sin());
@@ -169,7 +261,7 @@ pub fn shape(src: &[f32], rate: u32, p: &ProcessParams) -> Shaped {
                     data[tail] = data[tail] * g_out + src[pre] * g_in;
                 }
             }
-        } else if total - end >= x {
+        } else if total - end >= x && untouched(end, end + x) {
             for i in 0..x {
                 let w = i as f32 / x as f32;
                 let (g_in, g_out) = ((w * std::f32::consts::FRAC_PI_2).sin(), (w * std::f32::consts::FRAC_PI_2).cos());
@@ -215,7 +307,34 @@ pub fn shape(src: &[f32], rate: u32, p: &ProcessParams) -> Shaped {
         data[k * 2 + 1] *= g;
     }
 
-    Shaped { data, frames: len, rate, start, end, reverse: p.reverse }
+    Shaped { data, frames: len, rate, start: region_start, end: region_end, kept, reverse: p.reverse }
+}
+
+/// The region's audio with silences muted, short fades around every cut, and the `kept` parts joined up.
+fn cut_audio(region: &[f32], rate: u32, p: &ProcessParams, offset: usize, kept: &[(usize, usize)], to_frame: impl Fn(f64) -> usize) -> Vec<f32> {
+    let end = offset + region.len() / 2;
+    let mut audio = region.to_vec();
+    let muted = cut_ranges(&p.cuts, offset, end, &to_frame, |c| c.silence);
+    for &(a, b) in &muted {
+        audio[(a - offset) * 2..(b - offset) * 2].fill(0.0);
+    }
+    let (fade_in, fade_out) = ((CUT_FADE_IN * rate as f64) as usize, (CUT_FADE_OUT * rate as f64) as usize);
+    for &(from, to) in kept {
+        // What sounds between two edges: the kept part, split by the silences in it.
+        for (a, b) in kept_ranges(&muted.iter().map(|&(a, b)| (a.clamp(from, to), b.clamp(from, to))).filter(|(a, b)| b > a).collect::<Vec<_>>(), from, to) {
+            if a > offset {
+                fade_edge(&mut audio, a - offset, fade_in.min(b - a), true);
+            }
+            if b < end {
+                fade_edge(&mut audio, b - offset, fade_out.min(b - a), false);
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(kept.iter().map(|(a, b)| (b - a) * 2).sum());
+    for &(a, b) in kept {
+        out.extend_from_slice(&audio[(a - offset) * 2..(b - offset) * 2]);
+    }
+    out
 }
 
 /// A stretcher configured for these parameters.
@@ -434,6 +553,75 @@ mod tests {
         let first = s.data[0];
         // Without the crossfade the jump would be up to 1.0 (a full swing); now it's one sample step.
         assert!((last - first).abs() < 0.35, "{last} -> {first}");
+    }
+
+    fn cut(start: f64, end: f64, silence: bool) -> Cut {
+        Cut { start, end, silence }
+    }
+
+    #[test]
+    fn cutting_out_joins_what_is_left_without_a_click() {
+        let src = vec![0.5f32; 2000];
+        let p = ProcessParams { cuts: vec![cut(0.6, 0.7, false), cut(0.2, 0.4, false)], ..Default::default() };
+        let s = shape(&src, 1000, &p);
+        assert_eq!((s.frames, s.kept.clone()), (700, vec![(0, 200), (400, 600), (700, 1000)]));
+        // Quiet at both joins, untouched away from them and at the file's own ends.
+        for join in [200, 400] {
+            assert!(s.data[(join - 1) * 2].abs() < 0.01 && s.data[join * 2].abs() < 0.01, "join at {join}");
+        }
+        assert_eq!((s.data[0], s.data[600], s.data[1398]), (0.5, 0.5, 0.5));
+        // Positions skip what's gone, and a time inside a cut lands on the join.
+        assert!((s.original_time(200.0) - 0.4).abs() < 1e-9);
+        assert!((s.original_time(650.0) - 0.95).abs() < 1e-9);
+        assert_eq!((s.frame_for(0.3), s.frame_for(0.5), s.frame_for(0.95)), (200.0, 300.0, 650.0));
+
+        let r = shape(&src, 1000, &ProcessParams { reverse: true, ..p });
+        assert!((r.original_time(0.0) - 1.0).abs() < 1e-9);
+        assert!((r.original_time(300.0) - 0.6).abs() < 1e-9, "after the first cut, playing backwards");
+        assert_eq!((r.frame_for(0.95), r.frame_for(0.65)), (50.0, 300.0));
+    }
+
+    #[test]
+    fn silencing_keeps_the_length() {
+        let p = ProcessParams { cuts: vec![cut(0.2, 0.4, true)], ..Default::default() };
+        let s = shape(&vec![0.5; 2000], 1000, &p);
+        assert_eq!((s.frames, s.kept.clone()), (1000, vec![(0, 1000)]));
+        assert!(s.data[400..800].iter().all(|&v| v == 0.0));
+        assert!(s.data[398].abs() < 0.01 && s.data[800].abs() < 0.01, "fades meet the silence");
+        assert_eq!((s.data[380], s.data[820]), (0.5, 0.5));
+        assert!((s.original_time(300.0) - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_loop_crossfade_never_brings_back_what_was_cut() {
+        // A loud noise before the sound, cut out: none of it may reach the loop point.
+        let mut src = vec![1.0f32; 400];
+        src.extend(vec![0.1f32; 1600]);
+        for silence in [false, true] {
+            let p = ProcessParams { region_start: Some(0.2), region_end: Some(0.9), cuts: vec![cut(0.0, 0.2, silence)], crossfade: 0.05, ..Default::default() };
+            let s = shape(&src, 1000, &p);
+            assert!(s.data.iter().all(|v| v.abs() <= 0.15), "silence: {silence}");
+        }
+    }
+
+    #[test]
+    fn a_region_inside_a_cut_plays_what_was_there() {
+        let p = ProcessParams { region_start: Some(0.3), region_end: Some(0.4), cuts: vec![cut(0.2, 0.5, false)], crossfade: 0.0, ..Default::default() };
+        let s = shape(&vec![0.5; 2000], 1000, &p);
+        assert_eq!((s.frames, s.kept.clone(), s.data[100]), (100, vec![(300, 400)], 0.5));
+        // Cuts that make no sense change nothing.
+        let p = ProcessParams { cuts: vec![cut(0.4, 0.2, false), cut(f64::NAN, 0.5, true), cut(5.0, 9.0, false)], ..Default::default() };
+        let s = shape(&vec![0.5; 2000], 1000, &p);
+        assert!(s.frames == 1000 && s.data.iter().all(|&v| v == 0.5));
+    }
+
+    #[test]
+    fn renders_without_cuts_keep_their_identity() {
+        let json = serde_json::to_string(&ProcessParams::default()).unwrap();
+        assert!(!json.contains("cuts"), "{json}");
+        let p: ProcessParams = serde_json::from_str(r#"{"cuts":[{"start":0.1,"end":0.2,"silence":true}]}"#).unwrap();
+        assert_eq!(p.cuts, vec![cut(0.1, 0.2, true)]);
+        assert!(!p.is_identity());
     }
 
     #[test]

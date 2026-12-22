@@ -51,6 +51,7 @@ import type {
   TakeFormat,
   TakesRetention,
   TempoChange,
+  SoundBounds,
   WaveformDetail
 } from './types'
 import type { ProcessParams } from './processing'
@@ -172,6 +173,8 @@ export const api = {
   saveVariation: (id: number, params: ProcessParams, label: string) => invoke<string>('save_variation', { id, params, label }),
   waveformDetail: (id: number, start: number, end: number, buckets: number) =>
     invoke<WaveformDetail>('waveform_detail', { id, start, end, buckets }),
+  /** Where the sound starts and ends, without the dead air around it. Null when the sample is silent throughout. */
+  soundBounds: (id: number) => invoke<SoundBounds | null>('sound_bounds', { id }),
   pause: () => invoke<void>('pause'),
   resume: () => invoke<void>('resume'),
   stop: () => invoke<void>('stop'),

@@ -70,7 +70,8 @@ Common Controls manifest into the test binary, and on the IPC tests sending the 
 
 Covers key and name parsing, keys that fit a scale, how well a pitch profile fits one, embedded
 metadata, analysis, resampling and mixing, search and filters, indexing a real folder end to
-end, stretch and repitch accuracy, regions, crossfades and reverse, the metronome, the Lab
+end, stretch and repitch accuracy, regions, cuts, crossfades and reverse, finding
+the silence around a sound, the metronome, the Lab
 synth's tuning and envelopes, progressions landing with the click and following a loop's beats,
 MIDI clips, MIDI out's timing and letting go of notes (through a fake port), the DAW's tempo from
 synthetic MIDI clock (jitter, Windows' millisecond stamps, tempo changes, ramps, stop), renders, tempo, key
@@ -135,8 +136,9 @@ src-tauri/src
   query.rs     filters and search syntax → SQL
   audio.rs     preview engine (CPAL mixer, live stretch/repitch voices, metronome, progressions,
                rendered MIDI files)
-  dsp.rs       shared processing: region, reverse, fades, gain, stretch, repitch, WAV writing
-  render.rs    offline renders, file naming, scratch renders and clearing, zoomable waveform detail
+  dsp.rs       shared processing: region, cuts, reverse, fades, gain, stretch, repitch, WAV writing
+  render.rs    offline renders, file naming, scratch renders and clearing, zoomable waveform detail,
+               where a sound starts and ends (Trim silence)
   fonts.rs     installed font discovery for the font settings
   model.rs     types exchanged with the frontend (mirrored in src/lib/types.ts)
   rename.rs    renaming sample files on request, in two passes so files can trade names
@@ -144,7 +146,8 @@ src-tauri/src
   lib.rs       app state, startup, command registration, IPC tests
 src
   store/       Zustand stores: browse (queries, paging, selection, picked samples), library,
-               player, prefs, project (tempo/key/scale, and per-sample edits), editor, ui
+               player, prefs, project (tempo/key/scale, and per-sample edits), editor, cuts (cutting, silencing and
+               trimming in the editor, with undo), ui
                (list/map/lab, mini player), similar, soundmap, lab, updates, whatsNew (the card
                after an update and the What's new dialog), record (the Record panel, the live
                waveform, takes), midiOut (MIDI out's port and channel, kept by the backend), midiClock
@@ -153,6 +156,7 @@ src
                useElementSize and useElementWidth, useMidiClip (a MIDI file's notes for the preview)
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
                tempo & tuning, side panels
+  components/editor/  the editor's cut controls; the rest of the editor is in Editor.tsx
   components/record/  the Record panel, its live stage, controls and takes, and the mini player strip
   components/settings/  Settings sections in files of their own (Recording, MIDI out with following
                the DAW's tempo) and the Row they share
@@ -161,7 +165,8 @@ src
                (card, floating, fieldClass, segmentClass); design/saga-design-system/DESIGN.md
                says when to use which
   components/  UI; menus in Menu.tsx; the transport pieces the preview and the mini player share
-               (clock, drag tile, pitch stepper, waveform seeking) in PlayerControls.tsx; the
+               (clock, drag tile, pitch stepper, waveform seeking) in PlayerControls.tsx; marked ranges over
+               any waveform in WaveRanges.tsx; the
                list's columns (cells, header, the Columns menu) in ListColumns.tsx; the What's new
                card and dialog in WhatsNew.tsx; a MIDI file's preview (note view, Sound, Kit) in
                NoteView.tsx

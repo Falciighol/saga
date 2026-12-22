@@ -1,6 +1,7 @@
 // Turns the project tempo/key and a sample's edits into what the audio engine should do.
 // Preview, editor and renders all go through `computeProcessing`, so they always agree.
 
+import { describeCuts, keptSpans, spansLength, type Cut, type Span } from './cuts'
 import { fmtBpm, hasTempo } from './format'
 import type { SampleRow } from './types'
 
@@ -35,6 +36,8 @@ export interface Edit {
   reverse: boolean
   regionStart: number | null
   regionEnd: number | null
+  /** Parts cut out or silenced, in order and never overlapping (see `addCut`). */
+  cuts: Cut[]
   fadeIn: number
   fadeOut: number
   gainDb: number
@@ -52,6 +55,7 @@ export const DEFAULT_EDIT: Edit = {
   reverse: false,
   regionStart: null,
   regionEnd: null,
+  cuts: [],
   fadeIn: 0,
   fadeOut: 0,
   gainDb: 0,
@@ -71,6 +75,7 @@ export interface ProcessParams {
   reverse: boolean
   regionStart: number | null
   regionEnd: number | null
+  cuts: Cut[]
   fadeIn: number
   fadeOut: number
   gainDb: number
@@ -98,10 +103,12 @@ export interface Processing {
   keyTo: string | null
   /** Anything differs from the original file. */
   processed: boolean
-  /** Region/reverse/fades/gain differ from the original. */
+  /** Region/cuts/reverse/fades/gain differ from the original. */
   shaped: boolean
   regionStart: number
   regionEnd: number
+  /** What plays of the region: the parts left once everything cut out is gone. */
+  kept: Span[]
   /** Seconds per pass as heard. */
   outputDuration: number
   /** Short description for file names: "128 BPM, Am, reversed". */
@@ -179,7 +186,9 @@ export function computeProcessing(row: SampleRow, project: Project, edit: Edit =
   const regionStart = Math.max(0, Math.min(edit.regionStart ?? 0, duration))
   const regionEnd = Math.max(regionStart, Math.min(edit.regionEnd ?? duration, duration))
   const partialRegion = edit.regionStart != null || edit.regionEnd != null
-  const shaped = edit.reverse || partialRegion || edit.fadeIn > 0 || edit.fadeOut > 0 || edit.gainDb !== 0 || edit.normalize
+  const kept = keptSpans(edit.cuts, regionStart, regionEnd)
+  const shaped =
+    edit.reverse || partialRegion || edit.cuts.length > 0 || edit.fadeIn > 0 || edit.fadeOut > 0 || edit.gainDb !== 0 || edit.normalize
   const pitched = Math.abs(semitones) > 1e-3
   const tempoChanged = Math.abs(rate - 1) > 1e-4
   const processed = shaped || pitched || tempoChanged
@@ -211,6 +220,7 @@ export function computeProcessing(row: SampleRow, project: Project, edit: Edit =
         : `${regionStart.toFixed(2)}–${regionEnd.toFixed(2)} s`
     )
   }
+  parts.push(...describeCuts(edit.cuts, duration))
   if (!parts.length && shaped) parts.push('edit')
 
   return {
@@ -222,6 +232,7 @@ export function computeProcessing(row: SampleRow, project: Project, edit: Edit =
       reverse: edit.reverse,
       regionStart: partialRegion ? regionStart : null,
       regionEnd: partialRegion ? regionEnd : null,
+      cuts: edit.cuts,
       fadeIn: edit.fadeIn,
       fadeOut: edit.fadeOut,
       gainDb: edit.gainDb,
@@ -243,13 +254,14 @@ export function computeProcessing(row: SampleRow, project: Project, edit: Edit =
     shaped,
     regionStart,
     regionEnd,
-    outputDuration: (regionEnd - regionStart) / rate,
+    kept,
+    outputDuration: spansLength(kept) / rate,
     label: parts.join(', ')
   }
 }
 
 /** A MIDI file heard the way a DAW places it: in beats at the project tempo when synced (never half or double time,
- *  since the notes are what's dragged), and moved by whole semitones. Region, reverse, fades and gain don't apply.
+ *  since the notes are what's dragged), and moved by whole semitones. Region, cuts, reverse, fades and gain don't apply.
  *  Mirrors `midi_change` in src-tauri/src/render.rs and `midi_setup` in audio.rs. */
 function midiProcessing(row: SampleRow, project: Project, edit: Edit): Processing {
   const duration = row.duration ?? 0
@@ -288,6 +300,7 @@ function midiProcessing(row: SampleRow, project: Project, edit: Edit): Processin
     shaped: false,
     regionStart: 0,
     regionEnd: duration,
+    kept: [[0, duration]],
     outputDuration: duration / rate,
     label: parts.join(', ')
   }
@@ -302,6 +315,7 @@ const DEFAULT_PARAMS: ProcessParams = {
   reverse: false,
   regionStart: null,
   regionEnd: null,
+  cuts: [],
   fadeIn: 0,
   fadeOut: 0,
   gainDb: 0,

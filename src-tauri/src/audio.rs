@@ -463,13 +463,16 @@ pub struct PlaybackEvent {
     /// Region in seconds of the original file.
     pub region_start: f64,
     pub region_end: f64,
+    /// The parts of the original the timeline runs through, in seconds and in order: the region
+    /// without what was cut out of it. Empty for MIDI files, which can't be cut.
+    pub kept: Vec<(f64, f64)>,
     pub looping: bool,
     pub message: Option<String>,
 }
 
 impl PlaybackEvent {
     fn bare(id: Option<i64>, state: &'static str, message: Option<String>) -> PlaybackEvent {
-        PlaybackEvent { id, state, timeline: 0.0, length: 0.0, rate: 1.0, reverse: false, region_start: 0.0, region_end: 0.0, looping: false, message }
+        PlaybackEvent { id, state, timeline: 0.0, length: 0.0, rate: 1.0, reverse: false, region_start: 0.0, region_end: 0.0, kept: Vec::new(), looping: false, message }
     }
 }
 
@@ -616,6 +619,7 @@ impl Sending {
             reverse: false,
             region_start: 0.0,
             region_end: length,
+            kept: Vec::new(),
             looping: self.looping,
             message: None,
         }
@@ -813,6 +817,7 @@ impl EngineThread {
                     reverse: v.src.reverse,
                     region_start: v.src.start as f64 / sr,
                     region_end: v.src.end as f64 / sr,
+                    kept: v.src.kept.iter().map(|&(a, b)| (a as f64 / sr, b as f64 / sr)).collect(),
                     looping: v.looping,
                     message: None,
                 }

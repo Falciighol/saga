@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import { hasMod, isTextInput } from '../lib/platform'
 import { useMenu } from '../components/Menu'
 import { targetIds, useBrowse } from '../store/browse'
+import { cutSelection, undoCut } from '../store/cuts'
 import { useEditor } from '../store/editor'
 import { usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
@@ -112,6 +113,12 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         openSettings()
         return
       }
+      // In the editor: steps back through cuts, and on again with Shift. Text fields keep their own undo.
+      if (hasMod(e) && !e.altKey && e.key.toLowerCase() === 'z' && editing && !typing) {
+        e.preventDefault()
+        if (row) undoCut(row, e.shiftKey)
+        return
+      }
       // In the Lab: in Scales, arrows walk scales and roots and Space plays the scale; in
       // Progressions, arrows pick a bar and step its chord, and Space plays the progression.
       // The key finder and tuning work on the selected sample, so there the list's keys apply.
@@ -174,7 +181,9 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         } else if (browse.picked.size > 1 && !typing && !onMap) {
           browse.clearPicked()
         } else if (editing && !typing) {
-          useEditor.getState().close()
+          // A selected cut first, then the editor.
+          if (useEditor.getState().cut != null) useEditor.getState().setCut(null)
+          else useEditor.getState().close()
         } else if (inSearch && browse.text) {
           browse.setText('')
         } else if (typing) {
@@ -190,6 +199,12 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
 
+      // In the editor, ⌫ cuts out the selected part and ⇧⌫ silences it.
+      if ((e.key === 'Backspace' || e.key === 'Delete') && editing && row) {
+        e.preventDefault()
+        if (!e.repeat) cutSelection(row, e.shiftKey)
+        return
+      }
       // In a collection's list, ⌫ (Delete on a Mac keyboard) takes the selected or picked samples out of it.
       if (
         (e.key === 'Backspace' || e.key === 'Delete') &&

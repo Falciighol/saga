@@ -278,7 +278,9 @@ well is only for a drop target (Welcome, the Lab's sample slot).
   root is solid accent. Chords and progression steps are chips. Section heads are Title, never uppercase.
 - **Record panel:** a side panel on `chrome`. The live waveform is `accent-wave` while armed and `rec` while recording.
   Takes are a list with their own play buttons; moving one to the Trash is a danger menu item with Undo.
-- **Editor:** region handles are accent and fades are `text-3` lines. Render is primary.
+- **Editor:** region handles are accent and fades are `text-3` lines. Render is primary. A part that's cut out is a faint
+  waveform under hatching, and a silenced one a faint waveform with a `text-3` line through it, each with its icon; the
+  selected one takes the accent tint and handles. `WaveRanges` draws them, over any waveform.
 - **Rename:** token chips, then a before and after list. Added text gets a success tint. Removed text gets a danger tint
   and a strikethrough.
 - **Settings:** one scrolling dialog. Sections have Micro heads (`SectionLabel`), and each setting is a `Row`: its name

@@ -3,6 +3,7 @@
 
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
+import { heardTime, keptSpans, sourceTime, spansLength, type Cut } from '../lib/cuts'
 import { camelot, compatibleKeys, keyName } from '../lib/keys'
 import { fittingKeys, scaleFit, scaleNotes } from '../lib/theory'
 import { groupOf } from '../lib/soundmap'
@@ -599,7 +600,10 @@ interface MockParams {
   reverse: boolean
   regionStart: number | null
   regionEnd: number | null
+  cuts: Cut[]
 }
+/** What's left of a sample with these parameters, as the engine reports it. */
+const keptOf = (p: MockParams, duration: number) => keptSpans(p.cuts, p.regionStart ?? 0, p.regionEnd ?? duration)
 let playing: { id: number; duration: number; looping: boolean; params: MockParams; timeline: number; at: number; paused: boolean } | null =
   null
 
@@ -613,11 +617,12 @@ function playbackEvent(state: string) {
     id: playing.id,
     state,
     timeline: playing.timeline,
-    length: re - rs,
+    length: spansLength(keptOf(p, playing.duration)),
     rate: processed ? p.rate : 1,
     reverse: p.reverse,
     regionStart: rs,
     regionEnd: re,
+    kept: keptOf(p, playing.duration),
     looping: playing.looping,
     message: null
   })
@@ -752,7 +757,7 @@ function mockTimeline(): number {
   if (!playing) return 0
   if (playing.paused) return playing.timeline
   const p = playing.params
-  const length = (p.regionEnd ?? playing.duration) - (p.regionStart ?? 0)
+  const length = spansLength(keptOf(p, playing.duration))
   const t = playing.timeline + ((performance.now() - playing.at) / 1000) * p.rate
   return playing.looping && length > 0 ? t % length : Math.min(t, length)
 }
@@ -763,7 +768,7 @@ export function installMockBackend() {
   window.setInterval(() => {
     if (!playing || playing.paused || playing.looping) return
     const p = playing.params
-    const length = (p.regionEnd ?? playing.duration) - (p.regionStart ?? 0)
+    const length = spansLength(keptOf(p, playing.duration))
     if (mockTimeline() < length) return
     playing.timeline = length
     playbackEvent('ended')
@@ -1054,15 +1059,13 @@ export function installMockBackend() {
           r.playCount++
           const params = args.params as MockParams
           const start = args.start as number | null
-          const rs = params.regionStart ?? 0
-          const re = params.regionEnd ?? r.duration ?? 1
-          const timeline = start == null ? 0 : params.reverse ? re - start : start - rs
+          const timeline = start == null ? 0 : heardTime(keptOf(params, r.duration ?? 1), start, params.reverse)
           playing = {
             id: r.id,
             duration: r.duration ?? 1,
             looping: args.looping as boolean,
             params,
-            timeline: Math.max(0, timeline),
+            timeline,
             at: performance.now(),
             paused: false
           }
@@ -1071,9 +1074,12 @@ export function installMockBackend() {
         }
         case 'set_params':
           if (playing) {
-            playing.timeline = mockTimeline()
+            // Like the engine, carry on from the same place in the sample.
+            const before = playing.params
+            const at = sourceTime(keptOf(before, playing.duration), mockTimeline(), before.reverse)
             playing.at = performance.now()
             playing.params = args.params as MockParams
+            playing.timeline = heardTime(keptOf(playing.params, playing.duration), at, playing.params.reverse)
             playbackEvent(playing.paused ? 'paused' : 'playing')
           }
           return null
@@ -1104,10 +1110,7 @@ export function installMockBackend() {
         case 'seek':
           if (playing) {
             const p = playing.params
-            const rs = p.regionStart ?? 0
-            const re = p.regionEnd ?? playing.duration
-            const t = Math.min(re, Math.max(rs, args.position as number))
-            playing.timeline = p.reverse ? re - t : t - rs
+            playing.timeline = heardTime(keptOf(p, playing.duration), args.position as number, p.reverse)
             playing.at = performance.now()
             playbackEvent(playing.paused ? 'paused' : 'playing')
           }
@@ -1166,6 +1169,14 @@ export function installMockBackend() {
             return b64(out)
           }
           return { channels: r.channels === 1 ? [channel(0)] : [channel(0), channel(1.3)], duration: d }
+        }
+        case 'sound_bounds': {
+          const r = rowById(args.id as number)!
+          const env = Uint8Array.from(atob(r.peaks!), (c) => c.charCodeAt(0))
+          const d = r.duration ?? 1
+          const loud = [...env.keys()].filter((i) => env[i] > 12)
+          if (!loud.length) return null
+          return { start: (loud[0] / env.length) * d, end: ((loud[loud.length - 1] + 1) / env.length) * d, heard: d }
         }
         case 'list_installed_fonts':
           // Families that ship with macOS, so the preview can draw them.
