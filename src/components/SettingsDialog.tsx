@@ -375,8 +375,8 @@ function SavedSoundsSection() {
           own cache, which clears itself.
         </p>
         <p>
-          <span className="text-text2">Variations</span> are the ones you keep on purpose with Save variation in the editor. Saga adds that
-          folder to your library, so they're searchable like any other sample.
+          <span className="text-text2">Variations</span> are the ones you keep on purpose: Save variation in the editor, and the takes you
+          save from the Slicer. Saga adds that folder to your library, so they're searchable like any other sample.
         </p>
         <p>
           Each lives in its own folder here. Changing the location only affects new sounds: files you've already saved stay where they are,
@@ -432,7 +432,8 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
       [['M'], 'Sound map or list'],
       [['↑ ↓'], 'On the map: walk the similar sounds'],
       [['G'], 'Find similar sounds'],
-      [['H'], 'The Lab']
+      [['H'], 'The Lab'],
+      [['C'], 'The Slicer']
     ]
   },
   {
@@ -441,7 +442,7 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
       [['R'], 'Record panel, then arm, record now and stop'],
       [['Esc'], 'Disarm, or stop and keep the take'],
       [['⌫'], 'In the takes: move to the Trash'],
-      [[`${modKey} S`], 'In the takes: save to Recordings'],
+      [[`${modKey} S`], 'In the takes: save to your library'],
       [['F2'], 'In the takes: rename']
     ]
   },
@@ -455,6 +456,20 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
       [['⌫'], 'Progressions: clear the bar'],
       [['Space'], 'Play the scale or progression'],
       [['Esc'], "Stop the Lab's sound"]
+    ]
+  },
+  {
+    group: 'In the Slicer',
+    keys: [
+      [['Space'], 'Play or stop the pattern'],
+      [['↑ ↓'], 'Another sample, same pattern'],
+      [['← →'], 'Previous or next step (⇧ for 8)'],
+      [[`${altKey} ← →`], 'Give the step the previous or next cell'],
+      [['1 – 8'], 'Play a step on this page'],
+      [['⌫'], 'Take the step out, or put it back'],
+      [[`${modKey} C`, `${modKey} V`], "Copy or paste a step's knobs"],
+      [[`${modKey} Z`, `${modKey} ⇧ Z`], 'Undo or redo'],
+      [['R'], 'Record a live take, or stop and keep it']
     ]
   }
 ]

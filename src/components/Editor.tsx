@@ -7,10 +7,11 @@ import { ESTIMATE, fmtBpm, fmtChannels, fmtClock, fmtDb, fmtRate } from '../lib/
 import { DEFAULT_EDIT, type Processing } from '../lib/processing'
 import type { Cut } from '../lib/cuts'
 import { useRender } from '../lib/renders'
+import { rulerMarks } from '../lib/ruler'
 import { usePixelRatio } from '../lib/scale'
 import { toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
-import { setupCanvas } from '../lib/waveform'
+import { decodeBytes, setupCanvas } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
 import { resizeCut, revertEdits } from '../store/cuts'
 import { useEditor, type Snap } from '../store/editor'
@@ -38,13 +39,6 @@ import { WaveRanges } from './WaveRanges'
 import { useElementWidth } from '../hooks/useElementSize'
 
 const LANE_GAP = 10
-
-function decode(b64: string): Uint8Array {
-  const bin = atob(b64)
-  const out = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
-  return out
-}
 
 function gridFor(processing: Processing): number | null {
   return processing.sourceBpm ? 60 / processing.sourceBpm : null
@@ -106,7 +100,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     const t = window.setTimeout(() => {
       api
         .waveformDetail(row.id, view.start, view.end, Math.floor(width / 2))
-        .then((d) => live && setPeaks(d.channels.map(decode)))
+        .then((d) => live && setPeaks(d.channels.map(decodeBytes)))
         .catch((e) => toast(errorMessage(e)))
     }, 40)
     return () => {
@@ -288,29 +282,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     window.addEventListener('mouseup', up)
   }
 
-  const ruler = useMemo(() => {
-    if (!width || !duration) return []
-    const marks: { x: number; label: string }[] = []
-    if (beat) {
-      const bar = beat * 4
-      const pxPerBar = (bar / span) * width
-      const every = pxPerBar > 60 ? 1 : pxPerBar > 30 ? 2 : pxPerBar > 12 ? 4 : 8
-      const showBeats = (beat / span) * width > 48
-      for (let b = Math.ceil(view.start / beat); b * beat <= view.end; b++) {
-        const isBar = b % 4 === 0
-        if (isBar ? (b / 4) % every !== 0 : !showBeats) continue
-        marks.push({ x: xOf(b * beat), label: isBar ? String(b / 4 + 1) : `${Math.floor(b / 4) + 1}.${(b % 4) + 1}` })
-      }
-    } else {
-      const target = span / Math.max(1, width / 90)
-      const unit = [0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60].find((u) => u >= target) ?? 60
-      for (let t = Math.ceil(view.start / unit) * unit; t <= view.end; t += unit) {
-        marks.push({ x: xOf(t), label: unit < 1 ? `${t.toFixed(unit < 0.01 ? 3 : 2)} s` : fmtClock(t) })
-      }
-    }
-    return marks
-    // xOf depends on view/width, both listed.
-  }, [width, duration, beat, view.start, view.end, span])
+  const ruler = useMemo(() => rulerMarks(view.start, view.end, width, beat), [view.start, view.end, width, beat])
 
   const looping = useLoopOn(row)
   const braceLeft = Math.max(0, xOf(rs))

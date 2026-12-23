@@ -360,10 +360,17 @@ pub fn parse_name(stem: &str, dirs: &[&str]) -> NameMeta {
     let tokens = raw_tokens(stem);
     let stem_words = search_words(stem);
 
-    let bpm_explicit = BPM_EXPLICIT
+    let named: Vec<(usize, f64)> = BPM_EXPLICIT
         .captures_iter(stem)
-        .filter_map(|c| c.get(1).or_else(|| c.get(2)).and_then(|m| parse_bpm_number(m.as_str())))
-        .next()
+        .filter_map(|c| c.get(1).or_else(|| c.get(2)).and_then(|m| Some((m.start(), parse_bpm_number(m.as_str())?))))
+        .collect();
+    // Saga puts what it changed in brackets after the name, so `Break 174 BPM (chopped, 120 BPM)` is at 120.
+    let in_brackets = |&&(at, _): &&(usize, f64)| stem[..at].rfind('(') > stem[..at].rfind(')');
+    let bpm_explicit = named
+        .iter()
+        .rfind(in_brackets)
+        .or(named.first())
+        .map(|(_, bpm)| *bpm)
         .or_else(|| {
             // A folder called "124 BPM" applies to everything inside it.
             dirs.iter().rev().find_map(|d| {
@@ -537,6 +544,11 @@ mod tests {
         assert_eq!(parse_name("groove_bpm128", &[]).bpm_explicit, Some(128.0));
         assert_eq!(parse_name("Perc Loop 123.5 BPM", &[]).bpm_explicit, Some(123.5));
         assert_eq!(parse_name("Top", &["Drums", "124 BPM"]).bpm_explicit, Some(124.0));
+        // The tempo Saga writes after a name is the one it plays at now.
+        let chop = parse_name("Break 174 BPM Am (chopped, 120.5 BPM, Dm) 2", &[]);
+        assert_eq!((chop.bpm_explicit, chop.key), (Some(120.5), Some(Key::new(2, Mode::Minor))));
+        assert_eq!(parse_name("Break 174 BPM (chopped, 120 BPM) (recovered)", &[]).bpm_explicit, Some(120.0));
+        assert_eq!(parse_name("Break (live) 174 BPM", &[]).bpm_explicit, Some(174.0));
     }
 
     #[test]

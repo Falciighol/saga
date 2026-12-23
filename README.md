@@ -157,6 +157,30 @@ so DAW projects that use them keep working; Settings shows how much space they t
 old ones to the Trash. You can also **Export…** to any folder, or **Save variation** to add it to your library with the new
 tempo and key in its name (`Arp Loop (124 BPM, Bm, reversed).wav`).
 
+### Slice it into something new
+
+Press `C` for the Slicer. It cuts the selected sample into 4 to 64 cells and plays them back as a
+pattern, in time with your project, each step with its own part of a cell and its own grains.
+
+- **Cut** into equal cells, or drag the lines yourself (hold `⌘`/`Ctrl` to land on a hit). Double-click
+  the waveform to add a cell, and a line to remove it.
+- **Rearrange** by dragging a step's thread to another cell. Right-click a pad to copy, paste, mute or
+  reverse a step, or take it out.
+- **Shape each step** with seven knobs. Position and Size choose the part of the cell that plays, Grains
+  plays it again at any note value from two bars to 1/32T, and Tune, Space (stereo spread), Ambient
+  (reverb and flanger) and Output do the rest. Each knob turns every step together or only the
+  selected one.
+- **Keep the pattern, change the sample**: `↑ ↓` steps through your list while the pattern plays on, so
+  one idea can be tried on fifty breaks.
+- **Set the time**: play at the project's tempo, the sample's or one of its own, with steps from two bars
+  to 1/32T.
+
+When it's right, **Render** writes the pattern 1, 2 or 4 times to a new loop, or press `R` to record
+yourself turning the knobs. Both wait in the Slicer's takes: drag one into your DAW, or save it to
+`Music/Saga/Variations`, with its new tempo in its name. The sample you sliced is never changed.
+
+![The Slicer: a drum loop cut into 16 cells, threads from eight step pads to the cells they play, and the selected step's spectrum over seven knobs](docs/screenshots/slicer.webp)
+
 ### MIDI files
 
 Saga finds the `.mid` files in your folders too and lists them under **MIDI**, next to One-shots and
@@ -281,7 +305,7 @@ away, and Find similar and the map fill in as it goes.
 
 ## Keyboard shortcuts
 
-On Windows, use Ctrl where these say ⌘.
+On Windows, use Ctrl where these say ⌘, and Alt where they say ⌥.
 
 | Browsing | |
 | --- | --- |
@@ -315,12 +339,25 @@ On Windows, use Ctrl where these say ⌘.
 | `M` | Sound map or list (on the map, `↑ ↓` walk the similar sounds) |
 | `G` | Find similar |
 | `H` | The Lab (inside it, `↑ ↓ ← →` pick scales, roots, bars and chords, `Space` plays, `⌫` clears a bar and `Esc` stops) |
+| `C` | The Slicer |
+
+| In the Slicer | |
+| --- | --- |
+| `Space` | Play or stop the pattern |
+| `↑ ↓` | Another sample, same pattern |
+| `← →` | Previous or next step (⇧ for 8) |
+| `⌥←` / `⌥→` | Give the step the previous / next cell |
+| `1`–`8` | Play a step on this page |
+| `⌫` | Take the step out of the pattern, or put it back |
+| `⌘C` / `⌘V` | Copy / paste a step's knobs |
+| `⌘Z` / `⌘⇧Z` | Undo / redo |
+| `R` | Record a live take, or stop and keep it |
 
 | Recording | |
 | --- | --- |
 | `R` | Record panel, then arm, record now and stop |
 | `Esc` | Disarm, or stop and keep the take |
-| `⌫` / `⌘S` / `F2` | In the takes: move to the Trash / save to Recordings / rename |
+| `⌫` / `⌘S` / `F2` | In the takes: move to the Trash / save to your library / rename |
 
 ## Building from source
 

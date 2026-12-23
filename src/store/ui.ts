@@ -6,18 +6,21 @@ import { stopNotes, stopProgression } from './lab'
 import { usePlayer } from './player'
 import { usePrefs } from './prefs'
 import { useSimilar } from './similar'
+import { useSlicer } from './slicer'
+import { stopPattern } from './slicerPlay'
 import { toast } from './toasts'
 
-export type MainView = 'list' | 'map' | 'lab'
+export type MainView = 'list' | 'map' | 'lab' | 'slicer'
 
 interface UiState {
-  /** The browser shows samples as a list or as the sound map, or the Lab is open. */
+  /** The browser shows samples as a list or as the sound map, or the Lab or the Slicer is open. */
   view: MainView
   /** The window is the compact mini player. */
   mini: boolean
   setView: (view: MainView) => void
   toggleView: () => void
   toggleLab: () => void
+  toggleSlicer: () => void
   setMini: (mini: boolean) => void
   setOnTop: (onTop: boolean) => void
 }
@@ -34,6 +37,10 @@ function leaveView(view: MainView) {
   if (view === 'lab') stopLab()
   // Find by recording lives on the map.
   if (view === 'map' && useSimilar.getState().recording) useSimilar.getState().cancelRecording()
+  if (view === 'slicer') {
+    stopPattern()
+    useSlicer.setState({ picking: false, pointing: null })
+  }
 }
 
 export const useUi = create<UiState>((set, get) => ({
@@ -48,11 +55,13 @@ export const useUi = create<UiState>((set, get) => ({
   },
   toggleView: () => get().setView(get().view === 'map' ? 'list' : 'map'),
   toggleLab: () => get().setView(get().view === 'lab' ? 'list' : 'lab'),
+  toggleSlicer: () => get().setView(get().view === 'slicer' ? 'list' : 'slicer'),
   setMini: (mini) => {
     if (mini) {
       useEditor.getState().close()
-      // The preview carries on into the mini player, which has a player but no Lab.
+      // The preview carries on into the mini player, which has a player but no Lab or Slicer.
       if (get().view === 'lab') stopLab()
+      stopPattern()
     }
     set({ mini })
     api.setWindowMode(mini, usePrefs.getState().miniOnTop).catch((e) => toast(errorMessage(e)))

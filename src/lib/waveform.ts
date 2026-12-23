@@ -2,14 +2,20 @@ import { pixelRatio } from './scale'
 
 const cache = new Map<string, Uint8Array>()
 
+/** Peaks as the backend sends them, base64, back to a byte each. */
+export function decodeBytes(b64: string): Uint8Array {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
 /** Decodes the base64 envelope from the backend (512 bytes), memoized. */
 export function decodePeaks(b64: string | null): Uint8Array | null {
   if (!b64) return null
   let hit = cache.get(b64)
   if (hit) return hit
-  const bin = atob(b64)
-  hit = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) hit[i] = bin.charCodeAt(i)
+  hit = decodeBytes(b64)
   if (cache.size > 4000) cache.clear()
   cache.set(b64, hit)
   return hit

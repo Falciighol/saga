@@ -97,7 +97,7 @@ interface BrowseState {
   refresh: () => void
   selectIndex: (index: number, opts?: { play?: boolean }) => Promise<void>
   selectRow: (row: SampleRow, index: number, opts?: { play?: boolean }) => void
-  move: (delta: number) => void
+  move: (delta: number, opts?: { play?: boolean }) => void
   /** The row at an index, fetching its page when it isn't loaded yet. */
   loadRow: (index: number) => Promise<SampleRow | undefined>
   rowAt: (index: number) => SampleRow | undefined
@@ -364,12 +364,12 @@ export const useBrowse = create<BrowseState>((set, get) => {
       if (row) get().selectRow(row, index, opts)
     },
 
-    move: (delta) => {
+    move: (delta, opts) => {
       const s = get()
       if (!s.total) return
       const from = s.selectedIndex < 0 ? (delta > 0 ? -1 : s.total) : s.selectedIndex
       const to = Math.max(0, Math.min(s.total - 1, from + delta))
-      if (to !== s.selectedIndex) void s.selectIndex(to)
+      if (to !== s.selectedIndex) void s.selectIndex(to, opts)
     },
 
     patchRow: (id, patch) => {

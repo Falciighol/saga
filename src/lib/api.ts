@@ -54,6 +54,7 @@ import type {
   SoundBounds,
   WaveformDetail
 } from './types'
+import type { Pattern } from './cells'
 import type { ProcessParams } from './processing'
 
 export type SynthPreset = 'keys' | 'pad' | 'pluck'
@@ -83,6 +84,34 @@ export interface Sequence {
   beats: number
   bpm: number
   preset: SynthPreset
+}
+
+/** The Slicer's pattern as it's played, with the tempo its steps and grains count in. Mirrors `Pattern` in src-tauri/src/cells.rs. */
+export interface PlayedPattern extends Pattern {
+  bpm: number
+}
+
+/** Mirrors `PatternEvent` in src-tauri/src/live_cells.rs. */
+export interface PatternEvent {
+  playing: boolean
+  /** The step that's playing, counted from 0. */
+  step: number
+  /** How far into the step it is, 0–1. */
+  at: number
+  /** How long the step lasts. */
+  seconds: number
+  /** Only this step plays, and only once: a click on its pad. */
+  once: boolean
+  /** Why it couldn't play. */
+  message: string | null
+}
+
+/** Mirrors `LiveTakeEvent` in src-tauri/src/slicer_takes.rs. */
+export interface LiveTakeEvent {
+  /** Waiting for the pattern's next bar, recording, or idle once it's over. */
+  state: 'waiting' | 'recording' | 'idle'
+  /** How much of it has been recorded. */
+  seconds: number
 }
 
 export const api = {
@@ -141,6 +170,21 @@ export const api = {
   /** Loops a Lab progression, or updates the playing one in place. */
   playSequence: (sequence: Sequence) => invoke<void>('play_sequence', { sequence }),
   stopSequence: () => invoke<void>('stop_sequence'),
+  /** Loops the Slicer's pattern on a sample from its first step, or plays only `step`, once. */
+  playPattern: (id: number, params: ProcessParams, pattern: PlayedPattern, step: number | null) =>
+    invoke<void>('play_pattern', { id, params, pattern, step }),
+  /** Carries on with another pattern, tempo or sample from the same place. Starts nothing when none is playing. */
+  changePattern: (id: number, params: ProcessParams, pattern: PlayedPattern) => invoke<void>('change_pattern', { id, params, pattern }),
+  stopPattern: () => invoke<void>('stop_pattern'),
+  /** Records what's heard from the pattern's next bar, or from its first step when it isn't playing. `label` goes after the
+   *  sample's name in the take's. */
+  recordPattern: (id: number, params: ProcessParams, pattern: PlayedPattern, label: string) =>
+    invoke<void>('record_pattern', { id, params, pattern, label }),
+  /** Ends that take and keeps it. The pattern plays on. */
+  finishPatternTake: () => invoke<void>('finish_pattern_take'),
+  /** Writes the pattern `passes` times to a new unsaved take, and returns its id. */
+  renderPattern: (id: number, params: ProcessParams, pattern: PlayedPattern, passes: number, label: string) =>
+    invoke<number>('render_pattern', { id, params, pattern, passes, label }),
   /** Writes a progression as a MIDI clip for dragging out; returns its path. */
   saveMidi: (notes: Sequence['notes'], beats: number, bpm: number, name: string, label: string) =>
     invoke<string>('save_midi', { notes, beats, bpm, name, label }),
@@ -173,6 +217,9 @@ export const api = {
   saveVariation: (id: number, params: ProcessParams, label: string) => invoke<string>('save_variation', { id, params, label }),
   waveformDetail: (id: number, start: number, end: number, buckets: number) =>
     invoke<WaveformDetail>('waveform_detail', { id, start, end, buckets }),
+  /** How loud each band is over time, for parts of the file in seconds: base64 of `bands` rows from low to high, `columns` bytes each. */
+  cellSpectrum: (id: number, spans: [number, number][], columns: number, bands: number) =>
+    invoke<string>('cell_spectrum', { id, spans, columns, bands }),
   /** Where the sound starts and ends, without the dead air around it. Null when the sample is silent throughout. */
   soundBounds: (id: number) => invoke<SoundBounds | null>('sound_bounds', { id }),
   pause: () => invoke<void>('pause'),
@@ -217,9 +264,10 @@ export const api = {
   /** Keeps the take being recorded, if any, and closes the source. */
   stopTake: () => invoke<void>('stop_take'),
   listTakes: () => invoke<TakeList>('list_takes'),
-  /** Moves a take into the saved sounds folder's Recordings, which is in the library; returns it as it is now. */
+  /** Moves a take into the saved sounds folder's Recordings (Variations for one from the Slicer), which is in the library;
+   *  returns it as it is now. */
   saveTake: (id: number) => invoke<SampleRow>('save_take', { id }),
-  /** Moves takes (unsaved, or saved and still in Recordings) to the Trash; returns how many went. */
+  /** Moves takes (unsaved, or saved and still in Recordings or Variations) to the Trash; returns how many went. */
   trashTakes: (ids: number[]) => invoke<number>('trash_takes', { ids }),
   clearUnsavedTakes: () => invoke<number>('clear_unsaved_takes'),
   recordSettings: () => invoke<RecordSettings>('record_settings'),
@@ -243,6 +291,10 @@ export const events = {
   onPlayback: (cb: (e: PlaybackEvent) => void): Promise<UnlistenFn> => listen<PlaybackEvent>('playback', (e) => cb(e.payload)),
   onRecordLevel: (cb: (e: RecordLevel) => void): Promise<UnlistenFn> => listen<RecordLevel>('record-level', (e) => cb(e.payload)),
   onTransport: (cb: (e: TransportEvent) => void): Promise<UnlistenFn> => listen<TransportEvent>('lab-transport', (e) => cb(e.payload)),
+  /** Where the Slicer's pattern is: on start, on stop and at every step. */
+  onPattern: (cb: (e: PatternEvent) => void): Promise<UnlistenFn> => listen<PatternEvent>('slicer-transport', (e) => cb(e.payload)),
+  /** A live take in the Slicer waits, records or is over. It lands as any take does. */
+  onLiveTake: (cb: (e: LiveTakeEvent) => void): Promise<UnlistenFn> => listen<LiveTakeEvent>('slicer-take', (e) => cb(e.payload)),
   onTakeStatus: (cb: (e: TakeStatus) => void): Promise<UnlistenFn> => listen<TakeStatus>('take-status', (e) => cb(e.payload)),
   onTakeLanded: (cb: (e: TakeLanded) => void): Promise<UnlistenFn> => listen<TakeLanded>('take-landed', (e) => cb(e.payload)),
   onTakeNotice: (cb: (e: TakeNotice) => void): Promise<UnlistenFn> => listen<TakeNotice>('take-notice', (e) => cb(e.payload)),

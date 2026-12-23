@@ -157,7 +157,7 @@ export function RecordingSection() {
       </Row>
       <Row
         label="Unsaved takes"
-        hint="Takes you save, or drag into your DAW, stay in Recordings whatever you pick. Even cleared takes go to the Trash."
+        hint="Takes you save, or drag into your DAW, stay in your library whatever you pick. Even cleared takes go to the Trash."
       >
         <Select
           aria-label="Unsaved takes"
@@ -179,7 +179,7 @@ export function RecordingSection() {
       </Row>
       <p className="m-0 text-small text-pretty text-text3">
         Saved takes go to Recordings in your saved sounds folder, which Saga adds to your library, so they're searchable like any other
-        sample. Change that folder under Saved sounds.
+        sample. Takes from the Slicer go to Variations there. Change that folder under Saved sounds.
       </p>
     </section>
   )

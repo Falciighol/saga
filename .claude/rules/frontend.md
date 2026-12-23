@@ -13,7 +13,7 @@ paths:
   same file. Lab UI lives in `components/lab/`. Every screen is built from the shared components in
   `components/ui/` (import from `./ui`): `Button`, `IconButton`, `PlayButton`, `FavoriteButton`, `ValueButton`,
   `TextInput`, `SearchField`, `Select`, `Switch`, `Segmented`, `Chip`, `Tabs`, `NavItem`, `Modal`, `Notice`,
-  `EmptyState`, `Bar`, `Badge`, `Pill`, `Tag`, `Kbd`, `SectionLabel`, `ExpandArrow`, and the class strings `card`,
+  `EmptyState`, `Bar`, `Badge`, `Pill`, `Tag`, `Kbd`, `Knob` (the Slicer's only, see DESIGN.md), `SectionLabel`, `ExpandArrow`, and the class strings `card`,
   `floating`, `fieldClass` and `segmentClass` for the few controls that can't be one of those. `Popover.tsx`,
   `Menu.tsx` (`openContextMenu`, `openMenuBelow`) and `Prompt.tsx` (`usePrompt`, confirm) cover overlays, and
   `PlayerControls.tsx` the transport pieces the preview and the mini player share. Never build a button, field,
@@ -28,6 +28,8 @@ paths:
 - `src/lib/`: framework-free logic (theory, processing, format, rename, keys) plus `api.ts` and
   `actions.tsx`. User actions that several places trigger (a button, a menu item, a hotkey) go in
   `lib/actions.tsx` as one function that all of them call.
+- `src/lib/drag.ts` has the mouse handling a draggable part needs: `trackDrag` (follows the pointer anywhere and
+  swallows the click after a drag) and `isSecondPress` (a double-click on something that also drags).
 - `src/hooks/`: app-level hooks (`useHotkeys`, `useThemeSync`).
 - `src/dev/mockBackend.ts`: dev only, loaded by `main.tsx` when not running in Tauri. Never import
   it from app code.
@@ -42,10 +44,13 @@ paths:
   component really uses most of it.
 - Event handlers and effects read fresh state with `useX.getState()`, which avoids stale closures
   and long dependency lists.
-- Persisted stores (`persist`, names `saga-prefs`, `saga-project`, `saga-lab`) use `partialize` to
+- Persisted stores (`persist`, names `saga-prefs`, `saga-project`, `saga-lab`, `saga-slicer`) use `partialize` to
   drop functions and transient fields. **Target practice:** when you rename, remove or change the
-  type of a persisted field, add `version` and `migrate` to that store's `persist` options. None
-  have them yet, and a silent shape change corrupts users' saved settings. Adding a field with a
+  type of a persisted field, add `version` and `migrate` to that store's `persist` options. Only
+  `saga-slicer` has them so far, and a silent shape change corrupts users' saved settings. `migrate` runs while the
+  store is being made, so what it calls has to be an import or a `function` declaration, never a `const` further down: an error in it
+  is swallowed, the store starts empty, and the next change saves over what was there. Test it with a saved state that doesn't look
+  like the defaults. Adding a field with a
   default needs no migration. Put the default in `DEFAULT_PREFS` (or the initial state).
 - Per-sample edits (`useEdits`) are session-only on purpose. Don't persist them.
 - A new user preference goes in `PrefValues` with a doc comment, a default in `DEFAULT_PREFS`, and

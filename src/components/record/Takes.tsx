@@ -8,7 +8,8 @@ import type { SampleRow, TakesRetention } from '../../lib/types'
 import { useBrowse } from '../../store/browse'
 import { usePlayer } from '../../store/player'
 import { usePrefs } from '../../store/prefs'
-import { useRecord } from '../../store/record'
+import { fromSlicer, savedIn, useRecord } from '../../store/record'
+import { useUi } from '../../store/ui'
 import { openContextMenu, openMenuBelow, type MenuItem } from '../Menu'
 import { useConfirm } from '../Prompt'
 import { Button, cx, fieldClass, IconButton, PlayButton } from '../ui'
@@ -23,11 +24,12 @@ const RETENTION: { value: TakesRetention; label: string; note: string | null }[]
   { value: 'quit', label: 'Move to the Trash when Saga quits', note: 'Unsaved takes go to the Trash when Saga quits.' }
 ]
 
-/** Takes still listed: unsaved ones and the ones saved this session, minus those waiting for their Undo. */
-export function useVisibleTakes(): SampleRow[] {
+/** Takes still listed: unsaved ones and the ones saved this session, minus those waiting for their Undo. With `slicer`, only the
+ *  ones made in the Slicer. */
+export function useVisibleTakes(slicer = false): SampleRow[] {
   const takes = useRecord((s) => s.takes)
   const deleting = useRecord((s) => s.deleting)
-  return deleting.length ? takes.filter((t) => !deleting.includes(t.id)) : takes
+  return deleting.length || slicer ? takes.filter((t) => !deleting.includes(t.id) && (!slicer || fromSlicer(t))) : takes
 }
 
 function askClearUnsaved() {
@@ -35,7 +37,7 @@ function askClearUnsaved() {
   if (!n) return
   useConfirm.getState().ask({
     title: `Move ${n === 1 ? '1 unsaved take' : `${n} unsaved takes`} to the Trash?`,
-    body: 'Takes you saved stay in Recordings. You can get these back from the Trash.',
+    body: 'Takes you saved stay in your library. You can get these back from the Trash.',
     confirm: 'Move to Trash',
     danger: true,
     onConfirm: () => void useRecord.getState().clearUnsaved()
@@ -74,7 +76,7 @@ export function TakesHeader({ compact }: { compact?: boolean }) {
         <Button
           variant="subtle"
           size="sm"
-          title={unsaved === 1 ? 'Save the take to Recordings' : `Save all ${unsaved} unsaved takes to Recordings`}
+          title={unsaved === 1 ? 'Save the take to your library' : `Save all ${unsaved} unsaved takes to your library`}
           onClick={() => void useRecord.getState().saveAll()}
         >
           <Download strokeWidth={1.75} />
@@ -104,13 +106,16 @@ function rowMenu(row: SampleRow, saved: boolean): MenuItem[] {
       ? []
       : [
           {
-            label: 'Save to Recordings',
+            label: `Save to ${savedIn(row)}`,
             icon: <Download size={14} />,
             hint: `${modKey}S`,
             onSelect: () => void r.save(row.id)
           } as MenuItem
         ]),
     { label: 'Rename…', hint: 'F2', onSelect: () => r.setRenaming(row.id) },
+    ...(useUi.getState().view === 'slicer'
+      ? [{ label: 'Slice this take', onSelect: () => useBrowse.getState().selectRow(row, -1, { play: false }) } as MenuItem]
+      : []),
     'separator',
     { label: 'Move to the Trash', icon: <Trash2 size={14} />, hint: '⌫', danger: true, onSelect: () => r.remove([row.id]) }
   ]
@@ -129,6 +134,8 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
   const tempo = bpmText(row, bpmFixed)
   const meta = [fmtLength(row.duration), row.kind === 'loop' && tempo !== '—' ? tempo : null, keyText(row)].filter(Boolean).join(' · ')
   const active = selected || previewed
+  // "Break (chopped, 120 BPM) 2": takes of one sample differ only in the number, so a long name isn't cut off before it.
+  const [, name, again] = row.name.match(/^(.*\)) (\d+)$/) ?? [null, row.name]
   const r = useRecord.getState
   return (
     <div
@@ -167,11 +174,15 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
           <RenameField row={row} />
         ) : (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate text-body font-medium">{row.name}</span>
+            <span className="min-w-0 truncate text-body font-medium">{name}</span>
+            {again && <span className="-ml-0.5 text-body font-medium">{again}</span>}
             {saved && (
-              <span className="flex shrink-0 items-center gap-0.5 text-micro text-text3" title="Saved in Recordings, in your library">
+              <span
+                className="flex shrink-0 items-center gap-0.5 text-micro text-text3"
+                title={`Saved in ${savedIn(row)}, in your library`}
+              >
                 <Check size={11} strokeWidth={2.25} />
-                {!compact && 'In Recordings'}
+                {!compact && `In ${savedIn(row)}`}
               </span>
             )}
           </span>
@@ -204,7 +215,7 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
       >
         {!saved && !compact && (
           <IconButton
-            label={`Save to Recordings (${modKey}S)`}
+            label={`Save to ${savedIn(row)} (${modKey}S)`}
             size="sm"
             onClick={(e) => {
               e.stopPropagation()
@@ -269,10 +280,11 @@ function RenameField({ row }: { row: SampleRow }) {
 
 /**
  * The takes, newest first. Click to preview below, drag into the DAW (which saves the take), or use the keys while
- * the list has focus: ↑ ↓ move, Space plays, Enter plays from the start, ⌫ deletes, ⌘S saves, F2 renames.
+ * the list has focus: ↑ ↓ move, Space plays, Enter plays from the start, ⌫ deletes, ⌘S saves, F2 renames. With `slicer`,
+ * only the Slicer's own.
  */
-export function TakeList({ compact, className }: { compact?: boolean; className?: string }) {
-  const takes = useVisibleTakes()
+export function TakeList({ compact, slicer, className }: { compact?: boolean; slicer?: boolean; className?: string }) {
+  const takes = useVisibleTakes(slicer)
   const selectedId = useRecord((s) => s.selectedId)
   const landed = useRecord((s) => s.landed)
   const parent = useRef<HTMLDivElement>(null)
@@ -340,7 +352,9 @@ export function TakeList({ compact, className }: { compact?: boolean; className?
       <div ref={measure} className="w-full" />
       {takes.length === 0 ? (
         <p className="m-0 px-6 py-8 text-center text-body leading-snug text-pretty text-text3">
-          Takes you record show up here. Drag one into your DAW to keep it.
+          {slicer
+            ? 'Render the pattern or record a take, and it lands here.'
+            : 'Takes you record show up here. Drag one into your DAW to keep it.'}
         </p>
       ) : (
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>

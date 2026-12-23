@@ -17,15 +17,20 @@ Write for producers, not developers: say what changed for them, not which file c
 # Changelog
 
 ## Unreleased
-Clean up a recording without leaving Saga: cut out or silence any part of a sample in the editor.
+The Slicer turns a loop you already have into a new one: cut it into cells, rearrange them, break them into grains, and drag the result into your DAW. You can also cut out or silence any part of a sample in the editor.
 
 ### New
+- **The Slicer**: press `C` to cut the selected sample into 4 to 64 cells and play them as a pattern, in time with your project. Drag a step's thread to give it another cell, drag the lines to cut by hand, and right-click a pad to mute, reverse or take out a step.
+- **Knobs for every step**: choose which part of a cell plays and how often it repeats, from two bars to 1/32T, then tune it, spread it across the stereo field or send it into a reverb and flanger. Turn one step or all of them together, and double-click a knob to reset it.
+- **One pattern, any sample**: `↑ ↓` changes the sample while the pattern plays on, so you can try the same chop on every loop in your list. The pattern can follow the project's tempo, the sample's or its own.
+- **Make a sample of it**: Render writes the pattern to a new loop, and `R` records you turning the knobs. Drag a take into your DAW, or save it to Variations in your library.
 - **Cut out or silence a part**: in the editor, drag across the waveform, then press `⌫` to cut that part out and join up the rest, or `⇧ ⌫` to silence it and keep the length. It works anywhere in a sample, start, middle or end. Your file is never changed: what you removed stays on the waveform, dimmed, so you can click it to adjust it, switch between the two, or restore it.
 - **Trim silence**: one click in the editor cuts the quiet before and after the sound.
 - **Undo for cuts**: `Mod Z` takes back a cut, a silence or a change to one, and `Mod ⇧ Z` does it again.
 
 ### Fixed
 - Switching between the list, the Sound Map and the Lab now stops what was playing, so a loop no longer carries on over your chords.
+- A variation of a sample with a tempo in its name, like `Break 174 BPM`, now gets the tempo you saved it at instead of the original's.
 - The Loop button in the list view now lights up or dims as soon as you click it or press `L`.
 - The metronome button in the list view is now greyed out for samples without a tempo, which have no beat to click on.
 - Messages at the bottom of the window now sit at the foot of the view you're in, centered beside the sidebar, instead of floating partway up the Sound Map, the Lab and the editor.

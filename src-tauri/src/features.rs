@@ -105,11 +105,11 @@ thread_local! {
     static PLANNER: RefCell<RealFftPlanner<f32>> = RefCell::new(RealFftPlanner::new());
 }
 
-fn forward(n: usize) -> Arc<dyn RealToComplex<f32>> {
+pub fn forward(n: usize) -> Arc<dyn RealToComplex<f32>> {
     PLANNER.with(|p| p.borrow_mut().plan_fft_forward(n))
 }
 
-fn hann(n: usize) -> Vec<f32> {
+pub fn hann(n: usize) -> Vec<f32> {
     (0..n).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos()).collect()
 }
 

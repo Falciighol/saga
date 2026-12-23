@@ -211,7 +211,7 @@ impl Ctx {
         (self.emit)("take-status", serde_json::to_value(s).unwrap_or_default());
     }
 
-    fn notice(&self, message: impl Into<String>, tone: &'static str, settings: Option<&'static str>) {
+    pub fn notice(&self, message: impl Into<String>, tone: &'static str, settings: Option<&'static str>) {
         let n = TakeNotice { message: message.into(), tone, settings };
         (self.emit)("take-notice", serde_json::to_value(n).unwrap_or_default());
     }
@@ -1130,8 +1130,8 @@ pub fn reconcile(ctx: &Ctx) {
         let _ = ctx.db.delete_ids(&gone);
     }
     let known: std::collections::HashSet<String> = rows.into_iter().map(|r| r.path).collect();
-    let Ok(entries) = std::fs::read_dir(&ctx.takes_dir) else { return };
-    for e in entries.flatten() {
+    let folders = [ctx.takes_dir.clone(), ctx.takes_dir.join(crate::slicer_takes::SLICER_DIR)];
+    for e in folders.iter().flat_map(std::fs::read_dir).flatten().flatten() {
         let path = e.path();
         if path.is_file() && crate::decode::is_audio_path(&path) && !known.contains(&path.to_string_lossy().to_string()) {
             let _ = ctx.indexer.add_file_now(ctx.takes_source, "Takes", &ctx.takes_dir, &path);

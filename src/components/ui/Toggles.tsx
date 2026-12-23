@@ -90,7 +90,7 @@ export function Segmented<T extends string | number>({
 }: {
   value: T
   /** `ariaLabel` names an option whose label is only an icon. */
-  options: { value: T; label: ReactNode; title?: string; ariaLabel?: string }[]
+  options: { value: T; label: ReactNode; title?: string; ariaLabel?: string; disabled?: boolean }[]
   onChange: (v: T) => void
   size?: 'sm' | 'md'
   label: string
@@ -107,6 +107,7 @@ export function Segmented<T extends string | number>({
             title={o.title}
             aria-label={o.ariaLabel}
             aria-pressed={on}
+            disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={segmentClass(on, size)}
           >

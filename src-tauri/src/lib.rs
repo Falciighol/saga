@@ -1,3 +1,4 @@
+mod ambient;
 mod analysis;
 mod audio;
 mod capture;
@@ -5,6 +6,7 @@ mod capture;
 mod capture_mac;
 #[cfg(windows)]
 mod capture_win;
+mod cells;
 mod chunks;
 mod commands;
 mod db;
@@ -16,6 +18,7 @@ mod fonts;
 mod indexer;
 mod keys;
 mod kit;
+mod live_cells;
 mod map;
 mod meta;
 mod midi;
@@ -28,7 +31,9 @@ mod record;
 mod render;
 mod rename;
 mod sequence;
+mod slicer_takes;
 mod sounds;
+mod spectrum;
 mod synth;
 mod takes;
 
@@ -66,6 +71,8 @@ pub struct AppState {
     pub capture: Arc<capture::Capture>,
     /// Unsaved takes: their folder and the hidden source that holds them.
     pub takes: takes::Takes,
+    /// Live takes from the Slicer that aren't with them yet.
+    pub slicer_takes: slicer_takes::Unfinished,
     /// The window already asked what to do with unsaved takes, so quitting goes ahead.
     pub quit_confirmed: AtomicBool,
     /// Features of the last recording, so it can be compared again by another aspect.
@@ -119,6 +126,7 @@ impl AppState {
             recorder: Default::default(),
             capture: Default::default(),
             takes,
+            slicer_takes: Default::default(),
             quit_confirmed: AtomicBool::new(false),
             last_recording: Default::default(),
             full_window: Default::default(),
@@ -192,6 +200,12 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::stop_notes,
             commands::play_sequence,
             commands::stop_sequence,
+            commands::play_pattern,
+            commands::change_pattern,
+            commands::stop_pattern,
+            commands::record_pattern,
+            commands::finish_pattern_take,
+            commands::render_pattern,
             commands::save_midi,
             commands::midi_clip,
             commands::midi_kit,
@@ -208,6 +222,7 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::export_sample,
             commands::save_variation,
             commands::waveform_detail,
+            commands::cell_spectrum,
             commands::sound_bounds,
             commands::pitch_profile,
             commands::find_similar,
@@ -325,6 +340,7 @@ fn ask_before_quitting<R: Runtime>(app: &AppHandle<R>) -> bool {
 /// folder, analyze any that weren't yet, and clear unsaved ones older than a week if asked to.
 fn tidy_takes(ctx: capture::Ctx, saved_root: PathBuf) {
     capture::recover(&ctx);
+    slicer_takes::recover(&ctx);
     capture::reconcile(&ctx);
     ctx.indexer.queue_pending();
     if ctx.db.get_setting(capture::TAKES_RETENTION_SETTING).as_deref() == Some("week") {
@@ -375,6 +391,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             let transport = app.handle().clone();
+            let slicer = app.handle().clone();
             let engine = Engine::start(
                 db.get_setting("output_device"),
                 0.8,
@@ -383,6 +400,9 @@ pub fn run() {
                 }),
                 Arc::new(move |ev| {
                     let _ = transport.emit("lab-transport", ev);
+                }),
+                Arc::new(move |ev| {
+                    let _ = slicer.emit("slicer-transport", ev);
                 }),
             );
 
@@ -450,6 +470,8 @@ pub fn run() {
         RunEvent::Exit => {
             if let Some(state) = app.try_state::<AppState>() {
                 state.capture.stop();
+                state.engine.send(audio::Cmd::StopPattern);
+                state.slicer_takes.wait(std::time::Duration::from_secs(5));
                 state.engine.midi_out().quit();
                 state.clock.quit();
             }
@@ -521,7 +543,7 @@ mod ipc_tests {
         let app = with_commands(mock_builder()).build(mock_context(noop_assets())).unwrap();
         let db = Arc::new(Db::open(&data.path().join("t.db")).unwrap());
         let indexer = Indexer::start(db.clone(), Arc::new(|_, _| {}));
-        let engine = Engine::start(None, 0.8, Arc::new(|_| {}), Arc::new(|_| {}));
+        let engine = Engine::start(None, 0.8, Arc::new(|_| {}), Arc::new(|_| {}), Arc::new(|_| {}));
         let takes_dir = data.path().join("Takes");
         std::fs::create_dir_all(&takes_dir).unwrap();
         let takes = takes::Takes { source: db.takes_source(&takes_dir.to_string_lossy()).unwrap(), dir: takes_dir.clone() };
@@ -778,6 +800,11 @@ mod ipc_tests {
         assert!((bounds["heard"].as_f64().unwrap() - 7.742).abs() < 0.01, "{bounds}");
         assert_eq!(call(&w, "sound_bounds", json!({ "id": 999_999 })), Err(json!("Sample not found")));
 
+        let spans = json!([[0.0, 1.0], [2.0, 2.5]]);
+        let bands = call(&w, "cell_spectrum", json!({ "id": bass_id, "spans": spans, "columns": 60, "bands": 22 })).unwrap();
+        // Base64 of a byte for each column of each band.
+        assert_eq!(bands.as_str().unwrap().len(), 60 * 22 / 3 * 4);
+
         // Cuts as the editor sends them: a second out of the middle, and a silence that keeps its place.
         let mut with_cuts = params.clone();
         with_cuts["regionStart"] = json!(null);
@@ -796,6 +823,24 @@ mod ipc_tests {
         assert!(call(&w, "play_notes", json!({ "notes": [], "preset": "keys" })).is_ok());
         assert!(call(&w, "stop_notes", json!({})).is_ok());
         assert!(call(&w, "stop_sequence", json!({})).is_ok());
+        // The Slicer's pattern. A change to one that isn't playing starts nothing, so it's safe to send with a real sample.
+        let pattern = json!({
+            "lines": [0, 0.5],
+            "steps": [
+                { "cell": 1, "position": 0.12, "size": 0.64, "grains": 0.75, "tune": -5, "space": 0.55, "ambient": 0.18, "level": -3, "mute": false, "reverse": true, "skip": false },
+                { "cell": 0, "position": 0, "size": 1, "grains": 0.25, "tune": 0, "space": 0.2, "ambient": 0, "level": 0, "mute": false, "reverse": false, "skip": false }
+            ],
+            "stepBeats": null, "fill": "repeat", "gainDb": 6, "bpm": 174
+        });
+        assert_eq!(call(&w, "change_pattern", json!({ "id": bass_id, "params": params, "pattern": pattern })), Ok(json!(null)));
+        assert_eq!(call(&w, "play_pattern", json!({ "id": 999_999, "params": params, "pattern": pattern, "step": null })), Err(json!("Sample not found")));
+        assert_eq!(call(&w, "play_pattern", json!({ "id": 999_999, "params": params, "pattern": pattern, "step": 3 })), Err(json!("Sample not found")));
+        assert!(call(&w, "stop_pattern", json!({})).is_ok());
+        // Recording it starts it, so only the refusal is safe to check without a sound card.
+        let label = "chopped, 174 BPM";
+        let gone = json!({ "id": 999_999, "params": params, "pattern": pattern, "label": label });
+        assert_eq!(call(&w, "record_pattern", gone), Err(json!("Sample not found")));
+        assert!(call(&w, "finish_pattern_take", json!({})).is_ok());
         // A Lab progression as a MIDI clip in Music/Saga/Renders; dragging it twice reuses the file.
         let midi_body = || {
             json!({
@@ -883,6 +928,14 @@ mod ipc_tests {
         assert_eq!(call(&w, "query_samples", request(ui_filters(json!({ "text": "desktop" })))).unwrap()["total"], 1);
         assert!(call(&w, "list_sources", json!({})).unwrap().as_array().unwrap().iter().any(|s| s["name"] == "Recordings"));
         assert!(call(&w, "list_sources", json!({})).unwrap().as_array().unwrap().iter().all(|s| s["name"] != "Takes"));
+        // The Slicer's pattern, rendered, waits with the unsaved takes. Saving it puts it in Variations.
+        let chop = call(&w, "render_pattern", json!({ "id": left["rows"][0]["id"], "params": params, "pattern": pattern, "passes": 2, "label": label })).unwrap();
+        let takes = call(&w, "list_takes", json!({})).unwrap();
+        assert_eq!((takes["rows"][0]["id"].clone(), takes["rows"][0]["dir"].clone()), (chop.clone(), json!("Slicer")));
+        let kept = call(&w, "save_take", json!({ "id": chop })).unwrap();
+        let kept = Path::new(kept["path"].as_str().unwrap()).to_path_buf();
+        assert_eq!(kept.parent(), Some(data.path().join("Music/Saga/Variations").as_path()));
+        assert!(kept.file_name().unwrap().to_string_lossy().ends_with("(chopped, 174 BPM).wav"), "{kept:?}");
         // Only takes and recordings ever go to the Trash; with no unsaved takes, clearing them moves nothing.
         assert_eq!(call(&w, "trash_takes", json!({ "ids": [999_999] })), Ok(json!(0)));
         assert_eq!(call(&w, "clear_unsaved_takes", json!({})), Ok(json!(0)));

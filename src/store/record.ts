@@ -43,7 +43,7 @@ interface RecordState {
   takesSourceId: number | null
   /** Space the unsaved takes take on disk. */
   bytes: number
-  /** Takes saved this session: still listed, marked "In Recordings". */
+  /** Takes saved this session: still listed, marked with the folder they went to. */
   saved: number[]
   /** Takes on their way to the Trash, hidden while their Undo is offered. */
   deleting: number[]
@@ -162,6 +162,18 @@ export function useIsTake(row: Pick<SampleRow, 'sourceId'> | null | undefined): 
   const id = useRecord((s) => s.takesSourceId)
   return row != null && id != null && row.sourceId === id
 }
+
+/** The folder a take's file is in. Unsaved ones from the Slicer have their own (`SLICER_DIR` in src-tauri/src/slicer_takes.rs). */
+const folderOf = (take: Pick<SampleRow, 'path'>) => take.path.split(/[\\/]/).at(-2)
+
+/** True for a take made in the Slicer, saved or not. */
+export const fromSlicer = (take: Pick<SampleRow, 'path'>) => ['Slicer', 'Variations'].includes(folderOf(take) ?? '')
+
+/** Where a take is kept once it's saved. */
+export const savedIn = (take: Pick<SampleRow, 'path'>) => (fromSlicer(take) ? 'Variations' : 'Recordings')
+
+/** A take from the Slicer landed. Its tray opens to show it. */
+export const OPEN_SLICER_TAKES = 'saga:open-slicer-takes'
 
 /** The source's own words: "Scarlett 2i2 USB · In 3+4", "Chrome", "Everything you hear". */
 export function sourceLabel(source: RecordSource | null): string {
@@ -287,16 +299,19 @@ export const useRecord = create<RecordState>((set, get) => ({
 
   select: (row, opts) => {
     set({ selectedId: row.id })
-    useBrowse.getState().selectRow(row, -1, opts)
+    // In the Slicer a take is only heard: selected in the library, it would be sliced instead of the sample.
+    if (useUi.getState().view === 'slicer' && !useUi.getState().mini) {
+      if (opts?.play ?? usePrefs.getState().autoplay) usePlayer.getState().play(row)
+    } else useBrowse.getState().selectRow(row, -1, opts)
   },
 
   save: async (id, opts) => {
     try {
       const row = await api.saveTake(id)
-      if (!opts?.quiet) toast(`Saved “${row.name}” to Recordings`, 'info')
+      if (!opts?.quiet) toast(`Saved “${row.name}” to ${savedIn(row)}`, 'info')
       set((s) => ({ takes: s.takes.map((t) => (t.id === id ? row : t)), saved: s.saved.includes(id) ? s.saved : [...s.saved, id] }))
       useBrowse.getState().replaceRows([row])
-      // Recordings may be a new library folder, and the list may now show the take.
+      // The folder it's in may be new to the library, and the list may now show the take.
       void useLibrary.getState().refresh()
       useBrowse.getState().refresh()
       void api
@@ -314,9 +329,9 @@ export const useRecord = create<RecordState>((set, get) => ({
     const { takes, takesSourceId, deleting } = get()
     const ids = takes.filter((t) => t.sourceId === takesSourceId && !deleting.includes(t.id)).map((t) => t.id)
     let saved = 0
-    // One at a time: each save moves a file into Recordings and holds the rescans while it does.
+    // One at a time: each save moves a file into the library and holds the rescans while it does.
     for (const id of ids) if (await get().save(id, { quiet: true })) saved++
-    if (saved) toast(`Saved ${saved === 1 ? '1 take' : `${saved} takes`} to Recordings`, 'info')
+    if (saved) toast(`Saved ${saved === 1 ? '1 take' : `${saved} takes`} to your library`, 'info')
   },
 
   remove: (ids) => {
@@ -426,6 +441,9 @@ export const useRecord = create<RecordState>((set, get) => ({
       .then((row) => {
         if (!row) return
         set((s) => ({ takes: [row, ...s.takes.filter((t) => t.id !== id)], landed: id }))
+        // The tray answers if it's there. A take that was still recording when the Slicer was left is kept all the same.
+        if (fromSlicer(row) && window.dispatchEvent(new Event(OPEN_SLICER_TAKES, { cancelable: true })))
+          toast(`Kept “${row.name}” with the Slicer's takes`, 'info')
         void api
           .listTakes()
           .then((l) => set({ bytes: l.bytes, takesSourceId: l.sourceId }))

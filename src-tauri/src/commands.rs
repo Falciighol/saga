@@ -1,7 +1,8 @@
 //! Tauri commands. All are async so database work never blocks the UI thread.
 
-use crate::audio::{output_devices, Cmd, MidiPlay};
+use crate::audio::{output_devices, Cmd, MidiPlay, PatternPlay};
 use crate::capture::{self, Problem, SourceSpec, TakeOptions};
+use crate::cells::Pattern;
 use crate::dsp::ProcessParams;
 use crate::indexer::skip_name;
 use crate::kit::{self, KitSlot};
@@ -12,9 +13,10 @@ use crate::model::*;
 use crate::record::{self, EmitLevel};
 use crate::render::{self, file_name, free_path, render_key, render_name, render_to, write_once};
 use crate::sequence::{SeqNote, Sequence};
+use crate::slicer_takes::{self, NewTake};
 use crate::sounds::{Aspect, SoundIndex};
 use crate::synth::{NoteEvent, Preset};
-use crate::{analysis, features, map, rename, takes, AppState};
+use crate::{analysis, features, map, rename, spectrum, takes, AppState};
 use base64::Engine as _;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -375,6 +377,85 @@ pub async fn stop_sequence(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(())
 }
 
+fn pattern_play(state: &AppState, id: i64, params: ProcessParams, pattern: Pattern) -> CmdResult<PatternPlay> {
+    let path = source_path(state, id)?;
+    if midi::is_midi_path(&path) {
+        return Err("A MIDI file has no sound to slice".into());
+    }
+    Ok(PatternPlay { path, params, pattern })
+}
+
+/// Loops the Slicer's pattern on a sample from its first step, or plays only `step`, once. "slicer-transport" events
+/// say where it is.
+#[tauri::command]
+pub async fn play_pattern(state: State<'_, AppState>, id: i64, params: ProcessParams, pattern: Pattern, step: Option<usize>) -> CmdResult<()> {
+    let play = pattern_play(&state, id, params, pattern)?;
+    state.engine.send(Cmd::PlayPattern { play, step });
+    let _ = state.db.mark_played(id);
+    Ok(())
+}
+
+/// Carries on with another pattern, tempo or sample without losing the place. Does nothing when no pattern is playing.
+#[tauri::command]
+pub async fn change_pattern(state: State<'_, AppState>, id: i64, params: ProcessParams, pattern: Pattern) -> CmdResult<()> {
+    let play = pattern_play(&state, id, params, pattern)?;
+    state.engine.send(Cmd::ChangePattern(play));
+    Ok(())
+}
+
+/// Records what's heard of the Slicer's pattern from its next bar, or from its first step when it isn't playing.
+/// "slicer-take" events say how that's going. `label` says what's different from the sample, for the take's name.
+#[tauri::command]
+pub async fn record_pattern<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    id: i64,
+    params: ProcessParams,
+    pattern: Pattern,
+    label: String,
+) -> CmdResult<()> {
+    let play = pattern_play(&state, id, params, pattern)?;
+    let take = NewTake::new(capture_ctx(&app, &state), take_name_of(&play, &label), &state.slicer_takes);
+    state.engine.send(Cmd::RecordPattern { play, take });
+    let _ = state.db.mark_played(id);
+    Ok(())
+}
+
+/// Ends that take and keeps it with the unsaved ones. The pattern plays on.
+#[tauri::command]
+pub async fn finish_pattern_take(state: State<'_, AppState>) -> CmdResult<()> {
+    state.engine.send(Cmd::FinishPatternTake);
+    Ok(())
+}
+
+/// Writes the Slicer's pattern `passes` times to a new unsaved take, exactly as it plays. Returns its id.
+#[tauri::command]
+pub async fn render_pattern<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    id: i64,
+    params: ProcessParams,
+    pattern: Pattern,
+    passes: u32,
+    label: String,
+) -> CmdResult<i64> {
+    let play = pattern_play(&state, id, params, pattern)?;
+    let (ctx, name) = (capture_ctx(&app, &state), take_name_of(&play, &label));
+    tauri::async_runtime::spawn_blocking(move || slicer_takes::render(&ctx, &play, passes, &name)).await.map_err(err)?
+}
+
+/// `Break_174 (chopped, 120 BPM)`, without an extension.
+fn take_name_of(play: &PatternPlay, label: &str) -> String {
+    let name = render_name(&stem_of(&play.path), label);
+    name.strip_suffix(".wav").unwrap_or(&name).to_string()
+}
+
+#[tauri::command]
+pub async fn stop_pattern(state: State<'_, AppState>) -> CmdResult<()> {
+    state.engine.send(Cmd::StopPattern);
+    Ok(())
+}
+
 /// Writes a progression as a MIDI clip into the saved sounds folder's Renders for dragging into a DAW, and
 /// returns its path. The same clip dragged again reuses its file.
 #[tauri::command]
@@ -700,6 +781,15 @@ pub async fn waveform_detail(state: State<'_, AppState>, id: i64, start: f64, en
         channels: peaks.iter().map(|p| base64::engine::general_purpose::STANDARD.encode(p)).collect(),
         duration: detail.duration(),
     })
+}
+
+/// How loud each band of a cell is over time, for the Slicer's step display: base64 of `bands` rows from low to high,
+/// `columns` bytes each. `spans` are the parts of the file the cell is made of, in seconds.
+#[tauri::command]
+pub async fn cell_spectrum(state: State<'_, AppState>, id: i64, spans: Vec<(f64, f64)>, columns: usize, bands: usize) -> CmdResult<String> {
+    let detail = detail_of(&state, id).await?;
+    let picture = tauri::async_runtime::spawn_blocking(move || spectrum::picture(&detail, &spans, columns, bands)).await.map_err(err)?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(picture))
 }
 
 #[derive(Serialize)]
@@ -1061,15 +1151,15 @@ pub async fn list_takes(state: State<'_, AppState>) -> CmdResult<takes::TakeList
     tauri::async_runtime::spawn_blocking(move || takes::list(&db, &t)).await.map_err(err)?
 }
 
-/// Moves a take into the saved sounds folder's Recordings, which is in the library. Dragging a take
-/// out does this first, since the DAW project will refer to the file.
+/// Moves a take into the saved sounds folder's Recordings (Variations for one from the Slicer), which is in
+/// the library. Dragging a take out does this first, since the DAW project will refer to the file.
 #[tauri::command]
 pub async fn save_take(state: State<'_, AppState>, id: i64) -> CmdResult<SampleRow> {
     let (db, indexer, t, root) = (state.db.clone(), state.indexer.clone(), state.takes.clone(), state.saved_root());
     tauri::async_runtime::spawn_blocking(move || takes::save(&db, &indexer, &t, &root, id)).await.map_err(err)?
 }
 
-/// Moves takes (unsaved, or saved and still in Recordings) to the Trash. Returns how many went.
+/// Moves takes (unsaved, or saved and still in Recordings or Variations) to the Trash. Returns how many went.
 #[tauri::command]
 pub async fn trash_takes(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<usize> {
     let (db, t, root) = (state.db.clone(), state.takes.clone(), state.saved_root());

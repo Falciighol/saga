@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { fmtRate } from '../../lib/format'
 import type { AppSource, InputDevice, RecordSource, RecordSources } from '../../lib/types'
 import { usePrefs } from '../../store/prefs'
-import { setThresholdDb, THRESHOLD_MAX_DB, THRESHOLD_MIN_DB, useRecord, useThreshold } from '../../store/record'
+import { setThresholdDb, THRESHOLD_MAX_DB, THRESHOLD_MIN_DB, useRecord, useThreshold, type RecordPhase } from '../../store/record'
 import { openMenuBelow, useMenu, type MenuItem } from '../Menu'
 import { Button, cx, Segmented, segmentClass, segmentTrack, Switch } from '../ui'
 
@@ -226,10 +226,7 @@ export function SourceButton({ compact }: { compact?: boolean }) {
   )
 }
 
-/**
- * The round Record button: a dot in a ring to arm, a breathing red ring while a take waits for its first sound, and a
- * solid red dot (with a stop square) while it records.
- */
+/** The Record panel's button. */
 export function RecordButton({ size = 48 }: { size?: number }) {
   const phase = useRecord((s) => s.phase)
   const startOnSound = usePrefs((s) => s.recordStartOnSound)
@@ -248,14 +245,34 @@ export function RecordButton({ size = 48 }: { size?: number }) {
     else if (phase === 'armed') r.recordNow()
     else if (phase === 'idle') void r.arm()
   }
+  return <RecordDot phase={phase} label={label} disabled={phase === 'opening' || !hasSource} onClick={press} size={size} />
+}
+
+/**
+ * The round Record button: a dot in a ring to arm, a breathing red ring while a take waits for its first sound (or its
+ * bar), and a solid red dot (with a stop square) while it records.
+ */
+export function RecordDot({
+  phase,
+  label,
+  disabled,
+  onClick,
+  size
+}: {
+  phase: RecordPhase
+  label: string
+  disabled?: boolean
+  onClick: () => void
+  size: number
+}) {
   const dot = Math.round(size * 0.36)
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      disabled={phase === 'opening' || !hasSource}
-      onClick={press}
+      disabled={disabled}
+      onClick={onClick}
       className={cx(
         // Switches at once, like a DAW's record button: the state has to be readable at a glance.
         'grid shrink-0 place-items-center rounded-full disabled:opacity-45',

@@ -26,6 +26,8 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
    the web view would otherwise reload.
 4. **Lab block** (view is `lab`, not mini, no editor, not typing, no modifier): the keys depend on
    the Lab tool, and `progressionKey()` handles the Progressions tool.
+   **Slicer block** (view is `slicer`, not mini, no editor, not typing): `slicerKey()`, which also takes its own
+   modifier keys. What it doesn't use falls through, so `↑ ↓` still change the sample.
 5. `↑ ↓` (not while the editor is open), `Enter`, `Escape` (a priority chain, see below).
 6. Then **return if typing or any modifier is held**. Everything after this is a bare letter key.
 
@@ -45,7 +47,7 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 | `Mod ⇧ R` | row selected, not typing (search box is fine) | `reveal(row.path)` (lib/actions) | README, Settings list, `revealLabel()` menu hint, PreviewPanel reveal button label |
 | `Mod ,` | | `openSettings()` (App state) | README, Settings list |
 | `↑ ↓` (⇧ = 10) | no editor; in the search box too | `browse.move(±1/±10)`. On the map: `similar.move` | README, Settings list (both, plus the map row), SampleCard hint |
-| `Enter` | in search or not typing, a row selected | `player.play(row)` from the start | README, Settings list |
+| `Enter` | in search or not typing, a row selected, not in the Slicer | `player.play(row)` from the start | README, Settings list |
 | `Space` | not typing | `player.toggle(row)` | README, Settings list, `sampleMenu` hint |
 | `←` | row selected | `player.seek(row, 0)` | README, Settings list |
 | `F` | row selected | `browse.toggleFavorite(row)` | README, Settings list, `sampleMenu` hint |
@@ -56,6 +58,7 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 | `E` | row selected, not mini | `useEditor.open(id)` / `close()` | README, Settings list, PreviewPanel title |
 | `M` | not mini, no editor | `ui.toggleView()` (list ⇄ map) | README, Settings list |
 | `H` | not mini | `ui.toggleLab()` | README, Settings list, ProjectControls "(H)" title |
+| `C` | not mini | `ui.toggleSlicer()` | README, Settings list, the view button's title |
 | `G` | row selected, not mini | `findSimilar(row)` (lib/actions) | README, Settings list, PreviewPanel title, `sampleMenu` hint |
 | `⇧ R` | row selected | `useEdits.update(id, { reverse })` | README, Settings list, "Reverse (⇧R)" labels |
 | `R` | | `stepRecording()` (store/record): opens the Record panel (or the mini player's strip), then arm → record now → stop. The global shortcut (Settings › Recording, `record-shortcut` event) calls `stepRecording(true)`, which opens and arms in one press | README Recording table, Settings list, Record button titles |
@@ -81,6 +84,22 @@ calls `stopNotes()`, `stopProgression()` and `player.stop()` instead.
 These are listed in `TOOLS[].hint` in `components/lab/LabView.tsx`, in the README's Views table,
 in the Settings list's "In the Lab" group and in the Progressions "Clear bar ⌫" menu hint.
 
+### In the Slicer (`view === "slicer"`)
+Listed in the README's "In the Slicer" table and the Settings list's group of the same name.
+
+| Keys | Calls (store/slicer, store/slicerPlay) |
+| --- | --- |
+| `← →`, with `⇧` eight at a time | `selectStep` |
+| `⌥← ⌥→` | `stepCell`: the cell the step plays |
+| `↑ ↓` | `browse.move(±1, { play: false })`: another sample, same pattern |
+| `1`–`8` | `selectStep` for that pad on the page, and `playStep` to hear it once (only selects while the pattern plays) |
+| `⌫` / `Del` | `toggleStep(…, "skip")` |
+| `Mod Z`, `Mod ⇧ Z` | `undoSlice` |
+| `Mod C`, `Mod V` | `copyStep`, `pasteStep` |
+| `R` | `toggleTake`: records a live take from the next bar (starting the pattern if it's stopped), or ends it and keeps it. The global shortcut still opens the Record panel |
+| `Esc` | stops choosing a cell for a step, then ends a live take (kept) or its wait for the bar; otherwise as everywhere |
+| `Space` | `togglePattern`: plays from the first step, or stops |
+
 ### Keys handled locally (component `onKeyDown`, not global)
 - ProjectControls BPM input: `Enter` blurs, `Esc` reverts, `↑ ↓` ±1 (⇧ ±10).
 - Sidebar resize handle: `← →` ±10 px (⇧ ±40), clamped by `clampSidebar`.
@@ -93,15 +112,18 @@ in the Settings list's "In the Lab" group and in the Progressions "Clear bar ⌫
 - Preview and mini player waveforms (`useSeekOrDrag` in PlayerControls), when focused: `← →` seek a beat (`⇧` a
   bar; a twentieth or a quarter of a one-shot), `Home` back to where playback starts. They stop propagation, so the
   global `←` waits until the waveform loses focus; `↑ ↓` still browse.
+- `Knob` (the Slicer's), when focused with `Tab` (turning one with the mouse leaves the arrows to the screen): `↑ ↓` and `← →` turn it (`⇧` for big steps), `Enter` types a value, `Esc` leaves it so
+  the arrows go back to the steps. They stop propagation.
 - Drag tile and mini player Drag button after a failed render: `Enter`/`Space` try again.
 - The takes list (`TakeList` in record/Takes.tsx, a focusable listbox): `↑ ↓` move and preview, `Space` plays,
-  `Enter` plays from the start, `⌫`/`Del` move to the Trash (Undo toast), `Mod S` saves to Recordings, `F2` renames.
+  `Enter` plays from the start, `⌫`/`Del` move to the Trash (Undo toast), `Mod S` saves to the library, `F2` renames.
   They stop propagation, so the global keys don't also run. The rename field: `Enter` keeps, `Esc` cancels.
 - The Record stage's start-line handle (a slider): `↑ ↓` ±1 dB (⇧ ±6), `⌫`/`Del` back to following the noise floor.
 - The Record panel's Threshold field (`ThresholdField` in record/controls.tsx): `↑ ↓` ±1 dB (⇧ ±6), `Enter` sets it, `Esc`
   cancels. An empty field or "auto" goes back to following the noise floor.
 - Settings › Recording shortcut picker: while listening, the next key press with `Mod`, `Alt` or `Ctrl` (or a function
   key) becomes the shortcut; `Esc` cancels.
+- The Slicer's takes tray (a `passive` Popover) isn't a dialog either: the Slicer's keys go on while it's open, and `Esc` closes it first.
 - The Record panel is not a dialog: it doesn't set `role="dialog"`, so browsing keys keep working while a take is armed.
 - List header (`ListHeader` in ListColumns), on a focused column title: `⌥/Alt ← →` move the column (`stepColumn`,
   announced in a live region), `⇧F10` or the menu key open its column menu. `Enter` sorts, or opens the menu for a
@@ -117,8 +139,10 @@ double-click plays (SampleList). `Mod`/`⇧`-click a category combines categorie
 `Alt`-click a tag excludes it (FilterPanel). `Alt`-click a folder's arrow in the Sidebar
 opens or closes it with every folder inside closed (`toggleFolder` → `useLibrary.collapseAll`; also shown in the
 arrow's `title`, the README Browsing table and the Settings list). `⇧`-drag on the map switches audition and lasso, and
-`Alt`-drag or middle-drag pans. `Ctrl`/`⌘` + wheel zooms the Editor and map, which is how
+`Alt`-drag or middle-drag pans. `Ctrl`/`⌘` + wheel zooms the Editor, the Slicer and the map, which is how
 trackpad pinch arrives. `⇧`-click a chord in Scales puts it in the progression's selected bar.
+In the Slicer, `⇧` makes any drag finer, `Mod` makes a dragged line or edge land on a hit, and `Alt`-click resets a knob, as
+a double-click does.
 
 ## Notes
 - `Mod F` is a deliberate alias for search. It's mentioned in the README but left off the Settings

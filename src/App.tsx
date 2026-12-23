@@ -4,6 +4,7 @@ import { FilterBar } from './components/FilterBar'
 import { MenuHost } from './components/Menu'
 import { Editor } from './components/Editor'
 import { LabView } from './components/lab/LabView'
+import { SlicerView } from './components/slicer/SlicerView'
 import { onTransport } from './store/lab'
 import { MiniPlayer } from './components/MiniPlayer'
 import { DropTarget, Toasts, UpdateNotice } from './components/Overlays'
@@ -35,6 +36,7 @@ import { startParamsSync, usePlayer } from './store/player'
 import { usePrefs } from './store/prefs'
 import { stepRecording, useRecord } from './store/record'
 import { useSimilar } from './store/similar'
+import { onLiveTake, onPattern, startPatternSync } from './store/slicerPlay'
 import { useUi } from './store/ui'
 import { startUpdateChecks } from './store/updates'
 import { toast } from './store/toasts'
@@ -45,7 +47,7 @@ function askAboutTakes(unsaved: number) {
   const takes = unsaved === 1 ? '1 unsaved take' : `${unsaved} unsaved takes`
   useConfirm.getState().ask({
     title: `Move ${takes} to the Trash?`,
-    body: 'Saga moves unsaved takes to the Trash when it quits, as set in Settings › Recording. Takes you saved or dragged out stay in Recordings.',
+    body: 'Saga moves unsaved takes to the Trash when it quits, as set in Settings › Recording. Takes you saved or dragged out stay in your library.',
     confirm: 'Move to Trash and quit',
     danger: true,
     onConfirm: () => void api.quitApp(true).catch((e) => toast(errorMessage(e))),
@@ -79,6 +81,7 @@ export default function App() {
     void useMidiClock.getState().load()
     startBrowsing()
     const stopParamsSync = startParamsSync()
+    const stopPatternSync = startPatternSync()
     const stopUpdateChecks = startUpdateChecks()
     void startWhatsNew()
     // Takes are known from the start, so a take previewed anywhere gets its Save and Delete.
@@ -99,6 +102,8 @@ export default function App() {
       }),
       events.onRecordLevel((e) => useSimilar.getState().onLevel(e)),
       events.onTransport(onTransport),
+      events.onPattern(onPattern),
+      events.onLiveTake(onLiveTake),
       events.onTakeStatus((e) => useRecord.getState().onStatus(e)),
       events.onTakeLanded((e) => useRecord.getState().onLanded(e)),
       events.onTakeNotice((e) => useRecord.getState().onNotice(e)),
@@ -117,6 +122,7 @@ export default function App() {
       subs.forEach((p) => void p.then((unlisten) => unlisten()))
       window.removeEventListener('contextmenu', noMenu)
       stopParamsSync()
+      stopPatternSync()
       stopUpdateChecks()
     }
   }, [])
@@ -158,6 +164,8 @@ export default function App() {
           </main>
         ) : view === 'lab' ? (
           <LabView />
+        ) : view === 'slicer' ? (
+          <SlicerView />
         ) : (
           <>
             <Sidebar />

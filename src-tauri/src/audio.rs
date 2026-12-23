@@ -4,12 +4,15 @@
 //! the tempo and pitch it's heard at (see `midi_audio`), then plays the same way, unless MIDI out
 //! is on: then its notes go to another app (see `midi_out`) and no audio is opened for it.
 
+use crate::cells::{Pattern, Player};
 use crate::decode::decode;
 use crate::dsp::{hermite, make_stretcher, resample_rates, shape, ProcessParams, Shaped};
+use crate::live_cells::{Change, EmitPattern, Live, PatternEvent, Tap};
 use crate::midi::{self, Clip, DrumRole, Drums};
 use crate::midi_audio::{self, Setup};
 use crate::midi_out::{self, MidiOut, MidiOutput, OutEvent, Transport};
 use crate::sequence::{due, follow, start_grid, Grid, LoopBeats, Sequence, TransportEvent};
+use crate::slicer_takes::NewTake;
 use crate::synth::{Batch, NoteEvent, Preset, Scheduled, Synth};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::{bounded, select, unbounded, Receiver, Sender};
@@ -269,6 +272,8 @@ struct Mixer {
     click_env: f32,
     click_phase: f32,
     click_freq: f32,
+    /// The Slicer's pattern, and any before it that are still fading out.
+    taps: Vec<Tap>,
     /// Lab notes and chords.
     synth: Synth,
     /// Frames rendered since the stream opened; progression notes are scheduled against it.
@@ -281,6 +286,8 @@ struct Mixer {
 
 enum MixEvent {
     Ended(i64),
+    /// The Slicer's pattern with this serial played to its end, as a single step does.
+    PatternEnded(u64),
     StreamError(String),
 }
 
@@ -297,6 +304,7 @@ impl Mixer {
             click_env: 0.0,
             click_phase: 0.0,
             click_freq: 1000.0,
+            taps: Vec::with_capacity(8),
             synth: Synth::default(),
             clock: 0,
             transport: None,
@@ -379,6 +387,22 @@ impl Mixer {
             }
         }
 
+        let mut i = 0;
+        while i < self.taps.len() {
+            let tap = &mut self.taps[i];
+            if tap.render(out, n, self.fade_out, &mut self.scratch.clicks) {
+                i += 1;
+                continue;
+            }
+            if !tap.releasing() {
+                let _ = events.try_send(MixEvent::PatternEnded(tap.serial));
+            }
+            self.taps.swap_remove(i);
+        }
+        if !self.click_on {
+            self.scratch.clicks.clear();
+        }
+
         self.transport_clicks(n);
 
         // Metronome: a short sine blip, higher on the downbeat.
@@ -420,6 +444,14 @@ pub struct MidiPlay {
     pub category: Option<String>,
 }
 
+/// The Slicer's pattern on a sample.
+#[derive(Debug, Clone)]
+pub struct PatternPlay {
+    pub path: PathBuf,
+    pub params: ProcessParams,
+    pub pattern: Pattern,
+}
+
 pub enum Cmd {
     /// `start`: seconds in the original file, or `None` for the start of the playback timeline.
     /// `midi` is set for MIDI files.
@@ -438,6 +470,15 @@ pub enum Cmd {
     /// Starts the Lab's progression looping, or updates the one that's playing in place.
     PlaySequence(Sequence),
     StopSequence,
+    /// Loops the Slicer's pattern from its first step, or plays only `step`, once.
+    PlayPattern { play: PatternPlay, step: Option<usize> },
+    /// Records what's heard of the pattern, from its next bar. Starts `play` when no pattern is looping.
+    RecordPattern { play: PatternPlay, take: NewTake },
+    /// Ends that take and keeps it. The pattern plays on.
+    FinishPatternTake,
+    /// Carries on with another pattern, tempo or sample from the same place. Nothing starts if nothing plays.
+    ChangePattern(PatternPlay),
+    StopPattern,
     SetVolume(f32),
     SetDevice(Option<String>),
     /// The voice MIDI files' notes play on.
@@ -486,14 +527,14 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn start(device: Option<String>, volume: f32, emit: EmitPlayback, emit_transport: EmitTransport) -> Engine {
+    pub fn start(device: Option<String>, volume: f32, emit: EmitPlayback, emit_transport: EmitTransport, emit_pattern: EmitPattern) -> Engine {
         let (tx, rx) = unbounded::<Cmd>();
         let (out_tx, out_rx) = unbounded::<OutEvent>();
         let midi_out = MidiOut::start(out_tx.clone());
         let out = Outbound { port: midi_out.clone(), events: out_rx, _keep_open: out_tx };
         std::thread::Builder::new()
             .name("saga-audio".into())
-            .spawn(move || EngineThread::new(device, volume, emit, emit_transport, out).run(rx))
+            .spawn(move || EngineThread::new(device, volume, emit, emit_transport, emit_pattern, out).run(rx))
             .expect("spawn audio thread");
         Engine { tx, midi_out }
     }
@@ -637,6 +678,17 @@ struct Progression {
     reported: i64,
 }
 
+/// The Slicer's pattern while it plays, and the sample it plays on.
+struct Slicing {
+    live: Live,
+    serial: u64,
+    /// Only one step plays.
+    once: bool,
+    path: PathBuf,
+    params: ProcessParams,
+    src: Arc<Shaped>,
+}
+
 struct EngineThread {
     device: Option<String>,
     output: Option<Output>,
@@ -645,12 +697,14 @@ struct EngineThread {
     events_rx: Receiver<MixEvent>,
     emit: EmitPlayback,
     emit_transport: EmitTransport,
+    emit_pattern: EmitPattern,
     cache: VecDeque<Cached>,
     volume: f32,
     click: bool,
     last_sound: Instant,
     current: Option<Current>,
     progression: Option<Progression>,
+    slicing: Option<Slicing>,
     midi_voice: Preset,
     /// MIDI files read lately, by path and modified time.
     clips: VecDeque<(PathBuf, Option<SystemTime>, Arc<Clip>)>,
@@ -727,7 +781,14 @@ pub fn load_stereo(path: &Path, out_rate: Option<u32>) -> Result<(Vec<f32>, u32,
 }
 
 impl EngineThread {
-    fn new(device: Option<String>, volume: f32, emit: EmitPlayback, emit_transport: EmitTransport, out: Outbound) -> EngineThread {
+    fn new(
+        device: Option<String>,
+        volume: f32,
+        emit: EmitPlayback,
+        emit_transport: EmitTransport,
+        emit_pattern: EmitPattern,
+        out: Outbound,
+    ) -> EngineThread {
         let (events_tx, events_rx) = bounded(64);
         EngineThread {
             device,
@@ -737,12 +798,14 @@ impl EngineThread {
             events_rx,
             emit,
             emit_transport,
+            emit_pattern,
             cache: VecDeque::new(),
             volume,
             click: false,
             last_sound: Instant::now(),
             current: None,
             progression: None,
+            slicing: None,
             midi_voice: Preset::Keys,
             clips: VecDeque::new(),
             out,
@@ -878,6 +941,7 @@ impl EngineThread {
 
     fn play(&mut self, id: i64, path: PathBuf, start: Option<f64>, looping: bool, params: ProcessParams, midi: Option<MidiPlay>) {
         self.stop_sending();
+        self.stop_pattern();
         let midi = match midi {
             Some(m) if self.midi_output.enabled => return self.send_midi(id, &path, start, looping, params, m),
             m => m,
@@ -1112,7 +1176,86 @@ impl EngineThread {
         self.emit_state_if_active();
     }
 
+    /// The sample as the pattern cuts it: the preview's own path up to the tempo and pitch, which the grains do.
+    fn sliced(&mut self, play: &PatternPlay, rate: u32) -> Result<Arc<Shaped>, String> {
+        let same = |s: &&Slicing| s.path == play.path && s.src.rate == rate && s.params.same_shape(&play.params);
+        if let Some(s) = self.slicing.as_ref().filter(same) {
+            return Ok(s.src.clone());
+        }
+        let raw = self.buffer_for(&play.path, rate).map_err(|e| format!("Can't play this file: {e}"))?;
+        Ok(Arc::new(shape(&raw.data, raw.rate, &play.params)))
+    }
+
+    /// `take` records it from its first step.
+    fn play_pattern(&mut self, play: PatternPlay, step: Option<usize>, take: Option<NewTake>) {
+        // It takes the place of a preview or a progression.
+        self.stop_sequence();
+        if self.sending.is_some() || self.mixer.lock().current().is_some() {
+            self.stop_sending();
+            self.mixer.lock().release_all();
+            self.emit_state("stopped");
+        }
+        if self.output.is_none() {
+            self.open_output();
+        }
+        // Opening the output has already said why it couldn't.
+        let Some(rate) = self.output_rate() else { return (self.emit_pattern)(PatternEvent::default()) };
+        let started = self.sliced(&play, rate).and_then(|src| {
+            let player = match step {
+                Some(step) => Player::new_step(src.clone(), &play.params, &play.pattern, step),
+                None => Player::new(src.clone(), &play.params, &play.pattern),
+            };
+            self.let_go_of_pattern();
+            self.serial += 1;
+            let (live, tap) = Live::start(player, rate, self.serial, step.is_some(), take, self.emit_pattern.clone())?;
+            self.mixer.lock().taps.push(tap);
+            Ok(Slicing { live, serial: self.serial, once: step.is_some(), path: play.path, params: play.params, src })
+        });
+        match started {
+            Ok(s) => self.slicing = Some(s),
+            Err(e) => self.fail_pattern(e),
+        }
+    }
+
+    fn record_pattern(&mut self, play: PatternPlay, take: NewTake) {
+        match self.slicing.as_ref().filter(|s| !s.once) {
+            Some(s) => s.live.record(take),
+            None => self.play_pattern(play, None, Some(take)),
+        }
+    }
+
+    fn change_pattern(&mut self, play: PatternPlay) {
+        let Some(rate) = self.output_rate().filter(|_| self.slicing.is_some()) else { return };
+        // Reading another sample takes a moment. The one that's playing goes on until it's ready.
+        match self.sliced(&play, rate) {
+            Ok(src) => {
+                let Some(s) = self.slicing.as_mut() else { return };
+                (s.path, s.params, s.src) = (play.path, play.params.clone(), src.clone());
+                s.live.change(Change { src, params: play.params, pattern: play.pattern });
+            }
+            Err(e) => self.fail_pattern(e),
+        }
+    }
+
+    /// Fades the pattern out and ends its thread, without saying so. Returns whether one was playing.
+    fn let_go_of_pattern(&mut self) -> bool {
+        self.mixer.lock().taps.iter_mut().for_each(Tap::release);
+        self.slicing.take().is_some()
+    }
+
+    fn stop_pattern(&mut self) {
+        if self.let_go_of_pattern() {
+            (self.emit_pattern)(PatternEvent::default());
+        }
+    }
+
+    fn fail_pattern(&mut self, message: String) {
+        self.let_go_of_pattern();
+        (self.emit_pattern)(PatternEvent { message: Some(message), ..Default::default() });
+    }
+
     fn play_sequence(&mut self, seq: Sequence) {
+        self.stop_pattern();
         if self.output.is_none() {
             self.open_output();
         }
@@ -1266,6 +1409,15 @@ impl EngineThread {
             Cmd::StopNotes => self.mixer.lock().synth.release_all(),
             Cmd::PlaySequence(seq) => self.play_sequence(seq),
             Cmd::StopSequence => self.stop_sequence(),
+            Cmd::PlayPattern { play, step } => self.play_pattern(play, step, None),
+            Cmd::RecordPattern { play, take } => self.record_pattern(play, take),
+            Cmd::FinishPatternTake => {
+                if let Some(s) = &self.slicing {
+                    s.live.finish_take();
+                }
+            }
+            Cmd::ChangePattern(play) => self.change_pattern(play),
+            Cmd::StopPattern => self.stop_pattern(),
             Cmd::SetVolume(v) => {
                 self.volume = v.clamp(0.0, 1.5);
                 self.mixer.lock().target_gain = self.volume;
@@ -1274,8 +1426,10 @@ impl EngineThread {
                 // The new device opens on the next play.
                 self.device = name;
                 self.stop_sequence();
+                self.stop_pattern();
                 let mut m = self.mixer.lock();
                 m.voices.clear();
+                m.taps.clear();
                 m.synth.clear();
                 drop(m);
                 self.output = None;
@@ -1300,10 +1454,12 @@ impl EngineThread {
                     }
                     let last_play = pending.iter().rposition(|c| matches!(c, Cmd::Play { .. }));
                     let last_params = pending.iter().rposition(|c| matches!(c, Cmd::SetParams(_)));
+                    let last_pattern = pending.iter().rposition(|c| matches!(c, Cmd::ChangePattern(_)));
                     for (i, c) in pending.into_iter().enumerate() {
                         match c {
                             Cmd::Play { .. } if Some(i) != last_play => continue,
                             Cmd::SetParams(_) if Some(i) != last_params => continue,
+                            Cmd::ChangePattern(_) if Some(i) != last_pattern => continue,
                             _ => self.handle(c),
                         }
                     }
@@ -1311,12 +1467,19 @@ impl EngineThread {
                 recv(events_rx) -> ev => {
                     match ev {
                         Ok(MixEvent::Ended(id)) => (self.emit)(PlaybackEvent::bare(Some(id), "ended", None)),
+                        Ok(MixEvent::PatternEnded(serial)) => {
+                            if self.slicing.as_ref().is_some_and(|s| s.serial == serial) {
+                                self.stop_pattern();
+                            }
+                        }
                         Ok(MixEvent::StreamError(e)) => {
                             // Usually the device went away; the next play reopens whatever is available.
                             eprintln!("saga: audio stream error: {e}");
                             self.stop_sequence();
+                            self.stop_pattern();
                             let mut m = self.mixer.lock();
                             m.voices.clear();
+                            m.taps.clear();
                             m.synth.clear();
                             drop(m);
                             self.output = None;
@@ -1334,9 +1497,9 @@ impl EngineThread {
             }
             self.tick_sequence();
             if self.output.is_some() {
-                let sounding = self.progression.is_some() || {
+                let sounding = self.progression.is_some() || self.slicing.is_some() || {
                     let m = self.mixer.lock();
-                    !m.voices.is_empty() || m.synth.active()
+                    !m.voices.is_empty() || !m.taps.is_empty() || m.synth.active()
                 };
                 if sounding {
                     self.last_sound = Instant::now();
@@ -1550,5 +1713,147 @@ mod tests {
         assert!((lp.beat - 10.0).abs() < 1e-9, "{}", lp.beat);
         assert_eq!(lp.beat_frames, 2_400.0);
         assert_eq!(lp.to_wrap, 24_000.0);
+    }
+
+    // ---- the Slicer's pattern ----
+
+    /// Two seconds that never repeat, so a frame out of place shows.
+    fn sweep() -> Arc<Shaped> {
+        let data: Vec<f32> = (0..96_000).flat_map(|i| [(i as f32 * i as f32 * 2e-6).sin() * 0.4, (i as f32 * 0.03).sin() * 0.3]).collect();
+        Arc::new(shape(&data, 48_000, &ProcessParams::default()))
+    }
+
+    fn pattern(cells: usize) -> Pattern {
+        use crate::cells::Step;
+        let steps = (0..cells).map(|cell| Step { cell, ambient: 0.2, ..Step::default() }).collect();
+        Pattern { lines: (0..cells).map(|i| i as f64 / cells as f64).collect(), steps, ..Pattern::default() }
+    }
+
+    type Said = Arc<Mutex<Vec<PatternEvent>>>;
+
+    /// A mixer with a pattern playing in it, and what the pattern says.
+    fn playing(player: Player, once: bool) -> (Mixer, Live, Said) {
+        let said: Said = Default::default();
+        let to = said.clone();
+        let (live, tap) = Live::start(player, 48_000, 1, once, None, Arc::new(move |e| to.lock().push(e))).unwrap();
+        let mut m = Mixer::new(48_000, 1.0);
+        m.taps.push(tap);
+        (m, live, said)
+    }
+
+    /// Plays `frames` in blocks of `n`, as fast as the pattern is made. Returns what's heard and the clicks' frames.
+    fn hear(m: &mut Mixer, frames: usize, n: usize) -> (Vec<f32>, Vec<(usize, bool)>) {
+        let (tx, _rx) = bounded(64);
+        let (mut out, mut clicks) = (vec![0f32; frames * 2], Vec::new());
+        for (i, block) in out.chunks_mut(n * 2).enumerate() {
+            let len = block.len() / 2;
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while m.taps.iter().any(|t| !t.ready(len)) {
+                assert!(Instant::now() < deadline, "the pattern stopped coming");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            m.render(block, len, &tx);
+            clicks.extend(m.scratch.clicks.iter().map(|c| (i * n + c.0, c.1)));
+        }
+        (out, clicks)
+    }
+
+    #[test]
+    fn a_pattern_sounds_live_the_way_it_renders() {
+        let (src, p) = (sweep(), pattern(8));
+        let mut offline = vec![0f32; 3 * 96_000];
+        Player::new(src.clone(), &ProcessParams::default(), &p).render(&mut offline);
+        // Small blocks, odd ones, and more at once than the thread keeps ready to begin with.
+        for n in [128, 441, 4096] {
+            let (mut m, _live, _) = playing(Player::new(src.clone(), &ProcessParams::default(), &p), false);
+            let (heard, _) = hear(&mut m, offline.len() / 2, n);
+            assert!(heard == offline, "blocks of {n}");
+        }
+    }
+
+    /// Waits for the last thing a pattern said to be `right`. Its thread may be a while on a busy computer.
+    fn said_at_last(said: &Said, right: impl Fn(&PatternEvent) -> bool) -> PatternEvent {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let last = said.lock().last().cloned();
+            match last {
+                Some(e) if right(&e) => return e,
+                _ => assert!(Instant::now() < deadline, "it said {last:?}"),
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_pattern_says_which_step_is_heard() {
+        let (mut m, live, said) = playing(Player::new(sweep(), &ProcessParams::default(), &pattern(8)), false);
+        hear(&mut m, 480, 480);
+        let e = said_at_last(&said, |e| e.playing);
+        assert_eq!((e.step, e.seconds), (0, 0.25));
+        // Made, but not heard yet: 10 ms before step 2.
+        hear(&mut m, 12_000 - 960, 480);
+        std::thread::sleep(Duration::from_millis(30));
+        assert_eq!(said.lock().last().map(|e| e.step), Some(0));
+        hear(&mut m, 2_400, 480);
+        let e = said_at_last(&said, |e| e.step == 1);
+        assert!((0.0..=0.17).contains(&e.at), "{}", e.at);
+        // Twice as fast: the step it's in is reported again, half as long.
+        let src = sweep();
+        live.change(Change { src, params: ProcessParams { rate: 2.0, ..Default::default() }, pattern: Pattern { bpm: 240.0, ..pattern(8) } });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while said.lock().last().map(|e| e.seconds) != Some(0.125) {
+            assert!(Instant::now() < deadline, "the change was never heard");
+            hear(&mut m, 480, 480);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Its thread ends with it.
+        drop(live);
+        let n = said.lock().len();
+        std::thread::sleep(Duration::from_millis(30));
+        assert_eq!(said.lock().len(), n);
+    }
+
+    #[test]
+    fn the_click_follows_the_pattern() {
+        // Two seconds at 120 are four beats; without its last step the pattern is 3.5.
+        let mut p = pattern(8);
+        p.steps[7].skip = true;
+        let (mut m, _live, _) = playing(Player::new(sweep(), &ProcessParams::default(), &p), false);
+        m.click_on = true;
+        let (_, clicks) = hear(&mut m, 48_000 * 4, 512);
+        let beats = [0, 24_000, 48_000, 72_000, 84_000, 108_000, 132_000, 156_000, 168_000];
+        assert_eq!(clicks.iter().map(|c| c.0).collect::<Vec<_>>(), beats, "starts over with the pattern");
+        assert_eq!(clicks.iter().map(|c| c.1).collect::<Vec<_>>(), [true, false, false, false, true, false, false, false, true]);
+    }
+
+    #[test]
+    fn a_pattern_stops_at_once_and_a_single_step_ends_by_itself() {
+        let (mut m, live, _) = playing(Player::new(sweep(), &ProcessParams::default(), &pattern(8)), false);
+        hear(&mut m, 9_600, 480);
+        // This plays faster than a sound card, so give the thread its moment to be ahead again.
+        while !m.taps[0].ready(480) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        m.taps[0].release();
+        drop(live);
+        let (tx, rx) = bounded(64);
+        let mut out = vec![0f32; 960];
+        m.render(&mut out, 480, &tx);
+        // 8 ms, though 50 ms of it is made.
+        assert!(out[..200].iter().any(|s| s.abs() > 0.01) && out[800..].iter().all(|s| *s == 0.0));
+        assert!(m.taps.is_empty() && rx.try_recv().is_err(), "stopped, not ended");
+
+        let mut p = pattern(8);
+        p.steps[2].ambient = 0.0;
+        let (mut m, _live, _) = playing(Player::new_step(sweep(), &ProcessParams::default(), &p, 2), true);
+        let mut frames = 0;
+        while !m.taps.is_empty() && frames < 48_000 {
+            if m.taps[0].ready(480) {
+                m.render(&mut out, 480, &tx);
+                frames += 480;
+            }
+        }
+        assert!((12_000..14_400).contains(&frames), "{frames}");
+        assert!(matches!(rx.try_recv(), Ok(MixEvent::PatternEnded(1))));
     }
 }

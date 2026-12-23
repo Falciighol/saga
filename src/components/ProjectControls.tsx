@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { dragOut, OPEN_PROJECT_KEY } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
@@ -80,52 +80,77 @@ export function TapButton() {
   )
 }
 
-export function TempoControl({ compact }: { compact?: boolean }) {
-  const bpm = useProject((s) => s.bpm)
-  const set = useProject((s) => s.set)
+/** A tempo to type, or to nudge with ↑ ↓ (⇧ by ten). Esc puts back what it was. */
+export function BpmField({
+  label,
+  bpm,
+  onChange,
+  compact,
+  title,
+  children
+}: {
+  label: string
+  bpm: number
+  onChange: (bpm: number) => void
+  compact?: boolean
+  title?: string
+  /** Goes after the unit. */
+  children?: ReactNode
+}) {
   const [draft, setDraft] = useState<string | null>(null)
 
   const commit = () => {
     if (draft == null) return
     const v = Number(draft.replace(',', '.'))
-    if (Number.isFinite(v) && v > 0) set({ bpm: clampBpm(v) })
+    // Clicking in and out again isn't a change, even when there are more decimals than it shows.
+    if (Number.isFinite(v) && v > 0 && v !== Number(bpm.toFixed(2))) onChange(clampBpm(v))
     setDraft(null)
   }
 
   return (
+    <label title={title} className={cx(fieldClass(), 'flex items-center gap-1.5 pr-2 pl-2')}>
+      <input
+        aria-label={label}
+        value={draft ?? bpm.toFixed(2)}
+        onFocus={(e) => {
+          setDraft(bpm.toFixed(2))
+          requestAnimationFrame(() => e.target.select())
+        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') {
+            setDraft(null)
+            ;(e.target as HTMLInputElement).blur()
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1)
+            const v = clampBpm(Math.round(bpm) + step)
+            onChange(v)
+            setDraft(v.toFixed(2))
+          }
+        }}
+        className={cx(
+          'bg-transparent text-right font-mono font-medium tabular text-text outline-none',
+          compact ? 'w-[44px] text-small' : 'w-[52px] text-body'
+        )}
+      />
+      <span className="text-micro text-text4">BPM</span>
+      {children}
+    </label>
+  )
+}
+
+export function TempoControl({ compact }: { compact?: boolean }) {
+  const bpm = useProject((s) => s.bpm)
+  const set = useProject((s) => s.set)
+  return (
     <div className="flex items-center gap-1.5">
-      <label className={cx(fieldClass(), 'flex items-center gap-1.5 pr-2 pl-2')}>
-        <input
-          aria-label="Project tempo in BPM"
-          value={draft ?? bpm.toFixed(2)}
-          onFocus={(e) => {
-            setDraft(bpm.toFixed(2))
-            requestAnimationFrame(() => e.target.select())
-          }}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            if (e.key === 'Escape') {
-              setDraft(null)
-              ;(e.target as HTMLInputElement).blur()
-            }
-            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-              e.preventDefault()
-              const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1)
-              const v = clampBpm(Math.round(bpm) + step)
-              set({ bpm: v })
-              setDraft(v.toFixed(2))
-            }
-          }}
-          className={cx(
-            'bg-transparent text-right font-mono font-medium tabular text-text outline-none',
-            compact ? 'w-[44px] text-small' : 'w-[52px] text-body'
-          )}
-        />
-        <span className="text-micro text-text4">BPM</span>
+      <BpmField label="Project tempo in BPM" bpm={bpm} onChange={(v) => set({ bpm: v })} compact={compact}>
         <FollowingDaw />
-      </label>
+      </BpmField>
       {!compact && <TapButton />}
     </div>
   )

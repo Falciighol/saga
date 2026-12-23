@@ -65,7 +65,8 @@ otherwise stays out of the way.
 
 It is **not** a SaaS dashboard (no gradient metric cards, no icon-heading-text grids) and **not** a toy (no oversized
 rounding, mascots or emoji). It also isn't a skeuomorphic hardware imitation: there are no fake knobs, LEDs or brushed
-metal.
+metal. The Slicer's `Knob` is the one exception, because producers know how to turn one by ear. It stays flat: an arc, a
+pointer and a value, with no metal, shine or shadow.
 
 ## 2. Color
 
@@ -209,6 +210,11 @@ when on. `lg` is a 32px toolbar toggle with its label inside the track, beside t
 such as System / Dark / Light and for views such as list / map / Lab; parts of one list use tabs instead).
 `segmentClass` gives the same look to a control that mixes segments with a field (the Record panel's threshold).
 
+**Knob** (`Knob`): 72px, only for a row of values that are turned by ear while listening (the Slicer). The arc is accent on
+`raised2`, from the bottom left or, for values that go both ways, from the top. A `line-3` arc is a part that can't be
+reached, and small `text-4` marks show the other steps. The value under it is mono and can be typed, and a link button beside
+the name says whether it turns everything. The mouse never leaves the arrow keys on a knob; `Tab` does. Settings and the editor keep their sliders and fields.
+
 **Chips** (`Chip`): 26px, 6px radius, Small. When on, they get an accent border, accent tint and accent ink. Mono chips are for
 values (keys, Camelot codes, pitch steps). Active filters show as removable pills (`FilterPill`: `BPM 120–128 ×`). Tags are `Tag` (neutral, removable,
 or struck through when excluded); `Badge` and `Pill` carry kinds and statuses.
@@ -282,6 +288,15 @@ well is only for a drop target (Welcome, the Lab's sample slot).
 - **Editor:** region handles are accent and fades are `text-3` lines. Render is primary. A part that's cut out is a faint
   waveform under hatching, and a silenced one a faint waveform with a `text-3` line through it, each with its icon; the
   selected one takes the accent tint and handles. `WaveRanges` draws them, over any waveform.
+- **Slicer:** accent is the selected step everywhere at once: its cell on the waveform, its thread, its pad and its knobs. The
+  parts other steps play are `wave-2`, and what nobody plays is `wave`. A thread to another cell is `text-3`, to the step's own
+  `line-3`, and dashed when the step is muted or taken out. A muted pad has the editor's line through it, and one taken out
+  has its hatching. The step that's playing has its thread and number in accent, a 3px accent line along the bottom of its pad, a
+  `text` ring on the strip and a 2px `text` playhead. The step display is the cell's own spectrum: `accent-wave` lows to lighter
+  `accent-ink` highs, `wave-2` where it isn't heard. Under it a 6px `raised-2` strip is the step in time, with an accent block
+  for each grain (`wave-2` when the step is silent). It moves only when a knob does or while its step plays, and has no tint
+  behind it. Play is the Lab's: one primary button that becomes Stop, with the Record panel's round button beside it. Render is
+  `soft`, so the footer has one primary. Takes open in a `passive` popover above their button, by themselves when one lands.
 - **Rename:** token chips, then a before and after list. Added text gets a success tint. Removed text gets a danger tint
   and a strikethrough.
 - **Settings:** one scrolling dialog. Sections have Micro heads (`SectionLabel`), and each setting is a `Row`: its name

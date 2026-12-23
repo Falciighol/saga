@@ -21,7 +21,7 @@ component / store
   ↳ faked by src/dev/mockBackend.ts for `npm run dev` in a browser
 ```
 
-- Today there are 93 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
+- Today there are 100 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
   that way. Steps for adding a command are in [ipc-contract.md](ipc-contract.md).
 - Argument names: Tauri turns camelCase JS keys into snake_case Rust parameters
   (`sourceId` → `source_id`). Struct payloads use `#[serde(rename_all = "camelCase")]`.
@@ -42,9 +42,11 @@ component / store
 | `playback` | `audio.rs` engine → `lib.rs` | `PlaybackEvent` | `usePlayer.handleEvent`, then `playNextAfter` (lib/actions) on `ended` | position anchor, ended, errors, Play next |
 | `record-level` | `commands.rs` (`start_recording`) | `RecordLevel` | `useSimilar.onLevel` | Find by recording meter |
 | `lab-transport` | `audio.rs`/`sequence.rs` → `lib.rs` | `TransportEvent` | `onTransport` in `store/lab.ts` | progression playhead |
+| `slicer-transport` | `live_cells.rs` (the `saga-cells` thread, when a step is heard to begin or changes length) and `audio.rs` (stopped, or couldn't play) → `lib.rs` | `PatternEvent` | `onPattern` in `store/slicerPlay.ts` | the Slicer's playheads, the pad and strip that light up, Follow, a toast with `message` |
 | `take-status` | `capture.rs` (the `saga-capture` thread, ~30/s while a source is open, and once on closing) | `TakeStatus` | `useRecord.onStatus` | the Record panel's live waveform, timer and state |
-| `take-landed` | `capture.rs` `store` (after trimming and indexing a take) | `TakeLanded` | `useRecord.onLanded` | the take joins the tray |
-| `take-notice` | `capture.rs` | `TakeNotice` | `useRecord.onNotice` | a toast, with Open settings for a missing permission |
+| `slicer-take` | `slicer_takes.rs` (a live take waits for its bar, starts, or is over) → `lib.rs` | `LiveTakeEvent` | `onLiveTake` in `store/slicerPlay.ts` | the Slicer's Record button and timer |
+| `take-landed` | `capture.rs` `store` (after trimming and indexing a take) and `slicer_takes.rs` `land` (a render or a live take) | `TakeLanded` | `useRecord.onLanded` | the take joins the tray; one from the Slicer opens the Slicer's |
+| `take-notice` | `capture.rs`, `slicer_takes.rs` | `TakeNotice` | `useRecord.onNotice` | a toast, with Open settings for a missing permission |
 | `record-shortcut` | `lib.rs` global shortcut handler | none | `stepRecording(true)` (store/record) | the shortcut from anywhere steps arm → record → stop |
 | `quit-requested` | `lib.rs` (`CloseRequested` / `ExitRequested` with unsaved takes set to go on quit) | count | `askAboutTakes` in `App.tsx` → `api.quitApp` | asks before unsaved takes go to the Trash |
 | `daw-tempo` | `midi_clock.rs` (the `saga-midi-clock` thread, through `OnTempo` from `lib.rs`), only while following and only when the fitted tempo settles on a new one | `DawTempo` | `followDawTempo` (store/midiClock) | `useProject.bpm` (clamped; dropped when following is off, skipped when equal), which `startParamsSync` sends on |
@@ -62,10 +64,14 @@ a subscription in `App.tsx`.
 - DOM event `saga:open-project-key` (`OPEN_PROJECT_KEY`): dispatched by `askProjectKey()` (lib/actions) when a Match
   switch is turned on with no project key (PreviewPanel, Editor). `KeyControl` opens its popover on it through
   `Popover`'s `openOn` prop. Only one KeyControl is mounted at a time (title bar or mini player).
+- DOM event `saga:open-slicer-takes` (`OPEN_SLICER_TAKES`): dispatched by `useRecord.onLanded` for a take made in the Slicer. The
+  Slicer's Takes button opens its tray on it. `Popover` cancels the event to say it was there; when nobody does (the Slicer was
+  left meanwhile), a toast says the take was kept.
 - Global hotkey gate: `useHotkeys` does nothing (except interface zoom) while `useMenu` has a menu
   open or any `[role="dialog"]` exists. `SettingsDialog`, `Popover`, `Prompt`, `FilterPanel`,
   `Rename`, `AddFolders` and `ExcludeFolders` all set that role. Any new modal, popover or panel
-  that takes keys **must** set `role="dialog"` (or `alertdialog`).
+  that takes keys **must** set `role="dialog"` (or `alertdialog`). `Popover`'s `passive` leaves it out, for a panel that opens by
+  itself (the Slicer's takes): the shortcuts go on, and Esc only closes the panel.
 - `MenuHost` catches Escape in the capture phase and stops it from propagating, so Esc closes a
   menu and nothing else.
 
@@ -93,6 +99,30 @@ region, so the timeline no longer runs straight through the file: `Shaped.kept` 
 `PlaybackEvent.kept` sends them to `usePlayer`, whose `playerPosition` maps the playhead through them. Never add a
 timeline position to a region start; go through `sourceTime` / `heardTime` (lib/cuts.ts).
 
+The Slicer's pattern goes on top of this path and never around it:
+
+```
+useSlicer (cells, steps, knobs, tempo)  +  slicedSound(): computeProcessing(row, project at that tempo, edit)   = played() in store/slicerPlay.ts
+   ├─ playPattern / playStep → api.playPattern(id, params, pattern, step | null)
+   ├─ startPatternSync(): pattern, sample, project or edit changes → api.changePattern (at most every 25 ms, not debounced)
+   ├─ toggleTake → api.recordPattern(…, label) / finishPatternTake
+   └─ renderPattern → api.renderPattern(…, passes, label)
+Rust: dsp::shape(params) → cells::Player (grains) → live_cells.rs ring → the mixer in audio.rs
+                                                     └─ slicer_takes::LiveTake (what was heard, read back from the ring)
+      dsp::shape(params) → cells::render_loop → slicer_takes::render
+      both → Takes/Slicer → take-landed
+```
+
+`changePattern` keeps the place: a turned knob is heard at once, another tempo or sample goes on from the same beat.
+The pattern has its own tempo (`tempoFrom`: the project's, the sample's or `ownBpm`), so `slicedSound` puts that tempo and its
+own `sync` in the project it hands to `computeProcessing`; the title bar's Sync doesn't reach the Slicer.
+`PlayedPattern.bpm` is `SlicedSound.tempo`, `Step.grains` is in beats (one of `GRAINS`), and `stepBeats` is sent as
+`stepBeatsFor` works it out: a note value, `null` for as long as each cell (also for untouched equal cells, which come to the same),
+or on Auto the sample's length over `parts`, the count it was last cut into (1/16 for a sample with no tempo). So moving a line never
+changes how long a step lasts, unless the length was set to follow the cells. Only one of the preview, a progression, MIDI out and the pattern sounds at a time; the engine stops the others and says so.
+A take is named after the sample plus `takeLabel` ("chopped, 120 BPM, Dm"), and its tempo and key are read back from that name
+(`meta::parse_name`: a tempo in brackets wins over one before them).
+
 MIDI files take the same path with their own branch: `computeProcessing` → `midiProcessing` (whole
 semitones, the project tempo in beats, no half/double time). `api.play` makes `commands::play` add
 the kit (`kit::sounds`) and the row's category, and audio.rs `midi_current` renders the file to
@@ -116,7 +146,7 @@ settles and has really moved.
 
 | Action | Also does |
 | --- | --- |
-| `useUi.setView(v)` | when the view changes, stops the preview, the Lab's notes and progression (leaving the Lab) and Find by recording (leaving the map); closes the editor (`useEditor.close`); opening the map from the MIDI tab goes back to All (MIDI files aren't on it) |
+| `useUi.setView(v)` | when the view changes, stops the preview, the Lab's notes and progression (leaving the Lab) and Find by recording (leaving the map); closes the editor (`useEditor.close`); leaving the Slicer stops its pattern (a live take is kept) and drops a half-made choice of cell; opening the map from the MIDI tab goes back to All (MIDI files aren't on it) |
 | `useBrowse.setKind(k)` | crossing between MIDI and the audio tabs clears the category chips; into MIDI it also clears the channels, format and sample-rate filters |
 | `setMidiVoice(p)` (actions) | writes `prefs.midiVoice`, then `api.setMidiVoice` (a playing MIDI file renders again); also sent once at startup in `App.tsx` |
 | `setMidiKit(role, id)` (actions) | `api.setMidiKit`, then plays a playing MIDI file again from where it is, so it picks up the new one-shot |
@@ -126,8 +156,15 @@ settles and has really moved.
 | `useMidiClock.load()` | on App mount, when Settings opens and when the Clock from list is focused; `api.midiInputs`. An answer that left before a `setClock` updates only the ports |
 | `cutSelection`, `restoreCut`, `resizeCut`, `trimSilence`, `undoCut` (store/cuts) | write `cuts` into `useEdits` as one undo step each; a region made into a cut is cleared; the selected cut is `useEditor.cut` |
 | `revertEdits(row)` (store/cuts) | `useEdits.reset`, plus the sample's cut undo steps and the selected cut. Use it instead of `reset` |
-| `useUi.toggleView` / `toggleLab` | `setView` between list and map, or list and lab |
-| `useUi.setMini(true)` | closes the editor and silences the Lab (the preview carries on), then `api.setWindowMode(mini, prefs.miniOnTop)` |
+| `useUi.toggleView` / `toggleLab` / `toggleSlicer` | `setView` between list and map, list and lab, or list and Slicer |
+| `useBrowse.selected` changing | `useSlicer.row` follows it (`store/slicer.ts` subscribes), except to a MIDI file, which leaves the last sample in place. The pattern stays, and the zoom goes back to the whole sample |
+| `playPattern`, `playStep` (store/slicerPlay) | stop the preview. `playStep` does nothing while the whole pattern plays |
+| `toggleTake` (store/slicerPlay) | starts the pattern if it isn't playing. Whatever stops the pattern ends the take and keeps it |
+| `useRecord.select` in the Slicer | only plays the take. It isn't selected in the library, so the sample being sliced stays |
+| opening the editor, taking out the last step, a sample whose drive is offline | stop the pattern (`startPatternSync`) |
+| a line moved, added or removed by hand (store/slicer) | remembers the sample in `cutOn`. The first other sample the Slicer then shows gets one toast with Cut equally (`offerEqualCut`) |
+| `setStretchMode(mode)` (store/slicer) | sets `useProject.mode`, and clears the sample's own mode in `useEdits`, which would win over it |
+| `useUi.setMini(true)` | closes the editor and silences the Lab and the Slicer (the preview carries on), then `api.setWindowMode(mini, prefs.miniOnTop)` |
 | `useUi.setOnTop` | writes `prefs.miniOnTop`, then calls `setWindowMode` if mini |
 | `prefs.uiScale` | `useThemeSync` → `api.setUiScale` (window zoom) → `measurePixelRatio` |
 | `prefs.theme` / `accent` | `applyPalette` writes CSS variables on `:root` (first by `applyThemeAtStart` in `main.tsx`, before the first render, so nothing paints in the fallback colors), `usePalette()` serves canvas drawing |
@@ -139,7 +176,7 @@ settles and has really moved.
 | `applyValues` (key/tempo by hand) | `api.setSampleValues` → `useBrowse.replaceRows` + `refresh()` (facets count keys) |
 | `startBrowsing()` (App mount) | opens the "all samples" view, which runs the first query |
 | `startUpdateChecks()` (App mount) | updater schedule (launch + every 12 h, off in dev) |
-| `useRecord.save(id)` / `dragSample(take)` | `api.saveTake` → the row moves to Recordings (`takes.rs`), `useBrowse.replaceRows` + `refresh()`, `useLibrary.refresh()` (Recordings may be a new folder). Dragging an unsaved take saves it first, quietly |
+| `useRecord.save(id)` / `dragSample(take)` | `api.saveTake` → the row moves to Recordings, or to Variations when it's from the Slicer (`takes.rs`), `useBrowse.replaceRows` + `refresh()`, `useLibrary.refresh()` (that may be a new folder). Dragging an unsaved take saves it first, quietly |
 | `useRecord.remove(ids)` | hides the takes, Undo toast; after 10 s `api.trashTakes` (OS Trash) |
 | `prefs.record*` (take options) | `useRecord.optionsChanged()` → `api.setTakeOptions` (25 ms debounce) when a source is open |
 | `startWhatsNew()` (App mount) | compares the running version with `prefs.lastSeenVersion`; after an update (or, with no value yet, when the library has folders) shows the What's new card. `show()` / `later()` write `lastSeenVersion` |
@@ -156,6 +193,11 @@ whether an action applies to the picked set or the selected row. `editFor` / `us
 | `api.ts` `NoteEvent`, `TransportEvent`, `Sequence` | `synth.rs`, `sequence.rs` | Lab audio payloads |
 | `processing.ts` `ProcessParams` | `dsp.rs` `ProcessParams` | the processing contract |
 | `lib/cuts.ts` `Cut`, `keptSpans`, `sourceTime`, `heardTime` | `dsp.rs` `Cut`, `kept_ranges`, `Shaped::original_time`, `Shaped::frame_for` | what's left of a sample with cuts, and where the playhead is in the file |
+| `lib/cells.ts` `MAX_CELLS`, `SILENT_DB`, `Fill`, `Step`, `Pattern` | `cells.rs` | the Slicer's pattern and what its values mean |
+| `lib/cells.ts` `grainsOf`, `readingAt`, `LEAST_GRAIN` | `cells.rs` `Player::grain_at`, `Player::part`, `LEAST_GRAIN` | when a step's grains start, how much of the part they play and the place they read, for the lit parts and the playheads |
+| `api.ts` `PlayedPattern`, `PatternEvent`, `LiveTakeEvent` | `cells.rs` `Pattern`, `live_cells.rs` `PatternEvent`, `slicer_takes.rs` `LiveTakeEvent` | the pattern with its tempo, where it is, and its live take |
+| `store/record.ts` `fromSlicer`, `savedIn` | `slicer_takes.rs` `SLICER_DIR`, `takes.rs` `Takes::home` | which takes are the Slicer's, and where one is saved |
+| `spectrumGl.ts` `COLUMNS`, `BANDS` | `spectrum.rs` `MAX_COLUMNS`, `MAX_BANDS` | what `cell_spectrum` may be asked for |
 | `theory.ts` `scaleFit`, `fittingKeys`, key profiles | `keys.rs` `scale_fit`, `fitting_keys`, `detect.rs` profiles | scale fit, key finding |
 | `mockBackend.ts` `MIN_SCALE_FIT` | `keys.rs` `MIN_SCALE_FIT` | the threshold for notes that fit |
 | `soundmap.ts` group order | `sounds.rs` `group_of`, `OTHER_GROUP` | map color groups |
@@ -182,12 +224,13 @@ Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it 
 | `CHANGELOG.md` | repo root, bundled with `?raw` (`lib/changelog.ts`) | What's new in the app and the GitHub release (`release-notes.mjs`); `set-version` dates it, `version.mjs --check` requires the version's notes |
 | `saga-project` | localStorage (`store/project.ts`) | project tempo/key/sync |
 | `saga-lab` | localStorage (`store/lab.ts`, `partialize` whitelist) | Lab tool, scale, sketch, ideas |
+| `saga-slicer` | localStorage (`store/slicer.ts`, `partialize` whitelist, `version` 3: 2 made grains beats, 3 put steps on Auto and added `parts`) | the Slicer's pattern, tempo, cutting, linked knobs and how many passes Render writes. Its undo steps are memory only |
 | per-sample edits | memory only (`useEdits`) | gone on restart, by design |
 | `library.db` | `app_data_dir` (SQLite + FTS5, `db.rs`) | schema in `SCHEMA`, new `samples` columns in `ADDED_COLUMNS` |
 | DB `settings` table | `output_device`, `saved_sounds_dir` (`SAVED_SOUNDS_SETTING`), `excluded_folder_names` (`EXCLUDED_NAMES_SETTING`, JSON), `take_format`, `takes_retention`, `record_shortcut` (`capture.rs` constants), `midi_kit` (`kit::MIDI_KIT_SETTING`, JSON drum sound → sample id), `midi_output` (`midi_out::MIDI_OUTPUT_SETTING`, JSON `MidiOutput`; read at startup to make Saga's port), `midi_clock` (`midi_clock::MIDI_CLOCK_SETTING`, JSON `MidiClock`; read at startup to listen again) | backend-owned settings |
 | MIDI preview voice | `saga-prefs` `midiVoice`, sent to the engine (`set_midi_voice`) | a UI preference the engine needs for rendering |
-| unsaved takes | `app_data_dir/Takes` (a hidden source, `sources.hidden = 1`, kept out of every browse query by `db::VISIBLE`), `Takes/.incoming` while recording | cleared only as Settings › Recording says, always to the Trash |
-| saved takes | `<saved root>/Recordings`, a library folder like Variations | never auto-deleted |
+| unsaved takes | `app_data_dir/Takes` (a hidden source, `sources.hidden = 1`, kept out of every browse query by `db::VISIBLE`), the Slicer's in `Takes/Slicer`; `Takes/.incoming` while recording | cleared only as Settings › Recording says, always to the Trash |
+| saved takes | `<saved root>/Recordings`, a library folder like Variations. The Slicer's go to Variations | never auto-deleted |
 | scratch renders | `app_cache_dir/renders` | pruned (`SCRATCH_MAX_AGE` 7 days, `SCRATCH_MAX_BYTES` 500 MB) |
 | kept renders / variations | `<saved root>/Renders`, `<saved root>/Variations` (default `~/Music/Saga`) | never auto-deleted |
 | take options, record source, hidden apps | `saga-prefs` (`recordSource`, `recordStartOnSound`, `recordStopAfter`, `recordKeepGoing`, `recordThresholdDb`, `recordHiddenApps` by app name) | UI preferences |
@@ -199,7 +242,7 @@ loads, or across windows, goes in the DB `settings` table, with a `pub const …
 
 `lib.rs::run` builds `AppState`: `Db` (separate read and write connections behind `parking_lot`
 mutexes), `Indexer` (watcher plus analysis threads that emit through `Emit`), `Engine` (CPAL
-mixer thread, `crossbeam` command channel, emits `playback` / `lab-transport`), the recorder, a
+mixer thread, `crossbeam` command channel, emits `playback` / `lab-transport` / `slicer-transport`), the recorder, a
 cached `SoundIndex` and map `Layouts` (rebuilt when `Db::changes()` moves). Commands borrow
 `State<'_, AppState>` and are all `async`. Blocking file or decode work goes in
 `tauri::async_runtime::spawn_blocking`.
@@ -209,6 +252,13 @@ MIDI out runs on its own `saga-midi-out` thread (not lowered: it keeps time), st
 port is made then and kept while it's on; a picked port opens on first send and closes after
 `RELEASE_PORT_AFTER`. It waits on `recv_deadline` for the next message, asks Windows for a 1 ms timer
 only while a part plays, and `quit()` (from `RunEvent::Exit`) lets go of every note before Saga exits.
+
+The Slicer's pattern runs on a `saga-cells` thread (not lowered: it has to stay ahead of the device), one per pattern, started by
+`live_cells::Live::start` and joined when it's dropped. It makes grains `AHEAD` (50 ms) before they're heard into a lock-free
+ring, and the audio callback only copies them out through a `Tap`, fading it over 8 ms on stop. Changes go to the thread, never to
+the callback. Playheads are reported when a step is heard, not when it's made. A live take is written by a `saga-slicer-take`
+thread, fed by `saga-cells` with exactly what was heard, from the first frame of a bar. On `RunEvent::Exit` the pattern is stopped and
+Saga waits up to 5 s for that file; what a crash leaves in `Takes/.incoming/Slicer` is brought back by `tidy_takes`.
 
 Following the DAW's tempo runs on a `saga-midi-clock` thread (lowered: timing comes from the port's
 timestamps, not from when the thread wakes; `Stamps` checks them against arrival over the first
@@ -230,4 +280,4 @@ with Keep going, storing happens on a `saga-take` thread beside the armed source
 `rename_samples` holds `Indexer::hold_rescans()` while it moves files (old name → temporary name →
 new name, then one DB transaction). The scan thread waits on it, so the folder watcher never rescans
 a file halfway and drops its row. Anything else that moves a user's files must do the same, and
-`takes::save` does when it moves a take into Recordings.
+`takes::save` does when it moves a take into the library.

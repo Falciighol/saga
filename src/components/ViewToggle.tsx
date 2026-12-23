@@ -1,9 +1,9 @@
-import { List } from 'lucide-react'
+import { List, SquareSplitHorizontal } from 'lucide-react'
 import { useLab } from '../store/lab'
 import { useUi, type MainView } from '../store/ui'
 import { MapIcon, ScaleIcon, Segmented } from './ui'
 
-/** Switches between the list, the sound map and the Lab. */
+/** Switches between the list, the sound map, the Lab and the Slicer. */
 export function ViewToggle() {
   const view = useUi((s) => s.view)
   const setView = useUi((s) => s.setView)
@@ -31,6 +31,12 @@ export function ViewToggle() {
               )}
             </>
           )
+        },
+        {
+          value: 'slicer',
+          label: <SquareSplitHorizontal />,
+          ariaLabel: 'Slicer: cut a sample into a pattern',
+          title: 'Slicer: cut a sample into a pattern (C)'
         }
       ]}
     />

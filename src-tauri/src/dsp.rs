@@ -178,8 +178,8 @@ impl Shaped {
 
 /// Fades around a cut, so a join or the edge of a silence never clicks. They sit in the audio that's
 /// left: nothing of what was cut is heard. The fade in is shorter, to keep the attack of a hit.
-const CUT_FADE_OUT: f64 = 0.005;
-const CUT_FADE_IN: f64 = 0.002;
+pub const CUT_FADE_OUT: f64 = 0.005;
+pub const CUT_FADE_IN: f64 = 0.002;
 
 /// Sorted, non-overlapping frame ranges of the cuts `which` picks, inside `start..end`.
 fn cut_ranges(cuts: &[Cut], start: usize, end: usize, to_frame: impl Fn(f64) -> usize, which: impl Fn(&Cut) -> bool) -> Vec<(usize, usize)> {
@@ -480,18 +480,20 @@ pub fn hermite(data: &[f32], frames: usize, pos: f64, channel: usize, looping: b
     ((c3 * t + c2) * t + c1) * t + y1
 }
 
+/// Full scale in a 24-bit file.
+pub const WAV_SCALE: f32 = 8_388_607.0;
+
 /// Writes stereo audio as a 24-bit WAV (mono if `mono`).
 pub fn write_wav(path: &std::path::Path, data: &[f32], rate: u32, mono: bool) -> Result<(), String> {
     let spec = hound::WavSpec { channels: if mono { 1 } else { 2 }, sample_rate: rate, bits_per_sample: 24, sample_format: hound::SampleFormat::Int };
     let tmp = path.with_extension("wav.part");
     let mut w = hound::WavWriter::create(&tmp, spec).map_err(|e| e.to_string())?;
-    let scale = 8_388_607.0f32;
     for f in data.chunks_exact(2) {
         if mono {
-            w.write_sample((((f[0] + f[1]) * 0.5).clamp(-1.0, 1.0) * scale) as i32).map_err(|e| e.to_string())?;
+            w.write_sample((((f[0] + f[1]) * 0.5).clamp(-1.0, 1.0) * WAV_SCALE) as i32).map_err(|e| e.to_string())?;
         } else {
-            w.write_sample((f[0].clamp(-1.0, 1.0) * scale) as i32).map_err(|e| e.to_string())?;
-            w.write_sample((f[1].clamp(-1.0, 1.0) * scale) as i32).map_err(|e| e.to_string())?;
+            w.write_sample((f[0].clamp(-1.0, 1.0) * WAV_SCALE) as i32).map_err(|e| e.to_string())?;
+            w.write_sample((f[1].clamp(-1.0, 1.0) * WAV_SCALE) as i32).map_err(|e| e.to_string())?;
         }
     }
     w.finalize().map_err(|e| e.to_string())?;

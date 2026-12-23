@@ -8,6 +8,7 @@ export function Popover({
   align = 'left',
   side = 'below',
   openOn,
+  passive,
   className
 }: {
   trigger: (props: { open: boolean; toggle: () => void }) => ReactNode
@@ -17,6 +18,8 @@ export function Popover({
   side?: 'below' | 'above'
   /** A window event that opens it from elsewhere, such as Match asking for a project key. */
   openOn?: string
+  /** Leaves the window's shortcuts working while it's open, for a panel that opens by itself. */
+  passive?: boolean
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -49,7 +52,11 @@ export function Popover({
 
   useEffect(() => {
     if (!openOn) return
-    const onOpen = () => setOpen(true)
+    const onOpen = (e: Event) => {
+      // Tells whoever sent it that there was a panel to open.
+      e.preventDefault()
+      setOpen(true)
+    }
     window.addEventListener(openOn, onOpen)
     return () => window.removeEventListener(openOn, onOpen)
   }, [openOn])
@@ -60,15 +67,18 @@ export function Popover({
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // Esc closes the panel and nothing else. Around a dialog, the shortcuts see to that themselves.
+      if (passive) e.stopPropagation()
     }
     window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, passive)
     return () => {
       window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, passive)
     }
-  }, [open])
+  }, [open, passive])
 
   return (
     <div ref={box} className="relative">
@@ -76,7 +86,7 @@ export function Popover({
       {open && (
         <div
           ref={panel}
-          role="dialog"
+          role={passive ? 'group' : 'dialog'}
           className={cx(
             floating,
             'animate-pop absolute z-40',

@@ -10,6 +10,7 @@ export const TAKES_SOURCE = 99
 /** Unsaved takes, newest first. */
 export const TAKES: SampleRow[] = []
 let nextId = 100_000
+export const newTakeId = () => nextId++
 
 const INPUTS: InputDevice[] = [
   { name: 'MacBook Pro Microphone', channels: 1, sampleRate: 48_000, isDefault: true },
@@ -157,7 +158,7 @@ function finishTake(s: Session, rearm: boolean) {
     return
   }
   s.takes++
-  const id = nextId++
+  const id = newTakeId()
   const name = `${s.name} ${timeName(s.options.utcOffset)}`
   const duration = bars.length * BAR
   const loop = s.source.kind !== 'input' && duration > 2
@@ -331,7 +332,8 @@ export function mockRecord(
       const i = TAKES.findIndex((r) => r.id === args.id)
       if (i < 0) return undefined
       const [row] = TAKES.splice(i, 1)
-      Object.assign(row, { sourceId: 3, pack: 'Recordings', path: `/Users/me/Music/Saga/Recordings/${row.name}.wav` })
+      const folder = row.dir === 'Slicer' ? 'Variations' : 'Recordings'
+      Object.assign(row, { sourceId: 3, pack: folder, dir: '', path: `/Users/me/Music/Saga/${folder}/${row.name}.wav` })
       toLibrary(row)
       return { ...row }
     }

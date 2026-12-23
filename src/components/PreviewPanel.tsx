@@ -28,7 +28,7 @@ import { decodePeaks, setupCanvas, toBars } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
 import { revertEdits } from '../store/cuts'
 import { useMidiOut } from '../store/midiOut'
-import { useIsTake, useRecord } from '../store/record'
+import { savedIn, useIsTake, useRecord } from '../store/record'
 import { playerPosition, useLoopOn, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { useEdit, useEdits, useProject } from '../store/project'
@@ -690,7 +690,7 @@ function PreviewBody({
             <>
               <Button
                 onClick={() => void useRecord.getState().save(row.id)}
-                title="Save this take to Recordings, in your library. Dragging it out saves it too."
+                title={`Save this take to ${savedIn(row)}, in your library. Dragging it out saves it too.`}
                 className={iconOnly}
               >
                 <Download strokeWidth={1.75} />

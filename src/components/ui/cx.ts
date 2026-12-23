@@ -30,6 +30,6 @@ export function segmentClass(on: boolean, size: 'sm' | 'md' = 'md'): string {
   return cx(
     'relative flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors [&_svg]:size-3.5',
     size === 'sm' ? 'h-5.5 px-1.5 text-small' : 'h-6.5 px-3 text-body',
-    on ? 'bg-seg text-text shadow-[0_1px_2px_rgb(0_0_0/0.12)]' : 'text-text3 hover:text-text'
+    on ? 'bg-seg text-text shadow-[0_1px_2px_rgb(0_0_0/0.12)]' : 'text-text3 enabled:hover:text-text disabled:opacity-45'
   )
 }

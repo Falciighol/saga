@@ -9,6 +9,7 @@ import { usePrefs } from '../store/prefs'
 import { editFor, stepPitch, useEdits, useProject } from '../store/project'
 import { tapTempo } from '../components/ProjectControls'
 import { findSimilar, openEditor, removeFromCollection, renameTargets, reveal, toggleLoop } from '../lib/actions'
+import { PAGE } from '../lib/cells'
 import { stepScale } from '../lib/scale'
 import {
   auditionChord,
@@ -25,6 +26,8 @@ import { scaleChords } from '../lib/theory'
 import { sameChord, sketchScale } from '../lib/progressions'
 import { stepRecording, useRecord } from '../store/record'
 import { useSimilar } from '../store/similar'
+import { copyStep, pasteStep, selectStep, stepCell, toggleStep, undoSlice, useSlicer } from '../store/slicer'
+import { playStep, togglePattern, toggleTake, usePatternPlay } from '../store/slicerPlay'
 import { useSoundMap } from '../store/soundmap'
 import { useUi } from '../store/ui'
 
@@ -74,6 +77,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       const ui = useUi.getState()
       const onMap = ui.view === 'map' && !ui.mini && !editing
       const inLab = ui.view === 'lab' && !ui.mini && !editing
+      const inSlicer = ui.view === 'slicer' && !ui.mini && !editing
       const similar = useSimilar.getState()
 
       if (hasMod(e) && (e.key === 'k' || e.key === 'f') && !e.shiftKey) {
@@ -157,16 +161,21 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
           return
         }
       }
+      if (inSlicer && !typing && slicerKey(e)) {
+        e.preventDefault()
+        return
+      }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !editing) {
         if (typing && !inSearch) return
         e.preventDefault()
         const delta = e.key === 'ArrowDown' ? (e.shiftKey ? 10 : 1) : e.shiftKey ? -10 : -1
         // On the map, arrows walk the Similar sounds list.
         if (onMap) similar.move(delta)
-        else browse.move(delta)
+        // In the Slicer the pattern stays and the sample changes, without playing the way it does in the list.
+        else browse.move(delta, inSlicer ? { play: false } : undefined)
         return
       }
-      if (e.key === 'Enter' && (inSearch || !typing) && row) {
+      if (e.key === 'Enter' && (inSearch || !typing) && row && !inSlicer) {
         e.preventDefault()
         player.play(row)
         return
@@ -231,6 +240,8 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         ui.toggleView()
       } else if ((e.key === 'h' || e.key === 'H') && !ui.mini) {
         ui.toggleLab()
+      } else if ((e.key === 'c' || e.key === 'C') && !ui.mini) {
+        ui.toggleSlicer()
       } else if ((e.key === 'g' || e.key === 'G') && row && !ui.mini) {
         findSimilar(row)
       } else if ((e.key === 'r' || e.key === 'R') && e.shiftKey) {
@@ -263,6 +274,57 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       window.removeEventListener('focusin', onFocusIn, true)
     }
   }, [search, openSettings])
+}
+
+/** Slicer keys: ← → pick a step (⇧ eight at a time) and ⌥← ⌥→ the cell it plays, 1 to 8 pick a pad, ⌫ takes the step out. */
+function slicerKey(e: KeyboardEvent): boolean {
+  const { row, selected, page, steps, picking } = useSlicer.getState()
+  if (!row) return false
+  const key = e.key.toLowerCase()
+  if (hasMod(e)) {
+    if (e.altKey) return false
+    if (key === 'z') undoSlice(e.shiftKey)
+    else if (key === 'c' && !e.shiftKey) copyStep(selected)
+    else if (key === 'v' && !e.shiftKey) pasteStep(selected)
+    else return false
+    return true
+  }
+  if (e.metaKey || e.ctrlKey) return false
+  if (key === 'arrowleft' || key === 'arrowright') {
+    const dir = key === 'arrowright' ? 1 : -1
+    if (e.altKey) stepCell(dir)
+    else selectStep(selected + dir * (e.shiftKey ? PAGE : 1))
+    return true
+  }
+  if (e.altKey) return false
+  if (key === 'escape' && picking) {
+    useSlicer.setState({ picking: false, pointing: null })
+    return true
+  }
+  // Takes back the wait for the bar, or stops and keeps the take, as in the Record panel.
+  if (key === 'escape' && usePatternPlay.getState().take !== 'idle') {
+    if (!e.repeat) toggleTake()
+    return true
+  }
+  if (key === 'r' && !e.shiftKey) {
+    if (!e.repeat) toggleTake()
+    return true
+  }
+  if (key === 'backspace' || key === 'delete') {
+    if (!e.repeat) toggleStep(selected, 'skip')
+    return true
+  }
+  if (/^[1-8]$/.test(key)) {
+    const step = page * PAGE + Number(key) - 1
+    if (step < steps.length) {
+      selectStep(step)
+      if (!e.repeat) playStep(step)
+    }
+    return true
+  }
+  if (key !== ' ') return false
+  if (!e.repeat) togglePattern()
+  return true
 }
 
 /** Progressions keys: Space plays, ← → pick a bar, ↑ ↓ step its chord through the scale, ⌫ clears it. */

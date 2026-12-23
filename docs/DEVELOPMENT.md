@@ -117,7 +117,7 @@ src-tauri/src
                records, trimming, crash recovery
   capture_win.rs  Windows: WASAPI process loopback (one app, or everything but Saga), app list
   capture_mac.rs  macOS: Core Audio process taps (one app, or everything but Saga), app list
-  takes.rs     unsaved takes: saving into Recordings, the Trash, clearing old ones
+  takes.rs     unsaved takes: saving into Recordings (Variations for the Slicer's), the Trash, clearing old ones
   synth.rs     Lab note voices (keys, pad, pluck) mixed into the preview
   sequence.rs  Lab progression player: beat grid on the mixer clock, loop following, scheduling
   midi.rs      Standard MIDI Files: writing Lab progressions; reading library files (notes, tempo,
@@ -135,8 +135,14 @@ src-tauri/src
   db.rs        SQLite + FTS5 index, favorites, tags, collections, scale_fit() over stored profiles
   query.rs     filters and search syntax → SQL
   audio.rs     preview engine (CPAL mixer, live stretch/repitch voices, metronome, progressions,
-               rendered MIDI files)
+               the Slicer's pattern, rendered MIDI files)
   dsp.rs       shared processing: region, cuts, reverse, fades, gain, stretch, repitch, WAV writing
+  cells.rs     the Slicer's sound: a sample cut into cells, and a pattern of steps that play them as grains
+               (design/slicer/PLAN.md)
+  live_cells.rs  plays that pattern live: a thread makes the sound a moment ahead, the audio callback copies it
+  slicer_takes.rs  samples made in the Slicer: rendering the pattern, and live takes of it as it's heard
+  ambient.rs   the Slicer's reverb and flanger
+  spectrum.rs  how loud each band of a cell is over time, for the Slicer's step display
   render.rs    offline renders, file naming, scratch renders and clearing, zoomable waveform detail,
                where a sound starts and ends (Trim silence)
   fonts.rs     installed font discovery for the font settings
@@ -148,7 +154,8 @@ src
   store/       Zustand stores: browse (queries, paging, selection, picked samples), library,
                player, prefs, project (tempo/key/scale, and per-sample edits), editor, cuts (cutting, silencing and
                trimming in the editor, with undo), ui
-               (list/map/lab, mini player), similar, soundmap, lab, updates, whatsNew (the card
+               (list/map/lab/slicer, mini player), similar, soundmap, lab, slicer (the Slicer's pattern, its undo
+               and everything that changes it), slicerPlay (playing it, where it is, Render and live takes), updates, whatsNew (the card
                after an update and the What's new dialog), record (the Record panel, the live
                waveform, takes), midiOut (MIDI out's port and channel, kept by the backend), midiClock
                (following the DAW's tempo and its port, kept by the backend), toasts
@@ -156,6 +163,10 @@ src
                useElementSize and useElementWidth, useMidiClip (a MIDI file's notes for the preview)
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
                tempo & tuning, side panels
+  components/slicer/  the Slicer: the waveform with its cell lines, the threads, the pads and the selected
+               step's knobs, with its spectrum in plain WebGL2 (spectrumGl.ts). The pattern's own rules (cutting,
+               turning a knob, note lengths) are in lib/cells.ts. SlicerTakes.tsx has Record, Render and the
+               takes tray
   components/editor/  the editor's cut controls; the rest of the editor is in Editor.tsx
   components/record/  the Record panel, its live stage, controls and takes, and the mini player strip
   components/settings/  Settings sections in files of their own (Recording, MIDI out with following

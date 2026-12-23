@@ -1,11 +1,12 @@
 //! The takes tray: unsaved takes wait in Saga's own folder until they're saved into the saved sounds
-//! folder's Recordings (which joins the library), dragged out (which saves them too) or moved to the
-//! Trash. Nothing here is ever deleted for good.
+//! folder's Recordings, or its Variations for the ones made in the Slicer (either joins the library),
+//! dragged out (which saves them too) or moved to the Trash. Nothing here is ever deleted for good.
 
 use crate::db::{now, Db};
 use crate::indexer::{mtime_secs, rel_dir, Indexer};
 use crate::model::SampleRow;
-use crate::render::{self, RECORDINGS_DIR};
+use crate::render::{self, RECORDINGS_DIR, VARIATIONS_DIR};
+use crate::slicer_takes::SLICER_DIR;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +15,13 @@ use std::path::{Path, PathBuf};
 pub struct Takes {
     pub dir: PathBuf,
     pub source: i64,
+}
+
+impl Takes {
+    /// The folder of the saved sounds folder that a take is saved into.
+    fn home(&self, take: &Path) -> &'static str {
+        if take.starts_with(self.dir.join(SLICER_DIR)) { VARIATIONS_DIR } else { RECORDINGS_DIR }
+    }
 }
 
 /// What "Clear after a week" means.
@@ -36,27 +44,27 @@ pub fn list(db: &Db, takes: &Takes) -> Result<TakeList, String> {
     Ok(TakeList { source_id: takes.source, rows, bytes })
 }
 
-/// Moves an unsaved take into the saved sounds folder's Recordings and into the library, keeping its
-/// id (and so its tempo and key set by hand). A take that's already saved is returned as it is.
+/// Moves an unsaved take into the saved sounds folder (see `Takes::home`) and into the library, keeping
+/// its id (and so its tempo and key set by hand). A take that's already saved is returned as it is.
 pub fn save(db: &Db, indexer: &Indexer, takes: &Takes, saved_root: &Path, id: i64) -> Result<SampleRow, String> {
     let row = db.sample(id).map_err(|e| e.to_string())?.ok_or("That take is gone")?;
     if row.source_id != takes.source {
         return Ok(row);
     }
-    let dir = saved_root.join(RECORDINGS_DIR);
     let src = PathBuf::from(&row.path);
+    let dir = saved_root.join(takes.home(&src));
     let name = src.file_name().map(|n| n.to_string_lossy().to_string()).ok_or("That take has no file")?;
     let added_source = {
         let _hold = indexer.hold_rescans();
         let dest = render::keep(&src, &dir, &name).map_err(|e| format!("Couldn't save the take: {e}"))?;
-        // The library folder that already holds Recordings (the saved sounds folder, say), or Recordings itself.
+        // The library folder that already holds this one (the saved sounds folder, say), or this one itself.
         let sources = db.sources().map_err(|e| e.to_string())?;
         let (source_id, root, added) = match sources.iter().find(|s| dir.starts_with(&s.path)) {
             Some(s) => (s.id, PathBuf::from(&s.path), false),
             None => (db.add_source(&dir.to_string_lossy()).map_err(|e| e.to_string())?, dir.clone(), true),
         };
         let md = std::fs::metadata(&dest).map_err(|e| e.to_string())?;
-        // "Chrome 14.32.07 2" when Recordings already has a take by that name.
+        // "Chrome 14.32.07 2" when the folder already has a take by that name.
         let stem = dest.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| row.name.clone());
         db.move_sample(id, source_id, &dest.to_string_lossy(), &rel_dir(&root, &dest), &stem, md.len() as i64, mtime_secs(&md))
             .map_err(|e| e.to_string())?;
@@ -71,15 +79,15 @@ pub fn save(db: &Db, indexer: &Indexer, takes: &Takes, saved_root: &Path, id: i6
     db.sample(id).map_err(|e| e.to_string())?.ok_or_else(|| "That take is gone".into())
 }
 
-/// Moves takes to the Trash: unsaved ones, and saved ones still in Recordings. Anything else in the
-/// library is left alone. Returns how many went.
+/// Moves takes to the Trash: unsaved ones, and saved ones still in Recordings or Variations. Anything else
+/// in the library is left alone. Returns how many went.
 pub fn trash(db: &Db, takes: &Takes, saved_root: &Path, ids: &[i64]) -> Result<usize, String> {
-    let recordings = saved_root.join(RECORDINGS_DIR);
+    let saved = [RECORDINGS_DIR, VARIATIONS_DIR].map(|dir| saved_root.join(dir));
     let rows: Vec<SampleRow> = db
         .samples_by_ids(ids)
         .map_err(|e| e.to_string())?
         .into_iter()
-        .filter(|r| r.source_id == takes.source || Path::new(&r.path).starts_with(&recordings))
+        .filter(|r| r.source_id == takes.source || saved.iter().any(|dir| Path::new(&r.path).starts_with(dir)))
         .collect();
     if rows.is_empty() {
         return Ok(0);
@@ -156,6 +164,16 @@ mod tests {
         let id2 = indexer.add_file_now(takes.source, "Takes", &dir, &again).unwrap();
         let second = save(&db, &indexer, &takes, music.path(), id2).unwrap();
         assert_eq!((second.name.as_str(), Path::new(&second.path)), ("Chrome 14.32.07 2", music.path().join("Recordings/Chrome 14.32.07 2.wav").as_path()));
+
+        // One from the Slicer is saved with the other samples made from samples.
+        let sliced = dir.join(SLICER_DIR).join("Break (chopped, 120 BPM).wav");
+        std::fs::create_dir_all(sliced.parent().unwrap()).unwrap();
+        write_wav(&sliced);
+        let id3 = indexer.add_file_now(takes.source, "Takes", &dir, &sliced).unwrap();
+        let third = save(&db, &indexer, &takes, music.path(), id3).unwrap();
+        assert_eq!(Path::new(&third.path), music.path().join("Variations/Break (chopped, 120 BPM).wav"));
+        assert!(!sliced.exists() && Path::new(&third.path).exists());
+        assert!(db.sources().unwrap().iter().any(|s| s.name == "Variations"));
 
         // Both are analyzed where they are now, however soon they were saved after landing.
         let start = std::time::Instant::now();

@@ -7,6 +7,7 @@ import { heardTime, keptSpans, sourceTime, spansLength, type Cut } from '../lib/
 import { camelot, compatibleKeys, keyName } from '../lib/keys'
 import { fittingKeys, scaleFit, scaleNotes } from '../lib/theory'
 import { groupOf } from '../lib/soundmap'
+import type { PlayedPattern } from '../lib/api'
 import type {
   Collection,
   DrumRole,
@@ -25,6 +26,7 @@ import type {
 import pkg from '../../package.json'
 import { buildMidi, mockKit } from './mockMidi'
 import { mockRecord, TAKES } from './mockRecord'
+import { changePattern, finishTake, mockSpectrum, playPattern, recordPattern, renderPattern, stopPattern } from './mockSlicer'
 import { BPM_HIST_BINS, BPM_HIST_MIN, BPM_HIST_STEP, DUR_HIST_BINS, DUR_HIST_MAX, DUR_HIST_MIN } from '../lib/types'
 
 function rng(seed: number) {
@@ -1127,6 +1129,43 @@ export function installMockBackend() {
         case 'stop_sequence':
           stopSequence()
           return null
+        case 'play_pattern':
+        case 'change_pattern': {
+          const r = rowById(args.id as number)!
+          const params = args.params as MockParams
+          const seconds = spansLength(keptOf(params, r.duration ?? 1)) / params.rate
+          if (cmd === 'change_pattern') changePattern(args.pattern as PlayedPattern, seconds)
+          else {
+            // One thing sounds at a time, the way the engine has it.
+            stopSequence()
+            playing = null
+            playPattern(args.pattern as PlayedPattern, seconds, args.step as number | null)
+          }
+          return null
+        }
+        case 'stop_pattern':
+          stopPattern()
+          return null
+        case 'record_pattern':
+        case 'render_pattern': {
+          const r = rowById(args.id as number)!
+          const params = args.params as MockParams
+          const seconds = spansLength(keptOf(params, r.duration ?? 1)) / params.rate
+          const [pattern, label] = [args.pattern as PlayedPattern, args.label as string]
+          if (cmd === 'render_pattern') return renderPattern(r, pattern, seconds, args.passes as number, label)
+          stopSequence()
+          playing = null
+          recordPattern(r, pattern, seconds, label)
+          return null
+        }
+        case 'finish_pattern_take':
+          finishTake()
+          return null
+        case 'cell_spectrum': {
+          const r = rowById(args.id as number)!
+          const env = Uint8Array.from(atob(r.peaks!), (c) => c.charCodeAt(0))
+          return b64(mockSpectrum(env, r.duration ?? 1, args.spans as [number, number][], args.columns as number, args.bands as number))
+        }
         case 'set_click':
           clickOn = Boolean(args.on)
           return null
