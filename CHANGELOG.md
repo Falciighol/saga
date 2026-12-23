@@ -28,6 +28,7 @@ Clean up a recording without leaving Saga: cut out or silence any part of a samp
 - Switching between the list, the Sound Map and the Lab now stops what was playing, so a loop no longer carries on over your chords.
 - The Loop button in the list view now lights up or dims as soon as you click it or press `L`.
 - The metronome button in the list view is now greyed out for samples without a tempo, which have no beat to click on.
+- Messages at the bottom of the window now sit at the foot of the view you're in, centered beside the sidebar, instead of floating partway up the Sound Map, the Lab and the editor.
 
 ## 1.0.6 — 2026-10-17
 MIDI files join your library: find them, hear them in your project's tempo and key, even on the instruments in your DAW, and drag them in as you heard them.

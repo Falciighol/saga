@@ -22,6 +22,7 @@ import { modKey, revealLabel } from '../lib/platform'
 import { DEFAULT_EDIT, type Processing } from '../lib/processing'
 import { useRender, type RenderState } from '../lib/renders'
 import { usePixelRatio } from '../lib/scale'
+import { toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
 import { decodePeaks, setupCanvas, toBars } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
@@ -545,6 +546,8 @@ export function PreviewPanel() {
     ro.observe(area)
     return () => ro.disconnect()
   }, [panel])
+
+  useEffect(() => toastFloor(panel.current), [panel])
 
   // One section for both states, so the width measurement survives selecting and clearing a sample. Its height is
   // what the content needs (264px in a roomy window), capped at half the list area so the list keeps its rows; the

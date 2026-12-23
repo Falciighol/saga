@@ -25,6 +25,7 @@ import { useThemeSync } from './hooks/useTheme'
 import { initDragIcon, playNextAfter } from './lib/actions'
 import { api, errorMessage, events } from './lib/api'
 import { isTextInput } from './lib/platform'
+import { toastArea } from './lib/toastPlace'
 import { startBrowsing, useBrowse } from './store/browse'
 import { useLibrary } from './store/library'
 import { followDawTempo, useMidiClock } from './store/midiClock'
@@ -152,7 +153,7 @@ export default function App() {
       <TitleBar ref={search} onOpenSettings={openSettings} />
       <div className="relative flex min-h-0 flex-1">
         {editing ? (
-          <main className="@container flex min-w-0 flex-1 flex-col">
+          <main ref={toastArea} className="@container flex min-w-0 flex-1 flex-col">
             <Editor />
           </main>
         ) : view === 'lab' ? (
@@ -160,7 +161,7 @@ export default function App() {
         ) : (
           <>
             <Sidebar />
-            <main className="@container flex min-w-0 flex-1 flex-col">
+            <main ref={toastArea} className="@container flex min-w-0 flex-1 flex-col">
               {loaded && !hasSources ? (
                 <Welcome />
               ) : view === 'map' ? (

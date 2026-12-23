@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { SynthPreset } from '../../lib/api'
 import { chordOf, sketchScale } from '../../lib/progressions'
 import { SCALES, scaleById, scaleChords } from '../../lib/theory'
+import { toastArea } from '../../lib/toastPlace'
 import {
   auditionChord,
   chordNotes,
@@ -213,7 +214,7 @@ export function LabView() {
           <span>{current.hint}</span>
         </div>
       </nav>
-      <main className="@container flex min-w-0 flex-1 flex-col">
+      <main ref={toastArea} className="@container flex min-w-0 flex-1 flex-col">
         {tool === 'progressions' ? (
           <Progressions />
         ) : tool === 'finder' ? (

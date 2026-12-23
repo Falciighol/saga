@@ -253,7 +253,8 @@ the right in mono `text-4`. Destructive items come last in danger ink, below a d
 **Tooltips:** the system's own (`title`), with the shortcut in the label: "Loop (L)". Cut-off text gets one
 automatically.
 
-**Toasts:** floating at the bottom center, above the preview, with a 16px status icon (an error also gets a danger
+**Toasts:** floating at the bottom center of the view beside the sidebar, above whatever sits at its foot (the preview, the
+selection bar, the editor's transport), with a 16px status icon (an error also gets a danger
 ring), a short message ("Updated 12 samples", "Couldn't render: the file
 moved") and an optional Undo link.
 

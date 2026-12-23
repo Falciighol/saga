@@ -7,6 +7,7 @@ import { keyFilterLabel } from '../lib/keys'
 import { secondsPerBeat } from '../lib/midi'
 import { isMac, isWindows, modKey } from '../lib/platform'
 import { useRender, type RenderState } from '../lib/renders'
+import { toastArea, toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
 import { useBrowse } from '../store/browse'
 import type { Kind } from '../lib/types'
@@ -267,7 +268,11 @@ function MiniPreview() {
   const { state, processing, retry } = useRender(row)
   if (!row || !processing) {
     return (
-      <section aria-label="Preview" className="flex h-[150px] shrink-0 items-center justify-center border-t border-line bg-panel">
+      <section
+        ref={toastFloor}
+        aria-label="Preview"
+        className="flex h-[150px] shrink-0 items-center justify-center border-t border-line bg-panel"
+      >
         <EmptyState title="Select a sample" className="py-0">
           <Kbd>↑</Kbd> <Kbd>↓</Kbd> to browse · <Kbd>Space</Kbd> to play
         </EmptyState>
@@ -276,7 +281,7 @@ function MiniPreview() {
   }
   const playing = status === 'playing' || status === 'loading'
   return (
-    <section aria-label="Preview" className="flex shrink-0 flex-col gap-2.5 border-t border-line bg-panel p-3.5">
+    <section ref={toastFloor} aria-label="Preview" className="flex shrink-0 flex-col gap-2.5 border-t border-line bg-panel p-3.5">
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate text-body font-semibold" title={row.name}>
           {row.name}
@@ -346,7 +351,7 @@ export const MiniPlayer = forwardRef<HTMLInputElement>(function MiniPlayer(_, se
   const phase = useRecord((s) => s.phase)
   const { setMini, setOnTop } = useUi.getState()
   return (
-    <div className="flex h-full flex-col bg-bg text-text">
+    <div ref={toastArea} className="flex h-full flex-col bg-bg text-text">
       <header
         data-tauri-drag-region
         className={cx('flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-chrome', isWindows ? 'pr-0' : 'pr-2.5')}

@@ -2,6 +2,7 @@ import { ChevronDown, FolderPlus, PenLine, Star, X } from 'lucide-react'
 import { collectionSubmenu, dragSamples, keySubmenu, renameTargets, tempoSubmenu } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { modKey } from '../lib/platform'
+import { toastFloor } from '../lib/toastPlace'
 import { targetIds, targetRows, useBrowse } from '../store/browse'
 import { useLibrary } from '../store/library'
 import { toast } from '../store/toasts'
@@ -17,7 +18,7 @@ export function SelectionBar() {
   const ids = () => targetIds()
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
+    <div ref={toastFloor} className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
       <div
         role="toolbar"
         aria-label={`${count} samples selected`}

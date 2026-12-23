@@ -6,6 +6,7 @@ import { api, events } from '../lib/api'
 import { fmtCount } from '../lib/format'
 import { cellOf, GRID, MAP_GROUPS, sequential, type MapData } from '../lib/soundmap'
 import { usePixelRatio } from '../lib/scale'
+import { toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
 import { setupCanvas } from '../lib/waveform'
 import { activeFilterCount, useBrowse } from '../store/browse'
@@ -761,7 +762,7 @@ function MapCanvas() {
       )}
 
       {data && !empty && (
-        <div className="absolute bottom-4 left-4 flex max-w-[calc(100%-96px)] flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div ref={toastFloor} className="absolute bottom-4 left-4 flex max-w-[calc(100%-96px)] flex-wrap items-center gap-x-3 gap-y-1.5">
           {colorBy === 'category' ? (
             groupsPresent.map((g) => {
               const on = isolate === g.index

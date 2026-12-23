@@ -179,7 +179,7 @@ src
                pattern, its tokens and presets), listColumns (the list's columns, their
                order and which show), renders, soundmap, theme (the palette for each theme and accent) and
                color (the OKLCH ramps it's built from),
-               fonts, interface size (scale), platform (⌘ or Ctrl), autoTitle (tooltips for
+               fonts, interface size (scale), where toasts sit (toastPlace), platform (⌘ or Ctrl), autoTitle (tooltips for
                cut-off text), changelog (reads the bundled CHANGELOG.md for What's new),
                waveform drawing, midi and noteRoll (MIDI files' roll, drums and facts, and drawing
                their notes), formatting

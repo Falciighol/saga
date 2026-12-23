@@ -8,6 +8,7 @@ import { DEFAULT_EDIT, type Processing } from '../lib/processing'
 import type { Cut } from '../lib/cuts'
 import { useRender } from '../lib/renders'
 import { usePixelRatio } from '../lib/scale'
+import { toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
 import { setupCanvas } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
@@ -784,7 +785,7 @@ function Transport({ row, processing }: { row: SampleRow; processing: Processing
     setView({ start, end: start + len })
   }
   return (
-    <footer className="flex h-14 shrink-0 items-center gap-3 border-t border-line bg-chrome px-8">
+    <footer ref={toastFloor} className="flex h-14 shrink-0 items-center gap-3 border-t border-line bg-chrome px-8">
       <PlayButton transport size="lg" playing={playing} onClick={() => usePlayer.getState().toggle(row)} />
       <IconButton label="Stop" onClick={() => usePlayer.getState().stop()}>
         <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-current" />

@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import { addToCollection, useDragState } from '../lib/actions'
 import { api } from '../lib/api'
 import { dropPoint } from '../lib/scale'
+import { useToastPlace } from '../lib/toastPlace'
 import { useSimilar } from '../store/similar'
-import { useBrowse } from '../store/browse'
 import { useToasts } from '../store/toasts'
 import { useUpdates } from '../store/updates'
 import { reviewFolders } from './AddFolders'
@@ -14,27 +14,24 @@ import { Button, cx, floating, IconButton, Notice } from './ui'
 export function Toasts() {
   const toasts = useToasts((s) => s.toasts)
   const dismiss = useToasts((s) => s.dismiss)
-  // Above the selection bar while it shows.
-  const raised = useBrowse((s) => s.picked.size > 1)
+  const { left, width, bottom } = useToastPlace()
   return (
     <div
       aria-live="polite"
-      className={cx(
-        'pointer-events-none fixed left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2',
-        raised ? 'bottom-[336px]' : 'bottom-[280px]'
-      )}
+      className="pointer-events-none fixed z-50 flex flex-col items-center gap-2 px-4 pb-3"
+      style={{ left, width, bottom }}
     >
       {toasts.map((t) => (
         <div
           key={t.id}
           className={cx(
             floating,
-            'animate-pop pointer-events-auto flex items-center gap-2.5 py-1.5 pr-1.5 pl-3.5 text-body',
+            'animate-pop pointer-events-auto flex max-w-xl items-center gap-2.5 py-1.5 pr-1.5 pl-3.5 text-body',
             t.tone === 'error' && 'ring-1 ring-danger/40'
           )}
         >
           {t.tone === 'error' && <XCircle size={16} aria-hidden="true" className="shrink-0 text-danger" />}
-          <span>{t.message}</span>
+          <span className="min-w-0 wrap-anywhere">{t.message}</span>
           {t.action && (
             <Button
               variant="link"
