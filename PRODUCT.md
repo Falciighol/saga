@@ -34,8 +34,8 @@ truthfully claim at once:
 
 1. **It plays in your key.** A project tempo and key make loops sync and pitch while you audition, and the file you drag
    out is a render of exactly what you heard (preview, editor, export and render share one processing path).
-2. **Local, private, files stay put.** Indexes in place, never moves or copies files, renames only when asked, no
-   account, no telemetry; the update check is the only network request and can be turned off.
+2. **Local, private, nothing moves unless you move it.** Indexes in place, renames, moves or trashes files only when
+   asked, no account, no telemetry; the update check is the only network request and can be turned off.
 3. **It hears your samples.** Tempo, key and category from names, embedded loop data and the audio itself; Find similar,
    find by recording, and the sound map.
 4. **The Lab.** Scales, progressions, key finder and tempo/tuning tools that feed straight back into browsing (project
@@ -58,8 +58,8 @@ truthfully claim at once:
   favorites, tags, multi-select with a selection bar, Rename dialog, Settings.
 - Detection order of trust: file name, embedded loop data, audio. Audio-detected values are marked with ≈. Values the
   user sets by hand win over everything and survive rescans.
-- **Files stay put.** Never move, copy over or edit a user's sample files. Renaming only through the Rename dialog, with
-  a preview and Undo; never automatic or background renaming.
+- **Nothing moves unless you move it.** Never copy over or edit a user's sample files. Renaming and moving only when the
+  user asks, through the Rename and Move dialogs, with a preview and Undo; never automatic or in the background.
 - **Nothing is deleted for good.** User-visible files go to the OS Trash, and only on request. Only Saga's own scratch
   cache is pruned automatically.
 - **Private.** No telemetry, analytics, remote fonts or CDNs. Fonts are bundled.

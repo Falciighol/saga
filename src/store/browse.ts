@@ -69,14 +69,19 @@ interface BrowseState {
   /** Changes when the underlying data changed; loaded pages get refetched. */
   version: number
   total: number | null
+  /** Copies the list leaves out because they share a row with one it shows. */
+  folded: number
   pages: Record<number, Page>
   facets: Facets | null
 
   selectedIndex: number
   selected: SampleRow | null
-  /** Samples picked together (⌘/Ctrl-click, Shift-click, select all), for acting on many at once.
-   *  Empty, or two or more ids; the selected row is the one previewed. */
+  /** Samples picked (X, ⌘/Ctrl-click, Shift-click, select all) to act on together. The selected row is the one you're
+   *  hearing, picked or not: browsing and playing leave the picks alone, and a new search clears them. */
   picked: Set<number>
+  /** The copies that select all picked along with the rows they share, by the row's sample. They count for as long as that one is
+   *  picked, so unpicking a row leaves none of its copies behind unseen. */
+  pickedCopies: ReadonlyMap<number, number[]>
   /** Where Shift-click ranges start. */
   anchor: number
 
@@ -95,6 +100,10 @@ interface BrowseState {
 
   ensureRange: (start: number, end: number) => void
   refresh: () => void
+  /** Loads the list again after samples left it (`gone`) or came back. The ones that left are unpicked, and the selection
+   *  stays where it was: on the same sample, or on the next one when that's gone. The next one is found in the list as it was
+   *  `before` they left, for when something else may have loaded it again meanwhile. */
+  settle: (gone?: number[], before?: BrowseState) => Promise<void>
   selectIndex: (index: number, opts?: { play?: boolean }) => Promise<void>
   selectRow: (row: SampleRow, index: number, opts?: { play?: boolean }) => void
   move: (delta: number, opts?: { play?: boolean }) => void
@@ -106,30 +115,52 @@ interface BrowseState {
   replaceRows: (rows: SampleRow[]) => void
   toggleFavorite: (row: SampleRow) => void
 
-  /** ⌘/Ctrl-click: adds a row to the picked samples, or takes it out. */
+  /** ⌘/Ctrl-click: adds a row to the picked samples, or takes it out. The first pick brings the selected row along. */
   togglePick: (row: SampleRow, index: number) => void
+  /** X, or ⌘/Ctrl+Enter from the search box too: picks the selected row alone, or takes it out. Does nothing for a sample the list doesn't show. */
+  togglePickSelected: () => void
   /** Shift-click: picks every row from the anchor to this one; with `add` (⌘/Ctrl too), on top of what's picked. */
   pickRange: (index: number, add?: boolean) => Promise<void>
-  /** Picks everything the search and filters match. */
+  /** Picks everything the search and filters match, with the copies that share a row. */
   pickAll: () => Promise<void>
+  /** Takes these samples out of the picks, once an action has taken them out of the list. */
+  unpick: (ids: number[]) => void
   clearPicked: () => void
 }
 
 /** Most rows a Shift-click range reaches; select all has no limit. */
 const MAX_RANGE = 5000
 
-/** The samples an action applies to: the picked ones, or else the selected one. */
-export function targetIds(s: Pick<BrowseState, 'picked' | 'selected'> = useBrowse.getState()): number[] {
-  if (s.picked.size > 1) return [...s.picked]
+const NO_COPIES: ReadonlyMap<number, number[]> = new Map()
+
+/** The samples an action in the list applies to: the picked ones (with their copies after select all), or else the selected
+ *  one. For keys that also work where the picks can't be seen, use `keyTargets` (lib/actions). */
+export function targetIds(s: Pick<BrowseState, 'picked' | 'pickedCopies' | 'selected'> = useBrowse.getState()): number[] {
+  // Once each: a copy can also have been picked by itself, after it took over the row.
+  if (s.picked.size > 0) return [...new Set([...s.picked].flatMap((id) => [id, ...(s.pickedCopies.get(id) ?? [])]))]
   return s.selected ? [s.selected.id] : []
 }
 
-/** Rows for the picked samples (or the selected one), from the pages already loaded where possible. */
-export async function targetRows(): Promise<SampleRow[]> {
+/** The ones among these samples that select all picked as copies behind another of them, so the list doesn't show them. */
+export function copiesBehind(ids: number[], s: Pick<BrowseState, 'picked' | 'pickedCopies'> = useBrowse.getState()): number[] {
+  const among = new Set(ids)
+  const copies = ids.flatMap((id) => (s.picked.has(id) ? (s.pickedCopies.get(id) ?? []) : []))
+  return [...new Set(copies)].filter((id) => among.has(id) && !s.picked.has(id))
+}
+
+/** Puts the picks in place. The copies go with the last of them, so picking a row again later is only about that one. */
+const withPicks = (picked: Set<number>, pickedCopies: ReadonlyMap<number, number[]>) => ({
+  picked,
+  pickedCopies: picked.size ? pickedCopies : NO_COPIES
+})
+
+/** Rows for these samples (the ones `targetIds` gives), from the pages already loaded where possible. */
+export async function targetRows(ids: number[] = targetIds()): Promise<SampleRow[]> {
   const s = useBrowse.getState()
-  const ids = targetIds(s)
+  const wanted = new Set(ids)
   const known = new Map<number, SampleRow>()
-  for (const p of Object.values(s.pages)) for (const r of p.rows) if (s.picked.has(r.id) || r.id === s.selected?.id) known.set(r.id, r)
+  if (s.selected && wanted.has(s.selected.id)) known.set(s.selected.id, s.selected)
+  for (const p of Object.values(s.pages)) for (const r of p.rows) if (wanted.has(r.id)) known.set(r.id, r)
   const missing = ids.filter((id) => !known.has(id))
   if (missing.length) for (const r of await api.samples(missing)) known.set(r.id, r)
   return ids.map((id) => known.get(id)).filter((r): r is SampleRow => r != null)
@@ -140,7 +171,8 @@ export function backendFilters(s: Pick<BrowseState, 'view' | 'text' | 'kind' | '
     text: s.text,
     kind: s.kind === 'all' ? null : s.kind,
     categories: s.categories,
-    ...s.filters
+    ...s.filters,
+    foldCopies: usePrefs.getState().foldCopies
   }
   switch (s.view.type) {
     case 'favorites':
@@ -180,7 +212,8 @@ function listOrder(s: Pick<BrowseState, 'sort' | 'view' | 'desc' | 'seed'>): { s
 export async function inListOrder(rows: SampleRow[]): Promise<SampleRow[]> {
   if (rows.length < 2) return rows
   const s = useBrowse.getState()
-  const ids = await api.queryIds(backendFilters(s), listOrder(s))
+  // Copies that share a row too: select all picks them along with it.
+  const ids = await api.queryIds({ ...backendFilters(s), foldCopies: false }, listOrder(s))
   const at = new Map(ids.map((id, i) => [id, i]))
   return rows
     .map((row, i) => ({ row, i, at: at.get(row.id) ?? ids.length + i }))
@@ -201,7 +234,9 @@ export function activeFilterCount(f: AdvancedFilters): number {
   return n
 }
 
-const inflight = new Set<string>()
+const inflight = new Map<string, Promise<void>>()
+/** The version from which rows are where they're loaded. Older pages show samples that have since left the list or moved up. */
+let settledAt = 0
 
 /** Other views that show sample rows and want favorite/tag changes too. */
 export const rowPatchListeners = new Set<(id: number, patch: Partial<SampleRow>) => void>()
@@ -209,23 +244,27 @@ let textTimer: number | undefined
 let facetsTimer: number | undefined
 
 export const useBrowse = create<BrowseState>((set, get) => {
-  const fetchPage = async (page: number) => {
+  const fetchPage = (page: number): Promise<void> => {
     const s = get()
     const key = `${s.queryKey}:${s.version}:${page}`
-    if (inflight.has(key)) return
-    inflight.add(key)
+    const running = inflight.get(key)
+    if (running) return running
+    const request = loadPage(s, page).finally(() => inflight.delete(key))
+    inflight.set(key, request)
+    return request
+  }
+
+  const loadPage = async (s: BrowseState, page: number) => {
     const { queryKey, version } = s
     try {
       const res = await api.query({ filters: backendFilters(s), ...listOrder(s), offset: page * PAGE_SIZE, limit: PAGE_SIZE })
       if (get().queryKey !== queryKey) return
       set((cur) => {
         const selected = cur.selected ? (res.rows.find((r) => r.id === cur.selected!.id) ?? cur.selected) : null
-        return { pages: { ...cur.pages, [page]: { version, rows: res.rows } }, total: res.total, selected }
+        return { pages: { ...cur.pages, [page]: { version, rows: res.rows } }, total: res.total, folded: res.folded, selected }
       })
     } catch (e) {
       toast(errorMessage(e))
-    } finally {
-      inflight.delete(key)
     }
   }
 
@@ -244,7 +283,15 @@ export const useBrowse = create<BrowseState>((set, get) => {
   }
 
   const run = () => {
-    set((s) => ({ queryKey: s.queryKey + 1, total: null, pages: {}, selectedIndex: -1, picked: new Set<number>(), anchor: -1 }))
+    set((s) => ({
+      queryKey: s.queryKey + 1,
+      total: null,
+      pages: {},
+      selectedIndex: -1,
+      picked: new Set<number>(),
+      pickedCopies: NO_COPIES,
+      anchor: -1
+    }))
     void fetchPage(0)
     scheduleFacets()
   }
@@ -262,12 +309,14 @@ export const useBrowse = create<BrowseState>((set, get) => {
     queryKey: 0,
     version: 0,
     total: null,
+    folded: 0,
     pages: {},
     facets: null,
 
     selectedIndex: -1,
     selected: null,
     picked: new Set<number>(),
+    pickedCopies: NO_COPIES,
     anchor: -1,
 
     setView: (view) => {
@@ -342,10 +391,33 @@ export const useBrowse = create<BrowseState>((set, get) => {
       }
     },
 
+    settle: async (gone = [], before = get()) => {
+      const s = get()
+      const left = new Set(gone)
+      const was = s.selected
+      const list = before.queryKey === s.queryKey && before.selected?.id === was?.id ? before : s
+      const keep = was && left.has(was.id) ? neighbour(list, left) : was
+      s.unpick(gone)
+      settledAt = s.version + 1
+      s.refresh()
+      if (!was) return
+      const place = (index: number) => {
+        // A new search, or another sample picked out meanwhile, has its own place.
+        const cur = get()
+        if (cur.queryKey === s.queryKey && cur.selected?.id === was.id) set({ selected: keep, selectedIndex: index, anchor: index })
+      }
+      if (!keep) return place(-1)
+      try {
+        place((await api.queryIds(backendFilters(s), listOrder(s))).indexOf(keep.id))
+      } catch (e) {
+        toast(errorMessage(e))
+      }
+    },
+
     rowAt: (index) => get().pages[Math.floor(index / PAGE_SIZE)]?.rows[index % PAGE_SIZE],
 
     selectRow: (row, index, opts) => {
-      set({ selected: row, selectedIndex: index, anchor: index, picked: new Set<number>() })
+      set({ selected: row, selectedIndex: index, anchor: index })
       const play = opts?.play ?? usePrefs.getState().autoplay
       if (play) usePlayer.getState().play(row)
     },
@@ -353,9 +425,10 @@ export const useBrowse = create<BrowseState>((set, get) => {
     loadRow: async (index) => {
       const s = get()
       if (s.total == null || index < 0 || index >= s.total) return undefined
+      const page = Math.floor(index / PAGE_SIZE)
       const row = s.rowAt(index)
-      if (row) return row
-      await fetchPage(Math.floor(index / PAGE_SIZE))
+      if (row && s.pages[page].version >= settledAt) return row
+      await fetchPage(page)
       return get().rowAt(index)
     },
 
@@ -385,26 +458,31 @@ export const useBrowse = create<BrowseState>((set, get) => {
 
     togglePick: (row, index) => {
       const s = get()
-      const picked = new Set(s.picked.size ? s.picked : s.selected ? [s.selected.id] : [])
-      if (picked.has(row.id)) {
-        picked.delete(row.id)
-        // The row previewed moves to one still picked.
-        if (s.selected?.id === row.id) {
-          const rest = [...picked].pop()
-          const at = rest == null ? -1 : findLoaded(s, rest)
-          set({ selected: at >= 0 ? s.rowAt(at)! : s.selected, selectedIndex: at >= 0 ? at : s.selectedIndex })
-        }
-      } else {
-        picked.add(row.id)
-        set({ selected: row, selectedIndex: index })
+      const picked = new Set(s.picked)
+      if (picked.delete(row.id)) {
+        set({ ...withPicks(picked, s.pickedCopies), anchor: index })
+        return
       }
-      set({ picked: picked.size > 1 ? picked : new Set<number>(), anchor: index })
+      // A sample selected before the search changed may not be in the list any more; it isn't picked unseen.
+      if (picked.size === 0 && s.selected && findLoaded(s, s.selected.id) >= 0) picked.add(s.selected.id)
+      picked.add(row.id)
+      set({ picked, selected: row, selectedIndex: index, anchor: index })
+    },
+
+    togglePickSelected: () => {
+      const s = get()
+      const at = s.selected ? findLoaded(s, s.selected.id) : -1
+      if (!s.selected || at < 0) return
+      const picked = new Set(s.picked)
+      if (!picked.delete(s.selected.id)) picked.add(s.selected.id)
+      set({ ...withPicks(picked, s.pickedCopies), anchor: at })
     },
 
     pickRange: async (index, add) => {
       const s = get()
       if (s.anchor < 0 || s.total == null) {
         const row = s.rowAt(index)
+        if (!add) s.clearPicked()
         if (row) s.selectRow(row, index, { play: false })
         return
       }
@@ -417,29 +495,38 @@ export const useBrowse = create<BrowseState>((set, get) => {
       }
       if (get().queryKey !== queryKey) return
       const cur = get()
-      const picked = new Set<number>(add ? (cur.picked.size ? cur.picked : cur.selected ? [cur.selected.id] : []) : [])
+      const picked = new Set<number>(add ? cur.picked : [])
       for (let i = from; i <= to; i++) {
         const r = get().rowAt(i)
         if (r) picked.add(r.id)
       }
       const row = get().rowAt(index)
-      set({ picked: picked.size > 1 ? picked : new Set<number>(), ...(row ? { selected: row, selectedIndex: index } : {}) })
+      set({ ...withPicks(picked, add ? cur.pickedCopies : NO_COPIES), ...(row ? { selected: row, selectedIndex: index } : {}) })
     },
 
     pickAll: async () => {
       const s = get()
       const { queryKey } = s
       try {
-        const ids = await api.queryIds(backendFilters(s), listOrder(s))
+        const filters = backendFilters(s)
+        const [ids, rows] = await Promise.all([api.queryIds(filters, listOrder(s)), api.sharedRows(filters)])
         if (get().queryKey !== queryKey) return
-        set({ picked: ids.length > 1 ? new Set(ids) : new Set<number>() })
+        set(withPicks(new Set(ids), new Map(rows.map(([shown, ...copies]) => [shown, copies]))))
         if (!get().selected && ids.length) void get().selectIndex(0, { play: false })
       } catch (e) {
         toast(errorMessage(e))
       }
     },
 
-    clearPicked: () => set({ picked: new Set<number>() }),
+    unpick: (ids) => {
+      const { picked, pickedCopies } = get()
+      const gone = new Set(ids)
+      const left = new Set([...picked].filter((id) => !gone.has(id)))
+      const copies = new Map([...pickedCopies].map(([id, list]) => [id, list.filter((c) => !gone.has(c))]))
+      if (picked.size) set(withPicks(left, copies))
+    },
+
+    clearPicked: () => set({ picked: new Set<number>(), pickedCopies: NO_COPIES }),
 
     replaceRows: (rows) => {
       const fresh = new Map(rows.map((r) => [r.id, r]))
@@ -477,6 +564,20 @@ function findLoaded(s: BrowseState, id: number): number {
     if (i >= 0) return Number(k) * PAGE_SIZE + i
   }
   return -1
+}
+
+/** The first loaded row after the selected one that isn't among `gone`, or else the last one before it. */
+function neighbour(s: BrowseState, gone: Set<number>): SampleRow | null {
+  if (s.selectedIndex < 0) return null
+  // The rows this state had: `rowAt` gives the ones on screen now.
+  const rowAt = (index: number) => s.pages[Math.floor(index / PAGE_SIZE)]?.rows[index % PAGE_SIZE]
+  for (const step of [1, -1]) {
+    let i = s.selectedIndex + step
+    let row = rowAt(i)
+    while (row && gone.has(row.id)) row = rowAt((i += step))
+    if (row) return row
+  }
+  return null
 }
 
 /** Kick off the first query. */

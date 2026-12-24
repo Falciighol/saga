@@ -61,8 +61,18 @@ where its tests are.
   device at startup.
 
 ## Files on disk
-- Never write next to, or over, a user's sample except through the explicit rename command
-  (which also moves Ableton's `.asd` file alongside).
+- Never write next to, or over, a user's sample except through the explicit rename and move commands
+  (which also move Ableton's `.asd` file alongside).
+- A sample moves to another folder only through `relocate::run`, with a single rename on its own drive: never a copy and a
+  delete. The destination is a library folder and a `dir` a scan reads (`indexer::readable_dir`), because a sample moved anywhere
+  else would drop out of the library with its favorite and tags. A folder made for a move goes again on Undo only with
+  `remove_dir`, which refuses when there's anything in it. It's stored under the name the drive lists it by (`name_on_drive`), not the
+  one that was typed: HFS+ spells accents its own way, and a scan compares paths byte for byte.
+- A library sample goes to the Trash only through `removal::trash`, and only when `hold_for_trash` held it first: the
+  UI asks, holds it (hidden, still on disk) and sends it once the time to undo is up. `Db::open` lets go of whatever was
+  still held, so quitting early leaves the files. A file whose library folder can't be reached is never sent or forgotten.
+- Copies chosen in the Duplicates view leave only through `copies::keep`, and only while the kept one stays. On the way to the Trash it
+  checks on disk that both files are there, unchanged since the scan and really two files (scans follow links). Never skip that.
 - Renders: scratch renders go to `AppState.scratch_renders` and are pruned by
   `render::prune_scratch`. Kept ones go to `saved_root()/Renders` (`RENDERS_DIR`), variations to
   `VARIATIONS_DIR`. Deleting user-visible files means the OS Trash (`trash` crate; on macOS the

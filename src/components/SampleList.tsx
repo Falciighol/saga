@@ -1,12 +1,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { Check } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { count, dragSample, dragSamples, pickedMenu, sampleMenu } from '../lib/actions'
+import { count, dragPicked, dragSample, pickedMenu, sampleMenu } from '../lib/actions'
 import { hasMod } from '../lib/platform'
 import { columnLayout, NAME_MIN, type ColumnDef } from '../lib/listColumns'
 import type { SampleRow } from '../lib/types'
-import { activeFilterCount, targetRows, useBrowse } from '../store/browse'
+import { activeFilterCount, targetIds, useBrowse } from '../store/browse'
 import { usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
+import { CopiesMark } from './CopiesMark'
 import { openContextMenu } from './Menu'
 import { Button, card, cx, EmptyState, FavoriteButton, GripIcon, PlayButton } from './ui'
 import { ColumnCell, ListHeader, useKeyFit, useVisibleColumns, type CellContext, type KeyFit } from './ListColumns'
@@ -16,6 +18,8 @@ const ROW_H = 44
 const LIST_TOP = 32 + 4
 /** The sideways scrollbar's height (`::-webkit-scrollbar` in index.css). */
 const SCROLLBAR = 10
+/** What the selection bar covers at the foot of the list, and a little air above it. */
+const BAR_ROOM = 50
 
 const SampleRowView = memo(function SampleRowView({
   row,
@@ -30,6 +34,8 @@ const SampleRowView = memo(function SampleRowView({
 }) {
   const selected = useBrowse((s) => s.selected?.id === row.id)
   const picked = useBrowse((s) => s.picked.has(row.id))
+  // Once anything is picked the tint means "picked", so the row you're hearing keeps only its ring.
+  const tinted = useBrowse((s) => (s.picked.size > 0 ? s.picked.has(row.id) : s.selected?.id === row.id))
   const bpmFixed = usePrefs((s) => s.bpmFixed)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
   const playing = status === 'playing' || status === 'loading'
@@ -49,29 +55,33 @@ const SampleRowView = memo(function SampleRowView({
       onDragStart={(e) => {
         e.preventDefault()
         if (inPicked()) {
-          void targetRows().then(dragSamples)
+          void dragPicked()
           return
         }
         select(false)
         dragSample(row)
       }}
       onContextMenu={(e) => {
-        if (inPicked()) {
+        // One pick gets the full menu of a single sample; it's the same one.
+        if (inPicked() && targetIds().length > 1) {
           openContextMenu(e, pickedMenu())
           return
         }
         select(false)
         openContextMenu(e, sampleMenu(row, index))
       }}
-      aria-selected={selected || picked}
+      aria-selected={tinted}
       className={cx(
-        'group flex h-11 items-center gap-1 px-4',
-        picked || selected ? 'bg-accent-soft' : 'hover:bg-raised',
+        'group relative flex h-11 items-center gap-1 px-4',
+        tinted ? 'bg-accent-soft' : 'hover:bg-raised',
         selected && 'ring-1 ring-accent/50 ring-inset',
         !row.online && 'opacity-45'
       )}
       title={row.online ? undefined : "This sample's drive isn't connected"}
     >
+      {picked && (
+        <Check size={12} strokeWidth={3} role="img" aria-label="Picked" className="absolute inset-y-0 left-0.5 my-auto text-accent-ink" />
+      )}
       <PlayButton
         playing={playing}
         name={row.name}
@@ -92,7 +102,11 @@ const SampleRowView = memo(function SampleRowView({
           const browse = useBrowse.getState()
           if (e.shiftKey) void browse.pickRange(index, hasMod(e))
           else if (hasMod(e)) browse.togglePick(row, index)
-          else select()
+          else {
+            // A plain click starts over, except on a picked sample, which it only plays.
+            if (!inPicked()) browse.clearPicked()
+            select()
+          }
         }}
         onDoubleClick={(e) => !e.shiftKey && !hasMod(e) && usePlayer.getState().play(row)}
         className="flex h-11 min-w-0 flex-1 items-center gap-4 pl-1 text-left"
@@ -102,7 +116,10 @@ const SampleRowView = memo(function SampleRowView({
             {row.name}
             <span className="font-normal text-text4">.{row.ext}</span>
           </span>
-          <span className="truncate text-small text-text3">{unreadable ? `Can't read this file · ${where}` : where}</span>
+          <span className="flex min-w-0 items-center gap-2 text-small text-text3">
+            <span className="truncate">{unreadable ? `Can't read this file · ${where}` : where}</span>
+            <CopiesMark row={row} />
+          </span>
         </span>
         {columns.map((c) => (
           <ColumnCell key={c.id} column={c} row={row} ctx={ctx} />
@@ -195,6 +212,7 @@ export function SampleList() {
   const version = useBrowse((s) => s.version)
   const pages = useBrowse((s) => s.pages)
   const selectedIndex = useBrowse((s) => s.selectedIndex)
+  const picking = useBrowse((s) => s.picked.size > 0)
   const ensureRange = useBrowse((s) => s.ensureRange)
   const rowAt = useBrowse((s) => s.rowAt)
   const keyFitFor = useKeyFit()
@@ -224,8 +242,9 @@ export function SampleList() {
     scrollMargin: LIST_TOP,
     scrollPaddingStart: LIST_TOP - 4,
     // The virtualizer measures the list with its sideways scrollbar, so a row scrolled into view at the bottom
-    // would end up under it.
-    scrollPaddingEnd: overflowing ? SCROLLBAR : 0
+    // would end up under it. The selection bar covers more than that, and the last row needs room to clear it.
+    scrollPaddingEnd: picking ? BAR_ROOM : overflowing ? SCROLLBAR : 0,
+    paddingEnd: picking ? BAR_ROOM : 0
   })
   const items = virtualizer.getVirtualItems()
   const first = items[0]?.index ?? 0
@@ -242,6 +261,14 @@ export function SampleList() {
   useEffect(() => {
     if (selectedIndex >= 0) virtualizer.scrollToIndex(selectedIndex, { align: 'auto' })
   }, [selectedIndex, virtualizer])
+
+  // The selection bar comes up with the first pick: bring the row you're hearing out from under it. One scrolled out of
+  // sight stays there, so picking everything doesn't lose your place.
+  useEffect(() => {
+    const at = useBrowse.getState().selectedIndex
+    const range = virtualizer.range
+    if (picking && range && at >= range.startIndex && at <= range.endIndex) virtualizer.scrollToIndex(at, { align: 'auto' })
+  }, [picking, virtualizer])
 
   return (
     // The scrollbar's room is kept even when the rows fit, so the measured width doesn't change as results load.

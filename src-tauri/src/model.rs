@@ -1,5 +1,6 @@
 //! Types exchanged with the frontend.
 
+use crate::midi::DrumRole;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
@@ -12,6 +13,8 @@ pub struct SourceInfo {
     pub count: i64,
     /// Subfolders left out of the library, relative to `path` and `/`-separated.
     pub excluded: Vec<String>,
+    /// How many of its samples were left out one by one.
+    pub excluded_samples: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,6 +68,8 @@ pub struct SampleRow {
     pub created: Option<i64>,
     /// When Saga first indexed it, in seconds since 1970.
     pub added: i64,
+    /// Other samples in the library with exactly the same audio (see `copies`).
+    pub copies: i64,
     /// MIDI files: length in beats (whole bars), or null.
     pub beats: Option<f64>,
     /// MIDI files: beats in a bar, from the time signature.
@@ -101,6 +106,201 @@ pub enum KeyChange {
     Key { pc: u8, mode: u8 },
     NoKey,
     Detected,
+}
+
+/// What moving samples' files to the Trash would take with it, for the dialog that asks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalInfo {
+    /// Files that would go. The other counts are of these.
+    pub files: i64,
+    pub bytes: i64,
+    pub favorites: i64,
+    pub in_collections: i64,
+    /// Samples on drives that aren't connected. Their files stay where they are.
+    pub offline: i64,
+}
+
+/// Which of some samples have a copy (exactly the same audio) that isn't one of them, for the dialogs that take samples away.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopiesLeft {
+    /// How many of the samples have one.
+    pub samples: i64,
+    /// The folder all those copies are in; null when they're in several.
+    pub place: Option<Place>,
+}
+
+/// Folders with some of the same sounds in them, for the Duplicates view. One folder alone has them more than once itself.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopySet {
+    pub folders: Vec<CopyFolder>,
+    pub sounds: Vec<CopiedSound>,
+}
+
+/// One of the folders of a `CopySet`, and what would help choose between them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyFolder {
+    pub source_id: i64,
+    pub dir: String,
+    /// All the samples in it, copies or not.
+    pub files: i64,
+    /// How many of the set's copies are in it. The next two are of these.
+    pub copies: i64,
+    pub favorites: i64,
+    pub in_collections: i64,
+    /// Whether its drive is connected.
+    pub online: bool,
+}
+
+/// A sound that's in the library more than once.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopiedSound {
+    /// The name of its first copy.
+    pub name: String,
+    /// The one that would stand for them first (see `COPY_ORDER` in db.rs).
+    pub copies: Vec<CopyIn>,
+}
+
+/// A copy, and which folder of the set it's in.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyIn {
+    pub id: i64,
+    pub folder: usize,
+}
+
+/// The copy of a sound to keep, and the ones to take out of the library.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeepCopy {
+    pub keep: i64,
+    pub gone: Vec<i64>,
+}
+
+/// What came of keeping one copy of each sound. Undo needs it back.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptCopies {
+    /// The copies that left.
+    pub gone: Vec<i64>,
+    /// How many stayed because taking them away wouldn't have been safe.
+    pub stayed: i64,
+    /// What the kept ones took over from them.
+    pub given: Vec<Given>,
+}
+
+/// What a kept copy took over from the ones that left: only what it didn't have itself.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Given {
+    pub id: i64,
+    pub favorite: bool,
+    pub tags: Vec<String>,
+    pub collections: Vec<i64>,
+    pub tempo: Option<GivenTempo>,
+    pub key: Option<GivenKey>,
+    /// Drum sounds it plays in MIDI previews now.
+    pub drums: Vec<GivenDrum>,
+}
+
+/// A drum sound picked by hand that was taken over, and the copy that played it before.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GivenDrum {
+    pub role: DrumRole,
+    pub from: i64,
+}
+
+/// A tempo set by hand that was taken over (0 for "no tempo"), and what the sample had before.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GivenTempo {
+    pub set: f64,
+    pub before: Option<f64>,
+    pub before_source: i64,
+}
+
+/// A key set by hand that was taken over (-1 for "no key"), and what the sample had before.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GivenKey {
+    pub pc: i64,
+    pub mode: Option<i64>,
+    pub before_pc: Option<i64>,
+    pub before_mode: Option<i64>,
+    pub before_source: i64,
+}
+
+/// A folder of the library: a library folder, and the folder inside it (`/`-separated, empty for the library folder itself).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    pub source_id: i64,
+    pub dir: String,
+}
+
+/// A library folder samples' files could move to.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveTarget {
+    pub source_id: i64,
+    pub name: String,
+    /// The folders inside it, in a file manager's order, each one after the folder it's in.
+    pub dirs: Vec<String>,
+    /// Why none of the samples can move there; null when they can.
+    pub unavailable: Option<String>,
+}
+
+/// What a move would do to one sample's file.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedMove {
+    pub id: i64,
+    /// Its name now, and the one it would get (without the extension).
+    pub from: String,
+    pub to: String,
+    pub ext: String,
+    /// Why it would stay where it is; null when it would move.
+    pub problem: Option<String>,
+    /// Its name is taken in the new folder, so it only moves with a number after it.
+    pub taken: bool,
+    /// It's in that folder already.
+    pub here: bool,
+}
+
+/// Where a sample's file goes, and its name there (without the extension).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveRequest {
+    pub id: i64,
+    pub source_id: i64,
+    pub dir: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveOutcome {
+    pub id: i64,
+    /// Where it was and what it was called, to undo with.
+    pub source_id: i64,
+    pub dir: String,
+    pub name: String,
+    /// Why it didn't move; null when it did.
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveResult {
+    /// One per file, in the order they were asked for.
+    pub outcomes: Vec<MoveOutcome>,
+    /// The new folder, if it was made, so Undo can take it away again. Its name is the way the drive spells it.
+    pub made_folder: Option<Place>,
 }
 
 /// What renaming needs to know about a sample's file.
@@ -162,6 +362,8 @@ pub struct Filters {
     pub dir: Option<String>,
     /// "added" or "played".
     pub recent: Option<String>,
+    /// Lists samples with exactly the same audio once.
+    pub fold_copies: bool,
 }
 
 fn yes() -> bool {
@@ -230,6 +432,8 @@ fn default_limit() -> i64 {
 #[serde(rename_all = "camelCase")]
 pub struct QueryResult {
     pub total: i64,
+    /// Matches left out because a copy of them is listed (with `Filters::fold_copies`).
+    pub folded: i64,
     pub offset: i64,
     pub rows: Vec<SampleRow>,
 }
@@ -269,6 +473,8 @@ pub struct LibraryStats {
     pub played: i64,
     /// MIDI files, which the other counts leave out.
     pub midi: i64,
+    /// Samples whose audio is in the library already, in another file: every copy of a sound but one.
+    pub copies: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]

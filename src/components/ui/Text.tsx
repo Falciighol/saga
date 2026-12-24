@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { cx } from './cx'
 
 /** A group's heading in the sidebar, a menu or a panel. Uppercase is for these labels only, never a page heading. */
@@ -17,7 +17,6 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   )
 }
 
-/** A kind (MIDI, LOOP) or a short mark (DAW). */
 const BADGE_TONES = {
   neutral: 'bg-raised2 text-text3',
   accent: 'bg-accent-soft text-accent-ink',
@@ -25,20 +24,31 @@ const BADGE_TONES = {
   outline: 'text-text3 ring-1 ring-line2 ring-inset'
 }
 
+/**
+ * A kind (MIDI, LOOP) or a short mark (DAW, 2 COPIES). `onClick` opens what the mark is about, for the mouse only: it's for a badge
+ * inside something that's a button itself, so the same has to be reachable from the keyboard elsewhere.
+ */
 export function Badge({
   tone = 'neutral',
+  title,
+  onClick,
   children,
   className
 }: {
   tone?: keyof typeof BADGE_TONES
+  title?: string
+  onClick?: (e: MouseEvent<HTMLElement>) => void
   children: ReactNode
   className?: string
 }) {
   return (
     <span
+      title={title}
+      onClick={onClick}
       className={cx(
         'inline-flex shrink-0 items-center rounded px-1.5 text-micro font-semibold tracking-[0.06em] uppercase',
         BADGE_TONES[tone],
+        onClick && 'ring-inset hover:text-text hover:ring-1 hover:ring-line3',
         className
       )}
     >

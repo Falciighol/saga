@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AddFoldersHost } from './components/AddFolders'
+import { DuplicatesView } from './components/Duplicates'
 import { FilterBar } from './components/FilterBar'
 import { MenuHost } from './components/Menu'
 import { Editor } from './components/Editor'
@@ -7,10 +8,12 @@ import { LabView } from './components/lab/LabView'
 import { SlicerView } from './components/slicer/SlicerView'
 import { onTransport } from './store/lab'
 import { MiniPlayer } from './components/MiniPlayer'
+import { MoveHost } from './components/MoveFiles'
 import { DropTarget, Toasts, UpdateNotice } from './components/Overlays'
 import { PreviewPanel } from './components/PreviewPanel'
 import { ConfirmHost, PromptHost, useConfirm } from './components/Prompt'
 import { RecordPanel } from './components/record/RecordPanel'
+import { ExcludedSamplesHost } from './components/ExcludedSamples'
 import { RenameHost } from './components/Rename'
 import { SampleList } from './components/SampleList'
 import { SelectionBar } from './components/SelectionBar'
@@ -28,6 +31,7 @@ import { api, errorMessage, events } from './lib/api'
 import { isTextInput } from './lib/platform'
 import { toastArea } from './lib/toastPlace'
 import { startBrowsing, useBrowse } from './store/browse'
+import { useDuplicates } from './store/duplicates'
 import { useLibrary } from './store/library'
 import { followDawTempo, useMidiClock } from './store/midiClock'
 import { useMidiOut } from './store/midiOut'
@@ -95,6 +99,7 @@ export default function App() {
         useBrowse.getState().refresh()
         useSimilar.getState().refreshIfWaiting()
         useRecord.getState().refreshRows()
+        if (useUi.getState().view === 'duplicates') void useDuplicates.getState().load()
       }),
       events.onPlayback((e) => {
         usePlayer.getState().handleEvent(e)
@@ -134,7 +139,9 @@ export default function App() {
       <WhatsNewHost />
       <MenuHost />
       <RenameHost />
+      <MoveHost />
       <AddFoldersHost />
+      <ExcludedSamplesHost />
       {/* After the dialogs, so a name asked for inside one (Save as preset…) shows above it. */}
       <PromptHost />
       <ConfirmHost />
@@ -174,6 +181,8 @@ export default function App() {
                 <Welcome />
               ) : view === 'map' ? (
                 <SoundMapView />
+              ) : view === 'duplicates' ? (
+                <DuplicatesView />
               ) : (
                 <>
                   <TypeBar />

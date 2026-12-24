@@ -19,6 +19,9 @@ Write for producers, not developers: say what changed for them, not which file c
 ## Unreleased
 The Slicer turns a loop you already have into a new one: cut it into cells, rearrange them, break them into grains, and drag the result into your DAW. You can also cut out or silence any part of a sample in the editor.
 
+### Good to know
+- **Each sound is listed once**: when several samples have exactly the same audio, the list now shows one row for them, marked `2 copies`. So a search can show fewer results than before. Your files stay where they are, and you can turn this off in Settings › Library folders › Show copies as one.
+
 ### New
 - **The Slicer**: press `C` to cut the selected sample into 4 to 64 cells and play them as a pattern, in time with your project. Drag a step's thread to give it another cell, drag the lines to cut by hand, and right-click a pad to mute, reverse or take out a step.
 - **Knobs for every step**: choose which part of a cell plays and how often it repeats, from two bars to 1/32T, then tune it, spread it across the stereo field or send it into a reverb and flanger. Turn one step or all of them together, and double-click a knob to reset it.
@@ -27,12 +30,25 @@ The Slicer turns a loop you already have into a new one: cut it into cells, rear
 - **Cut out or silence a part**: in the editor, drag across the waveform, then press `⌫` to cut that part out and join up the rest, or `⇧ ⌫` to silence it and keep the length. It works anywhere in a sample, start, middle or end. Your file is never changed: what you removed stays on the waveform, dimmed, so you can click it to adjust it, switch between the two, or restore it.
 - **Trim silence**: one click in the editor cuts the quiet before and after the sound.
 - **Undo for cuts**: `Mod Z` takes back a cut, a silence or a change to one, and `Mod ⇧ Z` does it again.
+- **Exclude single samples**: right-click a sample you never want to hear again › Exclude from library. Its file stays where it is. Bring it back from its library folder's right-click menu, with its favorite, tags and collections.
+- **Move samples to another folder**: right-click › Move to folder, press `Mod ⇧ M`, or drop samples on a folder in the sidebar. Type to find the folder, or make a new one, and Saga moves the files on your drive. Favorites, tags, collections, and the tempo and key you set stay with them. Nothing is written over, and you can undo it. It works within one drive for now.
+- **Move samples to the Trash**: right-click › Move to Trash, or press `Mod ⌫`. Saga asks first, and you have ten seconds to undo it before the file goes. It works on everything you've picked too, from the ⋯ button on the bar.
+- **See your duplicates**: Saga finds samples with exactly the same audio, even under another name or as an AIFF instead of a WAV. Click the mark on a row to see where the copies are and show any of them in its folder. Open a folder or a collection and you see its own copy. When you move, exclude or trash a sample, Saga tells you if a copy of it stays. `Mod A` picks the copies too, so renaming a whole folder misses no file, and Move to Trash says how many of the files are copies.
+- **Clean up duplicates**: Duplicates, in the sidebar, shows which folders have the same sounds. Play each copy to compare them, choose the folder or the copies to keep, then exclude the others or move them to the Trash. The copy you keep takes over their favorites, tags, collections, and any tempo or key you set, and you can undo it all. Nothing is chosen for you.
+- **Move to another collection**: in a collection, right-click › Move to collection takes samples out of it and puts them in another in one go.
+
+### Improved
+- **Pick as you listen**: press `X` to pick the sample you're hearing (`Mod Enter` works while you're typing a search), then carry on with `↑ ↓`. Your picks used to be dropped as soon as you played something else. Now they stay, with a check beside each one, until you press `Esc` or start a new search, so you can go through a folder by ear and drag all the good ones into your DAW at once. You can edit one along the way too, and the rest are still picked when you come back.
+- **Volume in every view**: the volume control is now at the top of the window, so you can reach it in the Sound Map, the Lab, the Slicer, the editor and the mini player too.
 
 ### Fixed
 - Switching between the list, the Sound Map and the Lab now stops what was playing, so a loop no longer carries on over your chords.
 - A variation of a sample with a tempo in its name, like `Break 174 BPM`, now gets the tempo you saved it at instead of the original's.
 - The Loop button in the list view now lights up or dims as soon as you click it or press `L`.
 - The metronome button in the list view is now greyed out for samples without a tempo, which have no beat to click on.
+- Doing the same thing twice in a row, like removing two samples from a collection, now gives you an Undo for each. The second one had none.
+- Shortcuts no longer reach the list behind a question like "Reset settings?".
+- After removing samples from a collection, `↑ ↓` carry on from where you were instead of skipping one.
 - Messages at the bottom of the window now sit at the foot of the view you're in, centered beside the sidebar, instead of floating partway up the Sound Map, the Lab and the editor.
 
 ## 1.0.6 — 2026-10-17

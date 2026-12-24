@@ -150,16 +150,17 @@ fn key(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
-fn file_name(p: &Path) -> String {
+pub(crate) fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-fn sidecar(p: &Path) -> PathBuf {
+/// Ableton's analysis file for a sample, which sits next to it.
+pub(crate) fn sidecar(p: &Path) -> PathBuf {
     PathBuf::from(format!("{}.asd", p.to_string_lossy()))
 }
 
 /// Moves a file without ever replacing one (a plain rename replaces on both macOS and Windows).
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     if to.exists() {
         return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("there's already a file called {}", file_name(to))));
     }

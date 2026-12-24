@@ -148,6 +148,7 @@ export function buildMidi(
       online: true,
       playCount: 0,
       ...dates(id),
+      copies: 0,
       beats,
       barBeats: 4,
       roll: encodeRoll(notes, beats)

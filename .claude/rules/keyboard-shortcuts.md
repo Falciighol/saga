@@ -18,7 +18,8 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 
 1. `Mod + = / + / - / _ / 0` change the interface size. This works everywhere, even with dialogs
    open.
-2. **Gate:** return if a context menu is open (`useMenu`) or any `[role="dialog"]` is in the DOM.
+2. **Gate:** return if a context menu is open (`useMenu`) or any `[role="dialog"]` or `[role="alertdialog"]`
+   (a confirmation) is in the DOM.
    Return if the key is an arrow on a range input, or Enter/Space on a button, switch or menu item
    the keyboard moved focus to (`keyboardFocusedControl`), so tabbing to a control and pressing it
    works. A control focused by a mouse click never counts, so Space after clicking still plays.
@@ -28,7 +29,7 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
    the Lab tool, and `progressionKey()` handles the Progressions tool.
    **Slicer block** (view is `slicer`, not mini, no editor, not typing): `slicerKey()`, which also takes its own
    modifier keys. What it doesn't use falls through, so `↑ ↓` still change the sample.
-5. `↑ ↓` (not while the editor is open), `Enter`, `Escape` (a priority chain, see below).
+5. `↑ ↓` (not while the editor is open), `Mod+Enter`, `Enter`, `Escape` (a priority chain, see below), `Mod+⌫`, `Mod+Shift+M`.
 6. Then **return if typing or any modifier is held**. Everything after this is a bare letter key.
 
 `Mod` = ⌘ on macOS, Ctrl on Windows. Always use `hasMod(e)` from `src/lib/platform.ts`, and
@@ -42,16 +43,20 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 | `Mod K`, `Mod F` | not with Shift | focus and select the search input (`search` ref from TitleBar/MiniPlayer) | README (both), Settings list (`⌘K`), `Kbd` in TitleBar and MiniPlayer |
 | `/` | not typing | focus search | README, Settings list |
 | `Mod ⇧ F` | | leave mini / map / Lab / editor for the list, then dispatch `saga:open-filters` (FilterBar) | README, Settings list, Filter button title |
-| `Mod A` | list view, not mini, no editor, not typing | `browse.pickAll()` | README, Settings list |
-| `Mod R` | not typing (search box is fine) | `renameTargets()` (lib/actions): picked samples or the selected one | README, Settings list, "Rename…" menu hints, SelectionBar Rename title |
+| `Mod A` | list view, not mini, no editor, not typing | `browse.pickAll()`: every row, with the copies that share one | README, Settings list |
+| `Mod R` | not typing (search box is fine) | `renameTargets()` (lib/actions): the picked samples while the list is on screen, or else the selected one (`keyTargets`) | README, Settings list, "Rename…" menu hints, SelectionBar Rename title |
 | `Mod ⇧ R` | row selected, not typing (search box is fine) | `reveal(row.path)` (lib/actions) | README, Settings list, `revealLabel()` menu hint, PreviewPanel reveal button label |
 | `Mod ,` | | `openSettings()` (App state) | README, Settings list |
-| `↑ ↓` (⇧ = 10) | no editor; in the search box too | `browse.move(±1/±10)`. On the map: `similar.move` | README, Settings list (both, plus the map row), SampleCard hint |
+| `↑ ↓` (⇧ = 10) | no editor; in the search box too | `browse.move(±1/±10)`. On the map: `similar.move`. In Duplicates: `useDuplicates.move(±1)` | README, Settings list (both, plus rows for the map and Duplicates), SampleCard hint |
 | `Enter` | in search or not typing, a row selected, not in the Slicer | `player.play(row)` from the start | README, Settings list |
 | `Space` | not typing | `player.toggle(row)` | README, Settings list, `sampleMenu` hint |
 | `←` | row selected | `player.seek(row, 0)` | README, Settings list |
+| `Mod Enter` | the list is on screen, in the search box or not typing | `browse.togglePickSelected()`, as `X` does. `X` can't work in the search box, where it's a letter | README, Settings list (with `X`), SelectionBar count title |
+| `X` | the list is on screen (`listOnScreen`), row selected | `browse.togglePickSelected()` | README, Settings list, SelectionBar count title |
 | `F` | row selected | `browse.toggleFavorite(row)` | README, Settings list, `sampleMenu` hint |
-| `⌫` / `Del` | a collection is open, list view or mini, no editor | `removeFromCollection(view.id, targetIds())` (lib/actions, Undo toast) | README, Settings list, "Remove from this collection" menu hints |
+| `⌫` / `Del` | a collection is open, list view or mini, no editor | `removeFromCollection(view.id, keyTargets())` (lib/actions, Undo toast) | README, Settings list, "Remove from this collection" menu hints |
+| `Mod ⌫` / `Mod Del` | a row selected or picked, no editor, not in the Lab or the Slicer, not typing (in a text field it deletes text) | `askToTrash(keyTargets())` (lib/actions): asks, hides them, then the Trash after 10 s (Undo toast) | README, Settings list, "Move to Trash…" menu hints |
+| `Mod ⇧ M` | a row selected or picked, no editor, not in the Lab or the Slicer, not typing (search box is fine) | `askToMove(keyTargets())` (lib/actions): opens the Move dialog | README, Settings list, "Move to folder…" menu hints |
 | `⌫` / `Del`, `⇧ ⌫` | editor open, not typing | `cutSelection(row, silence)` (store/cuts): cuts out or silences the selected region, or turns the selected cut into that kind | README, Settings list, Cut out and Silence button titles |
 | `Mod Z`, `Mod ⇧ Z` | editor open, not typing | `undoCut(row, forward)` (store/cuts): cuts only, not other edits | README, Settings list |
 | `L` | row selected | `toggleLoop(row)` (lib/actions): flips `prefs.loopLoops` or `loopShots` by kind, turns Play next off when turning looping on, then `player.setLooping` | README, Settings list, "Loop (L)" labels in PreviewPanel, MiniPlayer, Editor |
@@ -60,17 +65,17 @@ All app-wide keys are handled by **one** `window` keydown listener: `useHotkeys`
 | `H` | not mini | `ui.toggleLab()` | README, Settings list, ProjectControls "(H)" title |
 | `C` | not mini | `ui.toggleSlicer()` | README, Settings list, the view button's title |
 | `G` | row selected, not mini | `findSimilar(row)` (lib/actions) | README, Settings list, PreviewPanel title, `sampleMenu` hint |
-| `⇧ R` | row selected | `useEdits.update(id, { reverse })` | README, Settings list, "Reverse (⇧R)" labels |
+| `⇧ R` | row selected, and not a copy in Duplicates (`heardAsFile`: the edit wouldn't be heard) | `useEdits.update(id, { reverse })` | README, Settings list, "Reverse (⇧R)" labels |
 | `R` | | `stepRecording()` (store/record): opens the Record panel (or the mini player's strip), then arm → record now → stop. The global shortcut (Settings › Recording, `record-shortcut` event) calls `stepRecording(true)`, which opens and arms in one press | README Recording table, Settings list, Record button titles |
-| `[` `]` | row selected | `stepPitch(row, ±1)` (project.ts; follows the scale when scale lock is on) | README, Settings list, key popover text |
+| `[` `]` | as `⇧ R` | `stepPitch(row, ±1)` (project.ts; follows the scale when scale lock is on) | README, Settings list, key popover text |
 | `S` | | `project.set({ sync: !sync })` | README, Settings list, ProjectControls title |
 | `K` | a project key is set | `project.set({ matchKey: !matchKey })` | README, Settings list, PreviewPanel title |
 | `T` | | `tapTempo()` (ProjectControls; one run of taps shared with the Tap buttons) → `project.set({ bpm })` | README, Settings list, ProjectControls and TempoTools titles |
 
 ### Escape, first match wins
 cancel recording (`similar.recording`) → stop the Record panel's source when armed or recording, keeping the take
-(not typing) → clear picks (more than one picked, not typing, not on
-the map) → deselect the editor's cut → close the editor (not typing) → clear search text (in search with text) → blur the
+(not typing) → clear picks (in the search box or not typing, and
+only while the list is on screen) → deselect the editor's cut → close the editor (not typing) → clear search text (in search with text) → blur the
 focused input → clear the map lasso selection → stop playback → close the Record panel. In the Lab, Esc (when not typing)
 calls `stopNotes()`, `stopProgression()` and `player.stop()` instead.
 
@@ -106,7 +111,9 @@ Listed in the README's "In the Slicer" table and the Settings list's group of th
 - RangeSlider: arrows ±1% (⇧ ×5). KeyWheel segments: `Enter`/`Space`.
 - InstalledFontPicker: `↑ ↓ Enter Esc`. SettingsDialog folder-name input: `Enter` adds,
   `Backspace` on an empty field removes the last name.
-- Esc closes: Prompt, Confirm, Rename, AddFolders, ExcludeFolders, FilterPanel/FilterBar, Popover,
+- The Move dialog (`MoveFiles`): `↑ ↓` and `Page Up`/`Page Down` choose a folder while the cursor stays in the search field,
+  `Enter` moves (from the new folder's name too).
+- Esc closes: Prompt, Confirm, Rename, MoveFiles, AddFolders, ExcludeFolders, FilterPanel/FilterBar, Popover,
   Menu (capture phase), SettingsDialog (only when it's the only dialog open).
 - PreviewPanel tag input, TempoTools and Editor number inputs: `Enter` commits/blurs, `Esc` cancels.
 - Preview and mini player waveforms (`useSeekOrDrag` in PlayerControls), when focused: `← →` seek a beat (`⇧` a
@@ -135,7 +142,8 @@ Listed in the README's "In the Slicer" table and the Settings list's group of th
 
 ### Mouse plus modifier
 `Mod`-click a row toggles it in the picked set, `⇧`-click picks a range (`⇧+Mod` adds a range),
-double-click plays (SampleList). `Mod`/`⇧`-click a category combines categories (TypeBar).
+double-click plays (SampleList). A plain click clears the picks, except on a picked row, which it only plays. The play button,
+the right-click menu and dragging another row leave them alone. `Mod`/`⇧`-click a category combines categories (TypeBar).
 `Alt`-click a tag excludes it (FilterPanel). `Alt`-click a folder's arrow in the Sidebar
 opens or closes it with every folder inside closed (`toggleFolder` → `useLibrary.collapseAll`; also shown in the
 arrow's `title`, the README Browsing table and the Settings list). `⇧`-drag on the map switches audition and lasso, and

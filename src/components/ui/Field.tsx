@@ -20,6 +20,7 @@ export function SearchField({
   label,
   placeholder,
   shortcut,
+  list,
   size = 'md',
   className,
   ref
@@ -30,6 +31,8 @@ export function SearchField({
   label: string
   placeholder?: string
   shortcut?: ReactNode
+  /** The list it filters while the keyboard stays in the field: that list's id, and its highlighted option's. */
+  list?: { id: string; active?: string }
   size?: 'md' | 'sm'
   className?: string
   ref?: Ref<HTMLInputElement>
@@ -43,6 +46,13 @@ export function SearchField({
         spellCheck={false}
         autoCorrect="off"
         aria-label={label}
+        {...(list && {
+          role: 'combobox',
+          'aria-expanded': true,
+          'aria-autocomplete': 'list' as const,
+          'aria-controls': list.id,
+          'aria-activedescendant': list.active
+        })}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

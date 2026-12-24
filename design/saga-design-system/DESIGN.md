@@ -217,7 +217,14 @@ the name says whether it turns everything. The mouse never leaves the arrow keys
 
 **Chips** (`Chip`): 26px, 6px radius, Small. When on, they get an accent border, accent tint and accent ink. Mono chips are for
 values (keys, Camelot codes, pitch steps). Active filters show as removable pills (`FilterPill`: `BPM 120–128 ×`). Tags are `Tag` (neutral, removable,
-or struck through when excluded); `Badge` and `Pill` carry kinds and statuses.
+or struck through when excluded); `Badge` and `Pill` carry kinds and statuses. A `Badge` with an `onClick` opens more about what it
+says, and gets a `line-3` ring on hover. It's for the mouse only, so the same thing has to be in a menu or on a button too. The
+copies mark (`CopiesMark`: "2 copies", or "×2" where the list is narrow) is the one that does. It's neutral: a copy isn't a problem.
+
+**Choice** (`Choice`): things to choose between side by side, when each needs more than a word (the folders and copies in
+Duplicates). 8px radius, `line-2` border. The chosen one gets the accent border, tint and ink and a 16px check; the others then step back
+to `text-3`. `md` has a name with facts under it, `sm` is a 32px line. Pressing the chosen one again takes the choice back. `lead`
+puts a button of its own at the start (play this copy). For a word or two, use segmented.
 
 **Tabs** (`Tabs`; the type bar: All, One-shots, Loops, MIDI): text with a mono count. The active tab gets a 2px accent
 underline, full ink, and an accent count.
@@ -231,6 +238,10 @@ Small line, a 2px accent bar and a Small "Watching 3 folders" line, above a hair
 **Sample list:** one 12px card with hairline row dividers.
 - Rows show a play button, a favorite star, the name and path, a waveform, category, BPM, key, length and tags.
 - *Selected* rows get the accent tint plus an inset 1px accent ring. *Keyboard-focused* rows get only a lighter ring.
+- *Picked* rows get the accent tint and a 12px accent-ink check in the left margin. While anything is picked, the tint means
+  "picked" and the selected row (the one you're hearing) keeps only its ring. The selection bar floats at the foot of the list
+  from the first pick, and the list leaves room under its last row. Actions that take samples out of the list sit behind its
+  ⋯ button, never beside Drag.
 - The *playing* row's play button fills with the accent, and its waveform's played part draws in `accent-wave`.
 - Favorite stars are accent when on and faint when off.
 - Tags are neutral and normal case. Kind badges (MIDI) are Micro.
@@ -240,6 +251,9 @@ Small line, a 2px accent bar and a Small "Watching 3 folders" line, above a hair
 Edit and Collect as ghost, then the drag tile). Below them sits the waveform with a 1px playhead in `text`, then the
 transport: a filled play button, Loop, Play next and Reverse as subtle toggles, the pitch stepper, the key and tempo as
 values, Match key as a switch, and the clock in mono.
+
+**Volume** sits in the title bar, since it sets how loud every view plays: an 80px slider beside its icon, or an icon button
+that opens the slider below it in a window under 1200px and in the mini player.
 
 **Status** is a tinted pill: the role's 500 stop at 12%, the role's ink, a 12px icon, and Small text.
 
@@ -266,7 +280,9 @@ moved") and an optional Undo link.
 
 **Dialogs** (`Modal`, `ModalHeader`, `ModalFooter`): a 12px `panel` over the backdrop, a Title heading, a `text-3`
 body, and actions at the bottom right: subtle to cancel, then primary or danger. Escape and a click outside close it. Destructive copy names the outcome ("Move to Trash") and the way back ("You can put them back
-from the Trash").
+from the Trash"). File names in a heading break anywhere, since they're one long word. A dialog that picks one thing out of many (Move to
+folder) is a `SearchField` over a list of `NavItem`s: the keyboard stays in the field, typing chooses the closest match, and what can't be
+chosen stays listed, dimmed, with the reason beside it.
 
 **Mini player:** the window shrunk to about 400px: the same search, kind toggle, filter pills, list rows and transport,
 with a small drag tile. It uses the same components with no extra chrome.

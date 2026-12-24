@@ -21,7 +21,7 @@ component / store
   ↳ faked by src/dev/mockBackend.ts for `npm run dev` in a browser
 ```
 
-- Today there are 100 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
+- Today there are 117 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
   that way. Steps for adding a command are in [ipc-contract.md](ipc-contract.md).
 - Argument names: Tauri turns camelCase JS keys into snake_case Rust parameters
   (`sourceId` → `source_id`). Struct payloads use `#[serde(rename_all = "camelCase")]`.
@@ -31,14 +31,15 @@ component / store
 - Dialogs that choose where Saga **writes** run in Rust, inside the command (`export_sample`,
   `pick_saved_sounds_dir`), so a destination path never comes over IPC. The webview may only
   open folder pickers for reading (`dialog:allow-open`). Don't add `dialog:allow-save` or pass
-  a write path from the UI.
+  a write path from the UI. Moving samples names its destination as a `Place` (a library folder's id and a `dir` inside it), which
+  `relocate.rs` checks against the library.
 
 ## 2. Backend → frontend events
 
 | Event | Emitted by | Payload | Handled in | Effect |
 | --- | --- | --- | --- | --- |
 | `index-progress` | `indexer.rs` via the `Emit` callback | `IndexProgress` | `App.tsx` → `useLibrary.setProgress` | sidebar "Listening to your samples" |
-| `library-changed` | `indexer.rs` | none | `App.tsx` | `useLibrary.refresh()` + `useBrowse.refresh()` + `useSimilar.refreshIfWaiting()` |
+| `library-changed` | `indexer.rs` (also when it has found copies) | none | `App.tsx` | `useLibrary.refresh()` + `useBrowse.refresh()` + `useSimilar.refreshIfWaiting()`, and `useDuplicates.load()` while that view is open |
 | `playback` | `audio.rs` engine → `lib.rs` | `PlaybackEvent` | `usePlayer.handleEvent`, then `playNextAfter` (lib/actions) on `ended` | position anchor, ended, errors, Play next |
 | `record-level` | `commands.rs` (`start_recording`) | `RecordLevel` | `useSimilar.onLevel` | Find by recording meter |
 | `lab-transport` | `audio.rs`/`sequence.rs` → `lib.rs` | `TransportEvent` | `onTransport` in `store/lab.ts` | progression playhead |
@@ -68,9 +69,9 @@ a subscription in `App.tsx`.
   Slicer's Takes button opens its tray on it. `Popover` cancels the event to say it was there; when nobody does (the Slicer was
   left meanwhile), a toast says the take was kept.
 - Global hotkey gate: `useHotkeys` does nothing (except interface zoom) while `useMenu` has a menu
-  open or any `[role="dialog"]` exists. `SettingsDialog`, `Popover`, `Prompt`, `FilterPanel`,
-  `Rename`, `AddFolders` and `ExcludeFolders` all set that role. Any new modal, popover or panel
-  that takes keys **must** set `role="dialog"` (or `alertdialog`). `Popover`'s `passive` leaves it out, for a panel that opens by
+  open or any `[role="dialog"]` or `[role="alertdialog"]` exists. `SettingsDialog`, `Popover`, `Prompt`, `FilterPanel`,
+  `Rename`, `MoveFiles`, `AddFolders`, `ExcludeFolders` and `ExcludedSamples` set the first, and confirmations the second. Any new
+  modal, popover or panel that takes keys **must** set one of them. `Popover`'s `passive` leaves it out, for a panel that opens by
   itself (the Slicer's takes): the shortcuts go on, and Esc only closes the panel.
 - `MenuHost` catches Escape in the capture phase and stops it from propagating, so Esc closes a
   menu and nothing else.
@@ -169,20 +170,40 @@ settles and has really moved.
 | `prefs.uiScale` | `useThemeSync` → `api.setUiScale` (window zoom) → `measurePixelRatio` |
 | `prefs.theme` / `accent` | `applyPalette` writes CSS variables on `:root` (first by `applyThemeAtStart` in `main.tsx`, before the first render, so nothing paints in the fallback colors), `usePalette()` serves canvas drawing |
 | `prefs.sansFont` / `monoFont` | `applyFonts` sets `--sans` / `--mono` |
-| `prefs.volume` | `api.setVolume` (also sent once at startup in `App.tsx`) |
-| `prefs.playNext` (via `setPlayNext`) | `shouldLoop` returns false for everything, and a repeating sample is told to stop looping. `toggleLoop` turning looping on turns it off |
+| `prefs.volume` (`VolumeControl`, in the title bar and the mini player) | `api.setVolume` (also sent once at startup in `App.tsx`) |
+| `prefs.playNext` (via `setPlayNext`) | goes on through the list, or Similar sounds on the map, and not at all in Duplicates (`duplicatesOnScreen`). `shouldLoop` returns false for everything, and a repeating sample is told to stop looping. `toggleLoop` turning looping on turns it off |
 | `findSimilar(row)` (actions) | leaves the mini player, `setView("map")`, `useSimilar.find(row)` |
 | `openInLab(row, …)` (actions) | selects the row, leaves the mini player, sets the Lab tool, `setView("lab")` |
 | `applyValues` (key/tempo by hand) | `api.setSampleValues` → `useBrowse.replaceRows` + `refresh()` (facets count keys) |
 | `startBrowsing()` (App mount) | opens the "all samples" view, which runs the first query |
 | `startUpdateChecks()` (App mount) | updater schedule (launch + every 12 h, off in dev) |
+| `excludeSamples(ids)` / `includeSamples(ids)` (actions) | `api.excludeSamples` sets `samples.excluded`, which `db::VISIBLE` leaves out everywhere; the row keeps its favorite, tags and collections. Then `showLibrary(gone)`: `useBrowse.settle`, `useSimilar.drop`, `useLibrary.refresh()`. Undo toast |
+| `askToTrash(ids)` (actions) | `api.removalInfo` → a confirmation → `api.holdForTrash` (hidden, still on disk) → Undo toast; after 10 s `api.trashSamples` (OS Trash). Ones that couldn't go come back with an error toast. An unsaved take goes to `useRecord.remove` instead |
+| `askToMove(ids, to?)` (actions) | opens the Move dialog (`useMove`, components/MoveFiles) → `api.moveTargets`, `api.planMove` as the choice changes → `moveFiles` (store/move): `api.moveSamples`, `prefs.moveFolders`, then rows, picks, takes, folders and the list are shown as they are now (`useBrowse.settle` with the list from before, since the folder watcher can refresh it first). Undo toast → `api.undoMove`. Dropping samples on a sidebar folder (`data-folder`, a `dirKey`) opens it with that folder chosen |
+| `setFoldCopies(on)` (actions) | `prefs.foldCopies`, which `backendFilters()` sends with every query, so it reaches the list, its counts and `matching_ids`; clears the picks, then `useBrowse.settle`. Similar sounds always fold, and the map never does (`map_matches` turns it off) |
+| `showCopies(row, …)` (actions) | `api.sampleCopies` → a menu that shows each copy in its folder. `copiesNote` words what `api.copiesLeft` says for the Move and Trash dialogs and the Exclude toast |
+| `useDuplicates.load()` | on opening the view, and through `showLibrary`, `showMoved` (store/move) and `library-changed` while it's open. Choices stay, except where a copy has turned up that wasn't part of one, or the kept one's drive has gone |
+| `removeCopies(trash)`, `askToTrashCopies()` (actions) | the choices in the Duplicates view → `api.keepCopies`: the kept copies take over what the others were marked with, and the others are excluded, or held for the Trash like `askToTrash`. Undo toast → `api.undoKeepCopies`, and the choices are made again |
+| `playAsFiles(which)` (store/player) | set to `isCompared` (store/duplicates) while `DuplicatesView` is mounted. For the copies listed there, `paramsFor` hands `computeProcessing` the project without sync and key match, and no edits, so two copies only sound different if their files do. A take in the Record panel beside it isn't one, or it would sound different from what you drag. The Reverse and pitch keys skip these samples (`heardAsFile`). Setting it re-sends the params of whatever is playing |
+| `showInDuplicates(row)` (actions, in the copies menu) | leaves the mini player and the editor, opens the view on that sound |
+| typing in the title bar's search in Duplicates | goes to the list, where the results are |
+| `removeFromCollection(id, ids)`, `moveToCollection(from, to, ids)` (actions) | take along the copies in that collection that share a row with these (`withCopiesIn`, from `api.sharedRows`), or a copy would take the row's place. Then `useBrowse.settle`. Undo puts back exactly what left |
+| `useBrowse.pickAll()` | `api.queryIds` for the rows and `api.sharedRows` for the copies behind them, kept in `pickedCopies`. `targetIds` adds them, so every action takes them along, except dragging (`dragPicked`), which takes each row once. `copiesBehind` gives just those copies, for the Trash dialog to count |
+| `toast(message, tone, action)` | at most four at once, but one with an `action` always stays its whole time (`UNDO_FOR`): a file may be on its way to the Trash behind it |
 | `useRecord.save(id)` / `dragSample(take)` | `api.saveTake` → the row moves to Recordings, or to Variations when it's from the Slicer (`takes.rs`), `useBrowse.replaceRows` + `refresh()`, `useLibrary.refresh()` (that may be a new folder). Dragging an unsaved take saves it first, quietly |
 | `useRecord.remove(ids)` | hides the takes, Undo toast; after 10 s `api.trashTakes` (OS Trash) |
 | `prefs.record*` (take options) | `useRecord.optionsChanged()` → `api.setTakeOptions` (25 ms debounce) when a source is open |
 | `startWhatsNew()` (App mount) | compares the running version with `prefs.lastSeenVersion`; after an update (or, with no value yet, when the library has folders) shows the What's new card. `show()` / `later()` write `lastSeenVersion` |
 
+`useBrowse.selected` is the sample you're hearing and `picked` is the set an action applies to; neither follows the other.
+`selectRow` never touches the picks, so whatever should clear them says so (`clearPicked`; a new query does it in `run`), and an action
+that takes samples out of the list calls `settle(gone)`, which unpicks them, refetches the list, and keeps the selection on its sample
+or moves it to the next one. Picks belong to the list: they're kept behind the editor, the map, the Lab,
+the Slicer and the mini player, where nothing may act on them.
+
 Shared helpers that many components depend on: `targetIds` / `targetRows` (browse.ts) decide
-whether an action applies to the picked set or the selected row. `editFor` / `useEdit`
+whether an action in the list applies to the picked set or the selected row. A key that also works elsewhere uses `keyTargets`
+(lib/actions), which counts the picks only while the list is on screen (`listOnScreen`, ui.ts). `editFor` / `useEdit`
 (project.ts) return per-sample edits with a default.
 
 ## 6. Logic that exists on both sides (keep them identical)
@@ -204,6 +225,8 @@ whether an action applies to the picked set or the selected row. `editFor` / `us
 | `rename.ts` `nameProblem` | `rename.rs` `valid_name` | allowed file names |
 | `keys.ts` names, Camelot, compatibility | `keys.rs` | key spelling and Camelot codes |
 | `browse.ts` `backendFilters()` | `lib.rs` `ipc_tests::ui_filters` | the filters JSON shape |
+| `types.ts` `SampleRow.copies`, `CopiesLeft`; `mockBackend.ts` `copyOrder`, `fold` | `model.rs`, `db.rs` `COPY_ORDER`, `fold_copies`, `shared_rows` | how many *other* samples have the same audio (the UI shows one more), and which copy a row stands for |
+| `types.ts` `CopySet`, `CopyFolder`, `KeepCopy`, `KeptCopies`, `Given`…; `mockBackend.ts` `copySets`, `handOver` | `model.rs`; `copies.rs` `by_folder`, `keep`; `db.rs` `keep_copies`, `undo_keep_copies` | the Duplicates view: copies by the folders they're in, and what a kept copy takes over |
 | `progressions.ts` | `sequence.rs`, `midi.rs` | a progression as played and as a MIDI clip |
 | `changelog.ts` `parseChangelog`, `isKeys` | `scripts/changelog.mjs` `section`, `isKeys` | CHANGELOG.md headings and key spelling (Node, not Rust) |
 | `types.ts` `RecordSource`, `TakeOptions`, `TakeStatus`, `RecordSources`… | `capture.rs`, `takes.rs`, `commands.rs` `RecordSettings` | the Record panel's sources, options, live status and settings |
@@ -277,7 +300,12 @@ Windows' process loopback runs on a `saga-loopback` thread; macOS taps call back
 thread. A stopped take is trimmed and stored before `Capture::stop` returns, so quitting keeps it;
 with Keep going, storing happens on a `saga-take` thread beside the armed source.
 
+Copies are found on a `saga-copies` thread (lowered), started with the `Indexer`. Every `COPIES_EVERY` it checks whether
+`Db::changes()` has moved, and only while nothing is being analyzed does it read the audio of samples that could be copies
+(`Db::possible_copies`), storing a hash in `samples.audio_id`. A file that changes loses its hash and is read again. It doesn't
+depend on `analysis::VERSION`: change what `copies::audio_id` hashes and every stored hash has to be cleared.
+
 `rename_samples` holds `Indexer::hold_rescans()` while it moves files (old name → temporary name →
 new name, then one DB transaction). The scan thread waits on it, so the folder watcher never rescans
 a file halfway and drops its row. Anything else that moves a user's files must do the same, and
-`takes::save` does when it moves a take into the library.
+`relocate::run` and `takes::save` do.

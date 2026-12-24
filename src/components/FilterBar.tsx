@@ -2,7 +2,7 @@ import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ChevronDown, Plus, Shuffle } f
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { fmtCount } from '../lib/format'
 import { keyFilterLabel } from '../lib/keys'
-import { clearFilters } from '../lib/actions'
+import { clearFilters, count } from '../lib/actions'
 import { modKey } from '../lib/platform'
 import type { SortKey } from '../lib/types'
 import { activeFilterCount, firstDesc, useBrowse } from '../store/browse'
@@ -111,6 +111,7 @@ export function FilterBar() {
   const f = useBrowse((s) => s.filters)
   const setFilters = useBrowse((s) => s.setFilters)
   const total = useBrowse((s) => s.total)
+  const folded = useBrowse((s) => s.folded)
   const sort = useBrowse((s) => s.sort)
   const desc = useBrowse((s) => s.desc)
   const setSort = useBrowse((s) => s.setSort)
@@ -378,6 +379,7 @@ export function FilterBar() {
         {/* While a new count loads, the last one stays (dimmed), so the bar doesn't shift and nothing is announced twice. */}
         <span
           aria-live="polite"
+          title={folded ? `${count(folded, 'more sample')} with the same audio as one of these` : undefined}
           className={cx('font-mono text-small text-text3 tabular transition-opacity @max-[400px]:hidden', total == null && 'opacity-50')}
         >
           {shownTotal != null && (

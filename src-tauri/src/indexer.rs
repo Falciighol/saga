@@ -3,7 +3,8 @@
 
 use crate::analysis::{self, Analyzed};
 use crate::chunks::read_chunk_meta;
-use crate::db::{fts_text, AnalysisOutcome, Db, PendingFile, ScannedFile};
+use crate::copies;
+use crate::db::{fts_text, natural_cmp, AnalysisOutcome, Db, PendingFile, ScannedFile};
 use crate::decode::is_audio_path;
 use crate::detect;
 use crate::meta;
@@ -13,7 +14,7 @@ use crossbeam_channel::{unbounded, RecvTimeoutError, Sender};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
 use parking_lot::{Condvar, Mutex};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -124,6 +125,8 @@ fn waited_on_thread_priority() {
 
 const WRITE_BATCH: usize = 64;
 const SCAN_BATCH: usize = 500;
+/// How often to see whether the library changed, and look for samples with the same audio if it did.
+const COPIES_EVERY: Duration = Duration::from_secs(2);
 
 /// Hidden files and folders, archive leftovers and app bundles are never part of a library.
 pub fn skip_name(name: &str, is_dir: bool) -> bool {
@@ -201,6 +204,37 @@ fn clean_dir(dir: &str) -> Result<String, String> {
         return Err("Choose a folder inside a library folder".into());
     }
     Ok(segs.join("/"))
+}
+
+/// The folders inside a library folder that a scan reads, relative to it, in the order a file manager lists them.
+pub(crate) fn readable_dirs(root: &Path, excluded: &[String], names: &[String]) -> Vec<String> {
+    WalkDir::new(root)
+        .follow_links(true)
+        .sort_by(|a, b| natural_cmp(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy()))
+        .into_iter()
+        .filter_entry(|e| !skip_entry(e, root, excluded, names))
+        .flatten()
+        .filter(|e| e.depth() > 0 && e.file_type().is_dir())
+        .filter_map(|e| rel_path(root, e.path()))
+        .collect()
+}
+
+/// A folder inside a library folder ("" for the library folder itself) as stored, or why files can't go there: a scan
+/// has to read it, or the samples in it would leave the library.
+pub(crate) fn readable_dir(dir: &str, excluded: &[String], names: &[String]) -> Result<String, String> {
+    if dir.is_empty() {
+        return Ok(String::new());
+    }
+    let dir = clean_dir(dir)?;
+    // One plain folder name each: on Windows, `\` and drive letters would lead out of the library folder.
+    let plain = |seg: &str| matches!(Path::new(seg).components().collect::<Vec<_>>()[..], [std::path::Component::Normal(n)] if n == seg);
+    if !dir.split('/').all(plain) {
+        return Err("Choose a folder inside a library folder".into());
+    }
+    if dir.split('/').any(|seg| skip_name(seg, true)) || is_excluded(&dir, excluded) || dirs_excluded(&dir, names) {
+        return Err("Saga leaves that folder out of the library, so the samples would go missing from it".into());
+    }
+    Ok(dir)
 }
 
 /// When the file was created, or last changed where the drive doesn't keep a created time.
@@ -384,6 +418,38 @@ impl Indexer {
                 }
             })
             .expect("spawn writer thread");
+
+        let me = indexer.clone();
+        std::thread::Builder::new()
+            .name("saga-copies".into())
+            .spawn(move || {
+                lower_thread_priority();
+                let mut unreadable = HashSet::new();
+                let mut searched = None;
+                loop {
+                    std::thread::sleep(COPIES_EVERY);
+                    // One file at a time, and only once everything is scanned and listened to.
+                    let now = me.db.changes();
+                    if searched == Some(now) || !me.is_idle() {
+                        continue;
+                    }
+                    match copies::search(&me.db, &mut unreadable, || me.is_idle()) {
+                        Ok(search) => {
+                            if search.found {
+                                me.counters.library_dirty.store(true, Ordering::Relaxed);
+                            }
+                            if search.finished {
+                                searched = Some(now);
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("saga: couldn't look for copies: {e}");
+                            searched = Some(now);
+                        }
+                    }
+                }
+            })
+            .expect("spawn copies thread");
 
         let me = indexer.clone();
         std::thread::Builder::new()
@@ -887,6 +953,41 @@ mod tests {
 
         ix.remove_source(src).unwrap();
         assert!(all(&db).is_empty());
+    }
+
+    #[test]
+    fn finds_samples_with_the_same_audio_by_itself() {
+        let lib = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let at = |name: &str| lib.path().join(name);
+        write_wav(&at("Pack/Kick.wav"), 0.5);
+        write_wav(&at("Pack/Longer.wav"), 0.6);
+        std::fs::create_dir_all(at("Best of")).unwrap();
+        std::fs::copy(at("Pack/Kick.wav"), at("Best of/My kick.wav")).unwrap();
+        let db = Arc::new(Db::open(&data.path().join("t.db")).unwrap());
+        let src = db.add_source(&lib.path().to_string_lossy()).unwrap();
+        let told = Arc::new(AtomicUsize::new(0));
+        let count = told.clone();
+        let ix = Indexer::start(
+            db.clone(),
+            Arc::new(move |event, _| {
+                if event == "library-changed" {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }
+            }),
+        );
+        ix.rescan(src);
+        wait_idle(&ix);
+        let copies = || all(&db).iter().map(|r| (r.name.clone(), r.copies)).collect::<Vec<_>>();
+        let before = told.load(Ordering::Relaxed);
+        let start = Instant::now();
+        while copies()[0].1 == 0 {
+            assert!(start.elapsed() < Duration::from_secs(20), "the copy wasn't found");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(copies(), [("Kick".into(), 1), ("Longer".into(), 0), ("My kick".into(), 1)]);
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(told.load(Ordering::Relaxed) > before, "the list is told to show them as one");
     }
 
     #[test]

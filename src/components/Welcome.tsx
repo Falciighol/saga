@@ -29,8 +29,8 @@ export function Welcome() {
         <div className="flex flex-col gap-3">
           <h1 className="m-0 text-display font-semibold tracking-[-0.01em]">Point Saga at your samples.</h1>
           <p className="m-0 max-w-[480px] text-body text-pretty text-text2">
-            Saga indexes folders where they already are. Nothing gets moved or copied, files are only renamed when you ask, and you can
-            browse while it reads tempo, key and waveforms.
+            Saga indexes folders where they already are. Nothing moves unless you move it, and you can browse while it reads tempo, key and
+            waveforms.
           </p>
         </div>
 

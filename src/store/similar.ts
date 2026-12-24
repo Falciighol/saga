@@ -27,6 +27,8 @@ interface SimilarState {
 
   find: (row: SampleRow) => void
   refresh: () => void
+  /** Takes samples that left the library out of the results. */
+  drop: (ids: number[]) => void
   /** Tries again when results were waiting for analysis. */
   refreshIfWaiting: () => void
   setAspect: (aspect: Aspect) => void
@@ -90,6 +92,18 @@ export const useSimilar = create<SimilarState>((set, get) => {
     refresh: () => {
       const t = get().target
       if (t) void run(t, request(t), true)
+    },
+
+    drop: (ids) => {
+      const { target, items } = get()
+      const gone = new Set(ids)
+      // Nothing sounds like a sample that isn't there.
+      if (target?.kind === 'sample' && gone.has(target.row.id)) {
+        seq++
+        set({ target: null, items: [], index: -1, message: null, loading: false })
+      } else if (items.some((i) => gone.has(i.row.id))) {
+        set({ items: items.filter((i) => !gone.has(i.row.id)), index: -1 })
+      }
     },
 
     refreshIfWaiting: () => {

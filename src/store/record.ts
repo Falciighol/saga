@@ -18,7 +18,7 @@ import { rowPatchListeners, useBrowse } from './browse'
 import { useLibrary } from './library'
 import { usePlayer } from './player'
 import { usePrefs } from './prefs'
-import { toast } from './toasts'
+import { toast, UNDO_FOR } from './toasts'
 import { useUi } from './ui'
 
 /** "opening" while the device or app tap is being opened, before its first status arrives. */
@@ -87,9 +87,6 @@ interface RecordState {
   /** The library changed: takes being analyzed get their tempo and key. */
   refreshRows: () => void
 }
-
-/** How long a deleted take waits, hidden, for Undo before it goes to the Trash. Matches a toast with an action. */
-const UNDO_FOR = 10_000
 
 /** The live waveform's bars, newest last, kept outside React so the stage can draw them every frame. */
 export const LIVE_BARS = 400

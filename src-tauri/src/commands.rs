@@ -3,6 +3,7 @@
 use crate::audio::{output_devices, Cmd, MidiPlay, PatternPlay};
 use crate::capture::{self, Problem, SourceSpec, TakeOptions};
 use crate::cells::Pattern;
+use crate::copies::nearest_sounds;
 use crate::dsp::ProcessParams;
 use crate::indexer::skip_name;
 use crate::kit::{self, KitSlot};
@@ -16,7 +17,7 @@ use crate::sequence::{SeqNote, Sequence};
 use crate::slicer_takes::{self, NewTake};
 use crate::sounds::{Aspect, SoundIndex};
 use crate::synth::{NoteEvent, Preset};
-use crate::{analysis, features, map, rename, spectrum, takes, AppState};
+use crate::{analysis, copies, features, map, relocate, removal, rename, spectrum, takes, AppState};
 use base64::Engine as _;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -170,6 +171,14 @@ pub async fn query_ids(state: State<'_, AppState>, filters: Filters, sort: Optio
         .map_err(err)
 }
 
+/// The samples the filters match that share a row in the list because their audio is the same, a group for each row with the one
+/// it shows first. Picking everything, or taking a row out of a collection, is about all of them.
+#[tauri::command]
+pub async fn shared_rows(state: State<'_, AppState>, filters: Filters) -> CmdResult<Vec<Vec<i64>>> {
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || db.shared_rows(&filters)).await.map_err(err)?.map_err(err)
+}
+
 /// Rows for these ids, in the same order (ones no longer in the library are left out).
 #[tauri::command]
 pub async fn get_samples(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<Vec<SampleRow>> {
@@ -269,6 +278,143 @@ pub async fn rename_samples(state: State<'_, AppState>, renames: Vec<RenameReque
     .map_err(err)
 }
 
+/// The library folders these samples' files can move to, with the folders inside them.
+#[tauri::command]
+pub async fn move_targets(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<Vec<MoveTarget>> {
+    let (db, indexer) = (state.db.clone(), state.indexer.clone());
+    tauri::async_runtime::spawn_blocking(move || relocate::targets(&db, &indexer.excluded_names(), &ids)).await.map_err(err)?
+}
+
+/// What moving these samples to a folder would do, for the Move dialog: nothing moves yet. `new_folder` is the name of a
+/// folder to make inside it, and `number` tells files apart whose names are taken.
+#[tauri::command]
+pub async fn plan_move(
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    to: Place,
+    new_folder: Option<String>,
+    number: bool,
+) -> CmdResult<Vec<PlannedMove>> {
+    let (db, indexer) = (state.db.clone(), state.indexer.clone());
+    tauri::async_runtime::spawn_blocking(move || relocate::plan(&db, &indexer.excluded_names(), &ids, &to, new_folder.as_deref(), number))
+        .await
+        .map_err(err)?
+}
+
+/// Moves samples' files to other folders of the library, making `new_folder` first.
+#[tauri::command]
+pub async fn move_samples(state: State<'_, AppState>, moves: Vec<MoveRequest>, new_folder: Option<Place>) -> CmdResult<MoveResult> {
+    let (db, indexer) = (state.db.clone(), state.indexer.clone());
+    tauri::async_runtime::spawn_blocking(move || relocate::run(&db, &indexer, &moves, new_folder.as_ref())).await.map_err(err)?
+}
+
+/// Moves samples' files back where they were, and takes away the folder that was made for them if it's empty.
+#[tauri::command]
+pub async fn undo_move(state: State<'_, AppState>, moves: Vec<MoveRequest>, made: Option<Place>) -> CmdResult<MoveResult> {
+    let (db, indexer) = (state.db.clone(), state.indexer.clone());
+    tauri::async_runtime::spawn_blocking(move || relocate::undo(&db, &indexer, &moves, made.as_ref())).await.map_err(err)?
+}
+
+/// Leaves samples out of the library, or lets them back in. Their files aren't touched, and their favorites, tags and
+/// collections wait for them.
+#[tauri::command]
+pub async fn exclude_samples(state: State<'_, AppState>, ids: Vec<i64>, excluded: bool) -> CmdResult<()> {
+    state.db.exclude_samples(&ids, excluded).map_err(err)?;
+    samples_left(&state);
+    if !excluded {
+        // Analysis passes over excluded samples, so one that's back may still be waiting for it.
+        state.indexer.queue_pending();
+    }
+    Ok(())
+}
+
+/// The samples of a library folder that were left out one by one.
+#[tauri::command]
+pub async fn excluded_samples(state: State<'_, AppState>, source_id: i64) -> CmdResult<Vec<SampleRow>> {
+    state.db.excluded_samples(source_id).map_err(err)
+}
+
+/// What moving these samples' files to the Trash would take with it.
+#[tauri::command]
+pub async fn removal_info(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<RemovalInfo> {
+    state.db.removal_info(&ids).map_err(err)
+}
+
+/// The samples with exactly the same audio as this one, itself among them, the one the list shows first. Empty when it's the only one.
+#[tauri::command]
+pub async fn sample_copies(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<SampleRow>> {
+    state.db.copies_of(id).map_err(err)
+}
+
+/// Which of these samples have a copy that isn't one of them, so it stays when they go.
+#[tauri::command]
+pub async fn copies_left(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<CopiesLeft> {
+    state.db.copies_left(&ids).map_err(err)
+}
+
+/// The sounds that are in the library more than once, put together by the folders their copies are in.
+#[tauri::command]
+pub async fn list_copies(state: State<'_, AppState>) -> CmdResult<Vec<CopySet>> {
+    let db = state.db.clone();
+    let sets = move || Ok::<_, rusqlite::Error>(copies::by_folder(&db.copy_rows()?, &db.folder_sizes()?));
+    tauri::async_runtime::spawn_blocking(sets).await.map_err(err)?.map_err(err)
+}
+
+/// Keeps one copy of each of these sounds. The others leave the library, with their files where they are, or with `trash` they're
+/// hidden like `hold_for_trash` does, for `trash_samples` to take. The kept ones take over their favorites, tags, collections, and
+/// tempo and key set by hand.
+#[tauri::command]
+pub async fn keep_copies(state: State<'_, AppState>, choices: Vec<KeepCopy>, trash: bool) -> CmdResult<KeptCopies> {
+    let db = state.db.clone();
+    let kept = tauri::async_runtime::spawn_blocking(move || copies::keep(&db, choices, trash)).await.map_err(err)??;
+    samples_left(&state);
+    Ok(kept)
+}
+
+/// Brings the copies back that `keep_copies` took away, and takes back what the kept ones took over: Undo.
+#[tauri::command]
+pub async fn undo_keep_copies(state: State<'_, AppState>, kept: KeptCopies, trash: bool) -> CmdResult<()> {
+    state.db.undo_keep_copies(&kept, trash).map_err(err)?;
+    samples_left(&state);
+    // Analysis passed over them while they were out.
+    state.indexer.queue_pending();
+    Ok(())
+}
+
+/// Hides samples whose files are about to go to the Trash, and returns the ones it hid. The files stay where they are
+/// until `trash_samples`, and quitting before that brings the samples back.
+#[tauri::command]
+pub async fn hold_for_trash(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<Vec<i64>> {
+    let held = state.db.hold_for_trash(&ids).map_err(err)?;
+    samples_left(&state);
+    Ok(held)
+}
+
+/// Brings back samples hidden by `hold_for_trash`: Undo.
+#[tauri::command]
+pub async fn release_from_trash(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<()> {
+    state.db.release_held(&ids).map_err(err)?;
+    samples_left(&state);
+    // Analysis passed over them while they were hidden.
+    state.indexer.queue_pending();
+    Ok(())
+}
+
+/// Moves the files of samples hidden by `hold_for_trash` to the Trash. Samples that aren't hidden are left alone.
+#[tauri::command]
+pub async fn trash_samples(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<removal::TrashResult> {
+    let (db, indexer) = (state.db.clone(), state.indexer.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || removal::trash(&db, &indexer, &ids)).await.map_err(err)?;
+    samples_left(&state);
+    result
+}
+
+/// Forgets the similarity index, which is otherwise reused for a moment after a change: a sample that just left must not
+/// turn up in Find similar.
+fn samples_left(state: &AppState) {
+    *state.sounds.lock() = None;
+}
+
 #[tauri::command]
 pub async fn list_collections(state: State<'_, AppState>) -> CmdResult<Vec<Collection>> {
     state.db.collections().map_err(err)
@@ -301,6 +447,12 @@ pub async fn add_to_collection(state: State<'_, AppState>, collection_id: i64, i
 #[tauri::command]
 pub async fn remove_from_collection(state: State<'_, AppState>, collection_id: i64, ids: Vec<i64>) -> CmdResult<()> {
     state.db.remove_from_collection(collection_id, &ids).map_err(err)
+}
+
+/// Moves samples from one collection to another. Returns the ones that weren't in the other yet, for Undo.
+#[tauri::command]
+pub async fn move_to_collection(state: State<'_, AppState>, from: i64, to: i64, ids: Vec<i64>) -> CmdResult<Vec<i64>> {
+    state.db.move_to_collection(from, to, &ids).map_err(err)
 }
 
 #[tauri::command]
@@ -1002,7 +1154,7 @@ pub async fn pitch_profile(state: State<'_, AppState>, id: i64) -> CmdResult<Opt
     state.db.pitch_profile(id).map_err(err)
 }
 
-/// Samples that sound like `id`, of the same kind (one-shot or loop).
+/// Samples that sound like `id`, of the same kind (one-shot or loop). Copies of a sound share one place, and its own are left out.
 #[tauri::command]
 pub async fn find_similar(
     state: State<'_, AppState>,
@@ -1026,7 +1178,10 @@ pub async fn find_similar(
     };
     let kind = ix.kinds[i];
     let limit = limit.unwrap_or(DEFAULT_SIMILAR).clamp(1, 200);
-    let hits = ix.nearest(ix.vector(i), aspect, limit, |j| j != i && ix.kinds[j] == kind && source_id.is_none_or(|s| ix.sources[j] == s));
+    let copied = state.db.copied_sounds().map_err(err)?;
+    let hits = nearest_sounds(&ix, ix.vector(i), aspect, limit, &copied, Some(id), |j| {
+        ix.kinds[j] == kind && source_id.is_none_or(|s| ix.sources[j] == s)
+    });
     let items = similar_items(&state, &ix, hits)?;
     Ok(SimilarResult { target, items, described, pending, message: None })
 }
@@ -1036,7 +1191,8 @@ async fn similar_to_features(state: &AppState, features: Vec<f32>, aspect: Aspec
     let (described, pending) = state.db.description_counts().map_err(err)?;
     let query = ix.standardize(&features);
     let limit = limit.unwrap_or(DEFAULT_SIMILAR).clamp(1, 200);
-    let hits = ix.nearest(&query, aspect, limit, |j| source_id.is_none_or(|s| ix.sources[j] == s));
+    let copied = state.db.copied_sounds().map_err(err)?;
+    let hits = nearest_sounds(&ix, &query, aspect, limit, &copied, None, |j| source_id.is_none_or(|s| ix.sources[j] == s));
     let items = similar_items(state, &ix, hits)?;
     let message = items.is_empty().then(|| "No samples have been analyzed yet".to_string());
     Ok(SimilarResult { target: None, items, described, pending, message })
@@ -1285,9 +1441,11 @@ pub async fn sound_map(state: State<'_, AppState>, kind: Option<String>, aspect:
     Ok(MapLayout { key: layout.key(), count: layout.ids.len(), points: layout.encode(), labels: layout.labels.clone(), described, pending })
 }
 
-/// Which points of a map match the current search and filters.
+/// Which points of a map match the current search and filters. Every copy of a sound counts: they share one spot on the map, and
+/// the filters shouldn't dim some of them.
 #[tauri::command]
-pub async fn map_matches(state: State<'_, AppState>, key: String, filters: Filters) -> CmdResult<MapMatches> {
+pub async fn map_matches(state: State<'_, AppState>, key: String, mut filters: Filters) -> CmdResult<MapMatches> {
+    filters.fold_copies = false;
     let layout = state.layouts.lock().values().find(|l| l.key() == key).cloned().ok_or("The sound map changed. Reload it.")?;
     let db = state.db.clone();
     let ids: HashSet<i64> = tauri::async_runtime::spawn_blocking(move || db.matching_ids(&filters, None)).await.map_err(err)?.map_err(err)?.into_iter().collect();

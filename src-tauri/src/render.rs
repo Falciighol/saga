@@ -245,9 +245,23 @@ pub fn older_than(dir: &Path, days: Option<u32>) -> Vec<RenderFile> {
     render_files(dir).into_iter().filter(|f| days.is_none() || now.duration_since(f.modified).unwrap_or_default() > min_age).collect()
 }
 
+/// Why files didn't go to the Trash.
+#[derive(Debug)]
+pub struct TrashError {
+    pub message: String,
+    /// The system got as far as moving the files, so the ones still there were refused, or the user said no to deleting them
+    /// for good. Asking for them again would only get the same answer.
+    pub settled: bool,
+}
+
 /// Moves files to the Trash (the Recycle Bin on Windows), so a project that turns out to need one
 /// can get it back.
 pub fn move_to_trash(paths: &[PathBuf]) -> Result<(), String> {
+    send_to_trash(paths).map_err(|e| e.message)
+}
+
+/// `move_to_trash`, for when what went wrong decides whether to try again.
+pub fn send_to_trash(paths: &[PathBuf]) -> Result<(), TrashError> {
     if paths.is_empty() {
         return Ok(());
     }
@@ -259,10 +273,22 @@ pub fn move_to_trash(paths: &[PathBuf]) -> Result<(), String> {
         // Asking Finder would need an extra permission and plays its sound for every batch.
         #[cfg(target_os = "macos")]
         trash::macos::TrashContextExtMacos::set_delete_method(&mut ctx, trash::macos::DeleteMethod::NsFileManager);
-        ctx.delete_all(&paths).map_err(|e| e.to_string())
+        ctx.delete_all(&paths).map_err(|e| TrashError { message: e.to_string(), settled: settled(&e) })
     })
     .join()
-    .map_err(|_| "Couldn't reach the Trash".to_string())?
+    .map_err(|_| TrashError { message: "Couldn't reach the Trash".into(), settled: true })?
+}
+
+/// Whether Windows had started on the files. `trash` says `Unknown` when some of them didn't go, and passes on the two codes for
+/// a user who said no. Any other error is from the list it makes first, before a single file has moved.
+fn settled(e: &trash::Error) -> bool {
+    const COPYENGINE_E_USER_CANCELLED: u32 = 0x8027_0000;
+    const ERROR_CANCELLED: u32 = 0x8007_04C7;
+    match e {
+        trash::Error::Unknown { .. } => true,
+        trash::Error::Os { code, .. } => matches!(*code as u32, COPYENGINE_E_USER_CANCELLED | ERROR_CANCELLED),
+        _ => false,
+    }
 }
 
 /// Per-channel waveform peaks for a range of a file, for the editor's zoomable view.

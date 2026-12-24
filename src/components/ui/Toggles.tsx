@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { cx, segmentClass, segmentTrack } from './cx'
 
@@ -133,6 +134,56 @@ export function Chip({ on, mono, className, ...rest }: ButtonHTMLAttributes<HTML
         className
       )}
     />
+  )
+}
+
+/**
+ * One of the things you can choose between side by side, when each needs more than a word: which folder's copies to keep. The
+ * chosen one has the accent and a check. `aside` is for the others once one is chosen. `sm` is a single line, for a list of them.
+ * `lead` is a button of its own at the start (play this copy), which can't be inside the choice's.
+ */
+export function Choice({
+  on,
+  aside,
+  size = 'md',
+  lead,
+  children,
+  className,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { on: boolean; aside?: boolean; size?: 'sm' | 'md'; lead?: ReactNode }) {
+  const choice = (
+    <button
+      type="button"
+      aria-pressed={on}
+      {...rest}
+      className={cx(
+        'flex min-w-0 gap-2 rounded-lg border text-left transition-colors',
+        size === 'md' ? 'py-2.5 pr-3 text-body' : 'h-8 items-center pr-3 text-small',
+        lead ? (size === 'md' ? 'h-full w-full pl-12' : 'w-full pl-9') : 'pl-3',
+        on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line2 enabled:hover:border-line3 enabled:hover:bg-raised',
+        !on && (aside ? 'text-text3' : 'text-text'),
+        rest.disabled && 'opacity-45',
+        !lead && className
+      )}
+    >
+      <span className={cx('min-w-0 flex-1', size === 'sm' && 'flex items-baseline gap-2')}>{children}</span>
+      <Check aria-hidden="true" strokeWidth={2.5} className={cx('size-4 shrink-0', !on && 'invisible')} />
+    </button>
+  )
+  if (!lead) return choice
+  return (
+    <div className={cx('relative min-w-0', className)}>
+      {/* Only the button itself takes clicks; around it, they reach the choice. */}
+      <span
+        className={cx(
+          'pointer-events-none absolute inset-y-0 flex items-center *:pointer-events-auto',
+          size === 'md' ? 'left-2' : 'left-1'
+        )}
+      >
+        {lead}
+      </span>
+      {choice}
+    </div>
   )
 }
 

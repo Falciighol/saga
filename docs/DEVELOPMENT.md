@@ -148,17 +148,23 @@ src-tauri/src
   fonts.rs     installed font discovery for the font settings
   model.rs     types exchanged with the frontend (mirrored in src/lib/types.ts)
   rename.rs    renaming sample files on request, in two passes so files can trade names
+  copies.rs    finding samples with exactly the same audio, showing each sound once in Similar sounds
+               (the list's folding is in db.rs), and the Duplicates view: copies grouped by the folders
+               they're in, and keeping one while the others go
+  relocate.rs  moving sample files to another folder of the library on request, and back
+  removal.rs   moving sample files to the Trash on request, once the time to undo it is up
   commands.rs  Tauri commands
   lib.rs       app state, startup, command registration, IPC tests
 src
   store/       Zustand stores: browse (queries, paging, selection, picked samples), library,
                player, prefs, project (tempo/key/scale, and per-sample edits), editor, cuts (cutting, silencing and
                trimming in the editor, with undo), ui
-               (list/map/lab/slicer, mini player), similar, soundmap, lab, slicer (the Slicer's pattern, its undo
+               (list/map/duplicates/lab/slicer, mini player), similar, soundmap, lab, slicer (the Slicer's pattern, its undo
                and everything that changes it), slicerPlay (playing it, where it is, Render and live takes), updates, whatsNew (the card
                after an update and the What's new dialog), record (the Record panel, the live
                waveform, takes), midiOut (MIDI out's port and channel, kept by the backend), midiClock
-               (following the DAW's tempo and its port, kept by the backend), toasts
+               (following the DAW's tempo and its port, kept by the backend), move (the Move dialog, moving
+               files and undoing it), duplicates (the Duplicates view: what's open and which copies to keep), toasts
   hooks/       useHotkeys (every app-wide keyboard shortcut), useTheme (theme, fonts, size),
                useElementSize and useElementWidth, useMidiClip (a MIDI file's notes for the preview)
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
@@ -187,7 +193,7 @@ src
                spelling, chords, key finding, scale fit, scale steps), progressions (presets,
                voicing, rhythms, suggestions), keys and keyMidi (key names, Camelot, the key's
                MIDI clip), rename, renameTokens and renamePresets (the batch rename
-               pattern, its tokens and presets), listColumns (the list's columns, their
+               pattern, its tokens and presets), folders (finding a folder by typing), listColumns (the list's columns, their
                order and which show), renders, soundmap, theme (the palette for each theme and accent) and
                color (the OKLCH ramps it's built from),
                fonts, interface size (scale), where toasts sit (toastPlace), platform (⌘ or Ctrl), autoTitle (tooltips for

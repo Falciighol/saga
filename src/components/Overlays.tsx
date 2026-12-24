@@ -1,10 +1,11 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { Download, X, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { addToCollection, useDragState } from '../lib/actions'
+import { addToCollection, askToMove, useDragState } from '../lib/actions'
 import { api } from '../lib/api'
 import { dropPoint } from '../lib/scale'
 import { useToastPlace } from '../lib/toastPlace'
+import type { Place } from '../lib/types'
 import { useSimilar } from '../store/similar'
 import { useToasts } from '../store/toasts'
 import { useUpdates } from '../store/updates'
@@ -83,6 +84,14 @@ function collectionAt(x: number, y: number): number | null {
   return el ? Number(el.getAttribute('data-collection-id')) : null
 }
 
+/** The sidebar folder at a point (its `data-folder` is a `dirKey`), for moving Saga's own samples there. */
+function folderAt(x: number, y: number): { el: Element; place: Place } | null {
+  const el = document.elementFromPoint(x, y)?.closest('[data-folder]')
+  if (!el) return null
+  const [id, ...dir] = el.getAttribute('data-folder')!.split(':')
+  return { el, place: { sourceId: Number(id), dir: dir.join(':') } }
+}
+
 function similarPanelAt(x: number, y: number): Element | null {
   return document.elementFromPoint(x, y)?.closest('[data-similar-drop]') ?? null
 }
@@ -92,11 +101,13 @@ const AUDIO = /\.(wav|wave|aif|aiff|aifc|flac|mp3|ogg|oga|m4a|caf)$/i
 /**
  * Handles files dragged onto the window: folders from Finder become library folders,
  * samples dropped on a collection are added to it, and a sound dropped on the Similar
- * sounds panel finds samples like it.
+ * sounds panel finds samples like it. Saga's own samples dropped on a folder open the Move
+ * dialog on it: the sidebar is on the way to a DAW, so a drop there never moves them by itself.
  */
 export function DropTarget() {
   const [over, setOver] = useState(false)
   const internal = useDragState((s) => s.internal)
+  const samples = useDragState((s) => s.ids.length)
 
   useEffect(() => {
     let highlighted: Element | null = null
@@ -107,13 +118,20 @@ export function DropTarget() {
       highlighted?.setAttribute('data-drop-target', 'true')
     }
     const highlight = (id: number | null) => highlightEl(id == null ? null : document.querySelector(`[data-collection-id="${id}"]`))
+    /** The folder under a drag of samples from the library. */
+    const movingTo = (x: number, y: number) => {
+      const { internal, ids } = useDragState.getState()
+      return internal && ids.length ? folderAt(x, y) : null
+    }
     const unlisten = getCurrentWebview().onDragDropEvent(async (event) => {
       const p = event.payload
       if (p.type === 'enter' || p.type === 'over') {
         setOver(true)
         const [x, y] = dropPoint(p.position)
         const panel = useDragState.getState().internal ? null : similarPanelAt(x, y)
+        const folder = movingTo(x, y)
         if (panel) highlightEl(panel)
+        else if (folder) highlightEl(folder.el)
         else highlight(collectionAt(x, y))
       } else if (p.type === 'leave') {
         setOver(false)
@@ -125,6 +143,11 @@ export function DropTarget() {
         const sound = p.paths.find((path) => AUDIO.test(path))
         if (!useDragState.getState().internal && sound && similarPanelAt(x, y)) {
           useSimilar.getState().fromFile(sound)
+          return
+        }
+        const folder = movingTo(x, y)
+        if (folder) {
+          await askToMove(useDragState.getState().ids, folder.place)
           return
         }
         const target = collectionAt(x, y)
@@ -149,7 +172,9 @@ export function DropTarget() {
       <div className="absolute inset-2 rounded-xl border-2 border-dashed border-accent opacity-60" />
       <span className={cx(floating, 'px-4 py-2 text-body')}>
         {internal
-          ? 'Drop on a collection to add it there'
+          ? samples
+            ? `Drop on a collection to add ${samples === 1 ? 'it' : 'them'} there, or on a folder to move the ${samples === 1 ? 'file' : 'files'}`
+            : 'Drop on a collection to add it there'
           : similar
             ? 'Drop folders to add them, or a sound on Similar sounds to find samples like it'
             : 'Drop folders to add them to your library'}

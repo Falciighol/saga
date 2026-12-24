@@ -12,7 +12,7 @@ paths:
 - `src/components/`: one main component per file, PascalCase, plus small private helpers in the
   same file. Lab UI lives in `components/lab/`. Every screen is built from the shared components in
   `components/ui/` (import from `./ui`): `Button`, `IconButton`, `PlayButton`, `FavoriteButton`, `ValueButton`,
-  `TextInput`, `SearchField`, `Select`, `Switch`, `Segmented`, `Chip`, `Tabs`, `NavItem`, `Modal`, `Notice`,
+  `TextInput`, `SearchField`, `Select`, `Switch`, `Segmented`, `Chip`, `Choice`, `Tabs`, `NavItem`, `Modal`, `Notice`,
   `EmptyState`, `Bar`, `Badge`, `Pill`, `Tag`, `Kbd`, `Knob` (the Slicer's only, see DESIGN.md), `SectionLabel`, `ExpandArrow`, and the class strings `card`,
   `floating`, `fieldClass` and `segmentClass` for the few controls that can't be one of those. `Popover.tsx`,
   `Menu.tsx` (`openContextMenu`, `openMenuBelow`) and `Prompt.tsx` (`usePrompt`, confirm) cover overlays, and

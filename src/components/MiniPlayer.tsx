@@ -26,6 +26,7 @@ import { KeyControl, SyncSwitch, TempoControl } from './ProjectControls'
 import { MiniRoll, MiniWave } from './Waveforms'
 import { MiniRecord } from './record/RecordPanel'
 import { TakeList } from './record/Takes'
+import { VolumeControl } from './VolumeControl'
 import { WindowControls } from './WindowControls'
 import { useElementWidth } from '../hooks/useElementSize'
 import { Button, cx, EmptyState, FavoriteButton, IconButton, Kbd, PlayButton, ReverseIcon, SearchField, Segmented } from './ui'
@@ -358,6 +359,7 @@ export const MiniPlayer = forwardRef<HTMLInputElement>(function MiniPlayer(_, se
         style={{ paddingLeft: isMac ? 84 : 12 }}
       >
         <div data-tauri-drag-region className="h-full flex-1" />
+        <VolumeControl compact />
         <IconButton
           label={recordOpen ? 'Hide recording' : 'Record (R)'}
           size="sm"

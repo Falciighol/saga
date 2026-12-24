@@ -9,6 +9,7 @@ mod capture_win;
 mod cells;
 mod chunks;
 mod commands;
+mod copies;
 mod db;
 mod decode;
 mod detect;
@@ -28,6 +29,8 @@ mod midi_out;
 mod model;
 mod query;
 mod record;
+mod relocate;
+mod removal;
 mod render;
 mod rename;
 mod sequence;
@@ -162,6 +165,7 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::get_sample,
             commands::get_samples,
             commands::query_ids,
+            commands::shared_rows,
             commands::library_stats,
             commands::index_progress,
             commands::set_favorite,
@@ -171,12 +175,28 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::set_excluded_names,
             commands::file_dates,
             commands::rename_samples,
+            commands::move_targets,
+            commands::plan_move,
+            commands::move_samples,
+            commands::undo_move,
+            commands::exclude_samples,
+            commands::excluded_samples,
+            commands::removal_info,
+            commands::sample_copies,
+            commands::copies_left,
+            commands::list_copies,
+            commands::keep_copies,
+            commands::undo_keep_copies,
+            commands::hold_for_trash,
+            commands::release_from_trash,
+            commands::trash_samples,
             commands::list_collections,
             commands::create_collection,
             commands::update_collection,
             commands::delete_collection,
             commands::add_to_collection,
             commands::remove_from_collection,
+            commands::move_to_collection,
             commands::sample_collections,
             commands::ids_for_paths,
             commands::play,
@@ -524,7 +544,7 @@ mod ipc_tests {
         let mut f = json!({
             "text": "", "kind": null, "categories": [], "bpmMin": null, "bpmMax": null, "halfDouble": false,
             "key": null, "durMin": null, "durMax": null, "formats": [], "channels": null, "sampleRates": [],
-            "tags": [], "excludeTags": [], "createdFrom": null, "createdTo": null
+            "tags": [], "excludeTags": [], "createdFrom": null, "createdTo": null, "foldCopies": true
         });
         for (k, v) in extra.as_object().unwrap() {
             f[k] = v.clone();
@@ -537,7 +557,13 @@ mod ipc_tests {
         let lib = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         write_wav(&lib.path().join("Nightdrive/Loops/Nightdrive_Bass_Loop_124_Am.wav"), 7.742);
-        write_wav(&lib.path().join("Nightdrive/Loops/Nightdrive_Lead_Loop_124_Bbm.wav"), 7.742);
+        // Sounds the same, but its last sample is a hair louder, so it isn't a copy.
+        let lead = lib.path().join("Nightdrive/Loops/Nightdrive_Lead_Loop_124_Bbm.wav");
+        write_wav(&lead, 7.742);
+        let mut bytes = std::fs::read(&lead).unwrap();
+        let last = bytes.len() - 2;
+        bytes[last] ^= 1;
+        std::fs::write(&lead, bytes).unwrap();
         write_wav(&lib.path().join("Drums/One Shots/Kick_Dusty_03.wav"), 0.4);
 
         let app = with_commands(mock_builder()).build(mock_context(noop_assets())).unwrap();
@@ -683,6 +709,32 @@ mod ipc_tests {
         swap(&bass_name, &lead_name);
         assert_eq!(call(&w, "get_sample", json!({ "id": bass_id })).unwrap()["name"], bass_name);
 
+        // To another folder, into a new one, and back, with the watcher running: the same sample all the way.
+        let targets = call(&w, "move_targets", json!({ "ids": [bass_id] })).unwrap();
+        assert_eq!((targets[0]["sourceId"].clone(), targets[0]["unavailable"].clone()), (json!(source_id), Value::Null), "{targets}");
+        assert!(targets[0]["dirs"].as_array().unwrap().contains(&json!("Drums/One Shots")), "{targets}");
+        let to = json!({ "sourceId": source_id, "dir": "Drums" });
+        let planned = call(&w, "plan_move", json!({ "ids": [bass_id], "to": to, "newFolder": "Best of", "number": false })).unwrap();
+        assert_eq!(planned, json!([{ "id": bass_id, "from": bass_name, "to": bass_name, "ext": "wav", "problem": null, "taken": false, "here": false }]));
+        assert!(call(&w, "plan_move", json!({ "ids": [bass_id], "to": to, "newFolder": "One Shots", "number": false })).is_err());
+        assert_eq!(call(&w, "plan_move", json!({ "ids": [bass_id], "to": to, "newFolder": null, "number": true })).unwrap()[0]["problem"], Value::Null);
+        let made = json!({ "sourceId": source_id, "dir": "Drums/Best of" });
+        let there = json!({ "id": bass_id, "sourceId": source_id, "dir": "Drums/Best of", "name": bass_name });
+        let moved = call(&w, "move_samples", json!({ "moves": [there], "newFolder": made })).unwrap();
+        let from = json!({ "id": bass_id, "sourceId": source_id, "dir": bass["dir"], "name": bass_name, "error": null });
+        assert_eq!(moved, json!({ "outcomes": [from], "madeFolder": made }));
+        settle();
+        let row = call(&w, "get_sample", json!({ "id": bass_id })).unwrap();
+        assert_eq!((row["dir"].clone(), row["favorite"].clone(), row["userTags"].clone()), (json!("Drums/Best of"), json!(true), json!(["keeper"])));
+        assert!(Path::new(row["path"].as_str().unwrap()).is_file() && !Path::new(path).exists());
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"], 3);
+        let undone = call(&w, "undo_move", json!({ "moves": [moved["outcomes"][0]], "made": made })).unwrap();
+        assert_eq!(undone["outcomes"][0]["error"], Value::Null, "{undone}");
+        settle();
+        assert_eq!(call(&w, "get_sample", json!({ "id": bass_id })).unwrap()["path"], json!(path));
+        assert!(Path::new(path).is_file() && !Path::new(row["path"].as_str().unwrap()).parent().unwrap().exists());
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"], 3);
+
         // Phase 3: detection, Find similar and the sound map.
         assert_eq!(bass["bpmSource"], "name");
         assert_eq!(bass["keySource"], "name");
@@ -697,6 +749,40 @@ mod ipc_tests {
         for aspect in ["timbre", "pitch", "envelope"] {
             assert!(call(&w, "find_similar", json!({ "id": bass_id, "aspect": aspect, "sourceId": source_id, "limit": null })).is_ok());
         }
+        // Left out one by one: gone from the list and Find similar at once, and back with everything about it.
+        call(&w, "exclude_samples", json!({ "ids": [lead_id], "excluded": true })).unwrap();
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"], 2);
+        let without = call(&w, "find_similar", json!({ "id": bass_id, "aspect": "overall", "sourceId": null, "limit": 10 })).unwrap();
+        assert_eq!(without["items"], json!([]));
+        assert_eq!(call(&w, "list_sources", json!({})).unwrap()[0]["excludedSamples"], 1);
+        assert_eq!(call(&w, "excluded_samples", json!({ "sourceId": source_id })).unwrap()[0]["id"], lead_id);
+        call(&w, "exclude_samples", json!({ "ids": [lead_id], "excluded": false })).unwrap();
+        assert_eq!(call(&w, "excluded_samples", json!({ "sourceId": source_id })), Ok(json!([])));
+
+        // Copies: none of these three has one.
+        assert_eq!((bass["copies"].clone(), without["target"]["copies"].clone()), (json!(0), json!(0)));
+        assert_eq!(call(&w, "sample_copies", json!({ "id": bass_id })), Ok(json!([])));
+        assert_eq!(call(&w, "copies_left", json!({ "ids": [bass_id, lead_id] })), Ok(json!({ "samples": 0, "place": null })));
+
+        // Between collections, and back the way Undo does it.
+        let other = call(&w, "create_collection", json!({ "name": "Ideas", "color": "#B887D6" })).unwrap();
+        assert_eq!(call(&w, "move_to_collection", json!({ "from": cid, "to": other, "ids": [bass_id] })), Ok(json!([bass_id])));
+        assert_eq!(call(&w, "sample_collections", json!({ "id": bass_id })), Ok(json!([other])));
+        assert_eq!(call(&w, "move_to_collection", json!({ "from": other, "to": cid, "ids": [bass_id] })), Ok(json!([bass_id])));
+
+        // To the Trash: hidden first, back with Undo, and nothing moves that isn't hidden (so this test never uses the real one).
+        let info = call(&w, "removal_info", json!({ "ids": [bass_id, lead_id] })).unwrap();
+        assert_eq!((info["files"].clone(), info["favorites"].clone(), info["inCollections"].clone(), info["offline"].clone()), (json!(2), json!(1), json!(1), json!(0)));
+        assert!(info["bytes"].as_i64().unwrap() > 1_000_000, "{info}");
+        assert_eq!(call(&w, "hold_for_trash", json!({ "ids": [bass_id] })), Ok(json!([bass_id])));
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"], 2);
+        call(&w, "release_from_trash", json!({ "ids": [bass_id] })).unwrap();
+        assert_eq!(call(&w, "trash_samples", json!({ "ids": [bass_id] })), Ok(json!({ "trashed": 0, "failed": [] })));
+        assert!(Path::new(path).is_file());
+        let back = call(&w, "get_sample", json!({ "id": bass_id })).unwrap();
+        assert_eq!((back["favorite"].clone(), back["userTags"].clone()), (json!(true), json!(["keeper"])));
+        assert_eq!(call(&w, "query_samples", request(ui_filters(json!({})))).unwrap()["total"], 3);
+
         // The Lab reads a sample's notes from its stored description: all three are a 110 Hz sine.
         let profile = call(&w, "pitch_profile", json!({ "id": bass_id })).unwrap();
         let chroma: Vec<f64> = profile["chroma"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
@@ -1027,5 +1113,57 @@ mod ipc_tests {
         assert_eq!((out.tempo, out.notes[0].key, out.beats), (Some(120.0), 59, 8.0));
         // The original is only read.
         assert_eq!(midi::read_file(&lib.path().join("MIDI/Night Chords Am.mid")).unwrap().tempo, Some(100.0));
+
+        // The same audio twice is found in the background, and listed once.
+        std::fs::copy(&kick_path, lib.path().join("Drums/One Shots/Same kick.wav")).unwrap();
+        let source_id = chords_row["sourceId"].as_i64().unwrap();
+        call(&w, "rescan_source", json!({ "id": source_id })).unwrap();
+        let start = Instant::now();
+        let copies = loop {
+            let copies = call(&w, "sample_copies", json!({ "id": kick_id })).unwrap();
+            if copies != json!([]) {
+                break copies;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "the copy wasn't found");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!((copies.as_array().unwrap().len(), copies[0]["copies"].clone(), copies[1]["copies"].clone()), (2, json!(1), json!(1)));
+        let drums = |fold: bool| call(&w, "query_samples", request(ui_filters(json!({ "sourceId": source_id, "dir": "Drums", "foldCopies": fold })))).unwrap();
+        assert_eq!((drums(true)["total"].clone(), drums(true)["folded"].clone()), (json!(1), json!(1)));
+        assert_eq!((drums(false)["total"].clone(), drums(false)["folded"].clone()), (json!(2), json!(0)));
+        // Both files behind the row, the one it shows first, which is what select all and collections go by.
+        let shared = |fold: bool| call(&w, "shared_rows", json!({ "filters": ui_filters(json!({ "sourceId": source_id, "dir": "Drums", "foldCopies": fold })) }));
+        assert_eq!(shared(true), Ok(json!([[copies[0]["id"], copies[1]["id"]]])));
+        assert_eq!(shared(false), Ok(json!([])));
+        assert_eq!(
+            call(&w, "copies_left", json!({ "ids": [kick_id] })),
+            Ok(json!({ "samples": 1, "place": { "sourceId": source_id, "dir": "Drums/One Shots" } }))
+        );
+
+        // The Duplicates view: the folder has it twice, and keeping one hides the other until Undo.
+        assert_eq!(call(&w, "library_stats", json!({})).unwrap()["copies"], 1);
+        let sets = call(&w, "list_copies", json!({})).unwrap();
+        assert_eq!(sets.as_array().unwrap().len(), 1, "{sets}");
+        let folder = &sets[0]["folders"][0];
+        assert_eq!((folder["sourceId"].clone(), folder["dir"].clone(), folder["online"].clone()), (json!(source_id), json!("Drums/One Shots"), json!(true)));
+        assert_eq!((folder["files"].clone(), folder["copies"].clone(), folder["inCollections"].is_i64()), (json!(2), json!(2), true));
+        let (keep, gone) = (copies[0]["id"].clone(), copies[1]["id"].clone());
+        assert_eq!(sets[0]["sounds"][0]["copies"], json!([{ "id": keep, "folder": 0 }, { "id": gone, "folder": 0 }]));
+        // The one that goes plays the kick in MIDI previews, so the one that's kept goes on with it.
+        call(&w, "set_midi_kit", json!({ "role": "kick", "sampleId": gone })).unwrap();
+        let kick = || {
+            let kit = call(&w, "midi_kit", json!({})).unwrap();
+            (kit[0]["sample"]["id"].clone(), kit[0]["chosen"].clone())
+        };
+        for trash in [false, true] {
+            let kept = call(&w, "keep_copies", json!({ "choices": [{ "keep": keep, "gone": [gone] }], "trash": trash })).unwrap();
+            assert_eq!(kept["given"][0]["drums"], json!([{ "role": "kick", "from": gone }]));
+            assert_eq!(kick(), (keep.clone(), json!(true)));
+            assert_eq!((kept["gone"].clone(), kept["stayed"].clone()), (json!([gone]), json!(0)));
+            assert_eq!(call(&w, "list_copies", json!({})), Ok(json!([])));
+            call(&w, "undo_keep_copies", json!({ "kept": kept, "trash": trash })).unwrap();
+            assert_eq!(call(&w, "list_copies", json!({})), Ok(sets.clone()));
+            assert_eq!(kick(), (gone.clone(), json!(true)));
+        }
     }
 }

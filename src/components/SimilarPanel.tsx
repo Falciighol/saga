@@ -8,6 +8,7 @@ import { usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { useSimilar } from '../store/similar'
 import { useSoundMap } from '../store/soundmap'
+import { CopiesMark } from './CopiesMark'
 import { openContextMenu, openMenuBelow } from './Menu'
 import { Bar, Button, cx, floating, GripIcon, IconButton, PlayButton, SectionLabel, Segmented, SimilarIcon } from './ui'
 import { MiniWave } from './Waveforms'
@@ -146,7 +147,10 @@ function Result({ item, index, active }: { item: SimilarItem; index: number; act
         <span className="truncate text-body" title={row.name}>
           {row.name}
         </span>
-        <span className="truncate text-small text-text3">{where(row)}</span>
+        <span className="flex min-w-0 items-center gap-2 text-small text-text3">
+          <span className="truncate">{where(row)}</span>
+          <CopiesMark row={row} short />
+        </span>
       </div>
       <IconButton
         size="sm"

@@ -4,6 +4,10 @@ import {
   AudioLines,
   Copy,
   Drum,
+  Files,
+  FolderInput,
+  FolderMinus,
+  FolderOutput,
   FolderSearch,
   FolderPlus,
   Gauge,
@@ -15,25 +19,31 @@ import {
   Play,
   Plus,
   Star,
+  Trash2,
   X
 } from 'lucide-react'
 import { create } from 'zustand'
-import type { MenuItem } from '../components/Menu'
-import { usePrompt } from '../components/Prompt'
+import { useMenu, type MenuItem } from '../components/Menu'
+import { useConfirm, usePrompt } from '../components/Prompt'
 import { SimilarIcon } from '../components/ui'
-import { targetIds, targetRows, useBrowse } from '../store/browse'
+import { backendFilters, copiesBehind, EMPTY_FILTERS, targetIds, targetRows, useBrowse } from '../store/browse'
+import { useDuplicates } from '../store/duplicates'
 import { useLab } from '../store/lab'
 import { useLibrary } from '../store/library'
 import { useMidiClock } from '../store/midiClock'
 import { useMidiOut } from '../store/midiOut'
+import { useMove } from '../store/move'
 import { useEditor } from '../store/editor'
 import { playerPosition, shouldLoop, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { isTake, useRecord } from '../store/record'
 import { useSimilar } from '../store/similar'
-import { useUi } from '../store/ui'
-import { toast } from '../store/toasts'
+import { useSoundMap } from '../store/soundmap'
+import { duplicatesOnScreen, listOnScreen, useUi } from '../store/ui'
+import { toast, UNDO_FOR } from '../store/toasts'
 import { api, errorMessage, type SynthPreset } from './api'
+import { fmtBytes } from './format'
+import { placePath, samePlace } from './folders'
 import { DRUM_LABELS, DRUM_ROLES } from './midi'
 import { computeProcessing } from './processing'
 import { fileFor } from './renders'
@@ -42,7 +52,20 @@ import { modKey, revealLabel } from './platform'
 import { keyName } from './keys'
 import { useRename } from '../components/Rename'
 import { COLLECTION_COLORS } from './theme'
-import type { DrumRole, KeyChange, KitSlot, MidiClock, MidiOutput, SampleRow, TempoChange } from './types'
+import type {
+  CopiesLeft,
+  DrumRole,
+  KeepCopy,
+  KeptCopies,
+  KeyChange,
+  KitSlot,
+  MidiClock,
+  MidiOutput,
+  Place,
+  RemovalInfo,
+  SampleRow,
+  TempoChange
+} from './types'
 
 // ---- dragging samples out to a DAW or Finder ----
 
@@ -115,6 +138,16 @@ export function dragSamples(rows: SampleRow[]) {
     .catch((e) => toast(`Couldn't render: ${errorMessage(e)}`))
 }
 
+/** Drags the picked samples. Copies of the same sound would only land on top of each other, so each row goes once, unlike in the
+ *  other things done to what select all picked. */
+export async function dragPicked() {
+  try {
+    dragSamples(await targetRows([...useBrowse.getState().picked]))
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
 // ---- tempo and key set by hand ----
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
@@ -123,6 +156,9 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 export function count(n: number, one: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : `${one}s`}`
 }
+
+/** "1 copy", "9 copies". */
+export const countCopies = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'copy' : 'copies'}`
 
 /**
  * Clears the filters, the one-shot/loop switch and the categories, but not the search text, with Undo. The filter bar
@@ -233,10 +269,17 @@ export function askProjectKey() {
 /** The window event `askProjectKey` sends; the title bar's KeyControl opens on it. */
 export const OPEN_PROJECT_KEY = 'saga:open-project-key'
 
+/** The samples ⌘R, ⌫ and ⌘⌫ apply to: the picked ones while the list shows them, or else the selected one. */
+export function keyTargets(): number[] {
+  if (listOnScreen()) return targetIds()
+  const { selected } = useBrowse.getState()
+  return selected ? [selected.id] : []
+}
+
 /** Opens the rename dialog for the picked samples, or the selected one. */
 export async function renameTargets() {
   try {
-    const rows = await targetRows()
+    const rows = await targetRows(keyTargets())
     if (rows.length) await useRename.getState().open(rows)
   } catch (e) {
     toast(errorMessage(e))
@@ -271,18 +314,53 @@ export function pickedMenu(): MenuItem[] {
     'separator',
     { label: 'Add to favorites', icon: <Star size={14} />, onSelect: () => void favoriteAll(ids) },
     { label: 'Add to collection', icon: <FolderPlus size={14} />, submenu: collectionSubmenu(ids) },
-    ...(view.type === 'collection'
-      ? [
-          {
-            label: 'Remove from this collection',
-            icon: <ListMinus size={14} />,
-            hint: '⌫',
-            onSelect: () => void removeFromCollection(view.id, ids)
-          } as MenuItem
-        ]
-      : []),
+    ...(view.type === 'collection' ? inCollectionItems(view.id, ids) : []),
     'separator',
-    { label: 'Clear selection', icon: <X size={14} />, hint: 'Esc', onSelect: () => browse.clearPicked() }
+    { label: 'Clear picks', icon: <X size={14} />, hint: 'Esc', onSelect: () => browse.clearPicked() },
+    'separator',
+    ...leaveItems(ids)
+  ]
+}
+
+/** The selection bar's ⋯ menu: what takes the picked samples out of the open collection, the library or their folder. */
+export function moreMenu(): MenuItem[] {
+  const { view } = useBrowse.getState()
+  const ids = targetIds()
+  return [...(view.type === 'collection' ? [...inCollectionItems(view.id, ids), 'separator' as const] : []), ...leaveItems(ids)]
+}
+
+/** For samples in the open collection: into another one, or out of this one. */
+function inCollectionItems(collectionId: number, ids: number[]): MenuItem[] {
+  return [
+    { label: 'Move to collection', icon: <FolderInput size={14} />, submenu: moveSubmenu(collectionId, ids) },
+    {
+      label: 'Remove from this collection',
+      icon: <ListMinus size={14} />,
+      hint: '⌫',
+      onSelect: () => void removeFromCollection(collectionId, ids)
+    }
+  ]
+}
+
+/** Out of the library or its folder: left out of Saga with the file where it is, or the file itself to another folder or the Trash. */
+function leaveItems(ids: number[], online = true): MenuItem[] {
+  return [
+    { label: 'Exclude from library', icon: <FolderMinus size={14} />, onSelect: () => void excludeSamples(ids) },
+    {
+      label: 'Move to folder…',
+      icon: <FolderOutput size={14} />,
+      hint: `${modKey}⇧M`,
+      disabled: !online,
+      onSelect: () => void askToMove(ids)
+    },
+    {
+      label: 'Move to Trash…',
+      danger: true,
+      icon: <Trash2 size={14} />,
+      hint: `${modKey}⌫`,
+      disabled: !online,
+      onSelect: () => void askToTrash(ids)
+    }
   ]
 }
 
@@ -319,6 +397,8 @@ export async function playNextAfter(id: number | null) {
     if (next >= 0) similar.select(next, { play: true })
     return
   }
+  // There you compare one sound with its copies, and the list behind it has nothing to do with that.
+  if (duplicatesOnScreen()) return
   const browse = useBrowse.getState()
   // A take previewed from the Record panel isn't in the list, so there's no next one.
   if (browse.selected?.id !== id || browse.total == null || browse.selectedIndex < 0) return
@@ -479,24 +559,49 @@ export async function addToCollection(collectionId: number, ids: number[]) {
   }
 }
 
+/** Shows a collection as it is after samples left it (`gone`) or came back. */
+async function showCollection(collectionId: number, gone: number[] = []) {
+  const browse = useBrowse.getState()
+  const open = browse.view.type === 'collection' && browse.view.id === collectionId
+  await Promise.all([useLibrary.getState().refreshCollections(), browse.settle(open ? gone : [])])
+}
+
+/** These samples and their copies in the same collection, which share their rows while the list folds copies: left behind, a copy
+ *  would take the row's place, as if nothing had happened. */
+async function withCopiesIn(collectionId: number, ids: number[]): Promise<number[]> {
+  // The whole collection, whatever the search and filters leave of it.
+  const all = {
+    view: { type: 'collection' as const, id: collectionId },
+    text: '',
+    kind: 'all' as const,
+    categories: [],
+    filters: EMPTY_FILTERS
+  }
+  const rows = await api.sharedRows(backendFilters(all))
+  const going = new Set(ids)
+  for (const row of rows) if (row.some((id) => going.has(id))) row.forEach((id) => going.add(id))
+  return [...going]
+}
+
+/** "3 samples", or "1 sample and a copy" when copies went along. */
+function withCopies(n: number, copies: number): string {
+  return `${count(n, 'sample')}${copies ? ` and ${copies === 1 ? 'a copy' : `${copies.toLocaleString('en-US')} copies`}` : ''}`
+}
+
 /** Takes samples out of a collection (the files and the rest of the library aren't touched), with Undo. */
 export async function removeFromCollection(collectionId: number, ids: number[]) {
   if (!ids.length) return
-  const refresh = async () => {
-    await useLibrary.getState().refreshCollections()
-    useBrowse.getState().refresh()
-  }
   try {
-    await api.removeFromCollection(collectionId, ids)
-    if (ids.length > 1) useBrowse.getState().clearPicked()
-    await refresh()
+    const going = await withCopiesIn(collectionId, ids)
+    await api.removeFromCollection(collectionId, going)
+    await showCollection(collectionId, going)
     const name = useLibrary.getState().collections.find((c) => c.id === collectionId)?.name
-    toast(`Removed ${count(ids.length, 'sample')} from ${name ?? 'the collection'}`, 'info', {
+    toast(`Removed ${withCopies(ids.length, going.length - ids.length)} from ${name ?? 'the collection'}`, 'info', {
       label: 'Undo',
       run: () =>
         void api
-          .addToCollection(collectionId, ids)
-          .then(refresh)
+          .addToCollection(collectionId, going)
+          .then(() => showCollection(collectionId))
           .catch((e) => toast(errorMessage(e)))
     })
   } catch (e) {
@@ -504,7 +609,356 @@ export async function removeFromCollection(collectionId: number, ids: number[]) 
   }
 }
 
-export function newCollection(withIds: number[] = []) {
+/** Moves samples from one collection to another, with Undo. */
+async function moveToCollection(from: number, to: number, ids: number[]) {
+  if (!ids.length) return
+  try {
+    const going = await withCopiesIn(from, ids)
+    const added = await api.moveToCollection(from, to, going)
+    await showCollection(from, going)
+    const name = useLibrary.getState().collections.find((c) => c.id === to)?.name
+    toast(`Moved ${withCopies(ids.length, going.length - ids.length)} to ${name ?? 'the collection'}`, 'info', {
+      label: 'Undo',
+      // Back in first, so a sample is never in neither. Ones that were in the other collection before stay there.
+      run: () =>
+        void api
+          .addToCollection(from, going)
+          .then(() => api.removeFromCollection(to, added))
+          .then(() => showCollection(to, added))
+          .catch((e) => toast(errorMessage(e)))
+    })
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+/** The other collections, for moving samples out of this one. */
+function moveSubmenu(from: number, ids: number[]): MenuItem[] {
+  const others = useLibrary.getState().collections.filter((c) => c.id !== from)
+  return [
+    ...others.map<MenuItem>((c) => ({
+      label: c.name,
+      icon: <span className="block h-2 w-2 rounded-full" style={{ background: c.color }} />,
+      onSelect: () => void moveToCollection(from, c.id, ids)
+    })),
+    ...(others.length ? (['separator'] as MenuItem[]) : []),
+    { label: 'New collection…', icon: <Plus size={14} />, onSelect: () => newCollection([], (id) => moveToCollection(from, id, ids)) }
+  ]
+}
+
+// ---- taking samples out of the library ----
+
+/** Shows the library as it is after samples left it (`gone`) or came back, everywhere they're listed. */
+export async function showLibrary(gone: number[] = []) {
+  const player = usePlayer.getState()
+  if (player.id != null && gone.includes(player.id)) player.stop()
+  const { view, mini } = useUi.getState()
+  if (gone.length) useSimilar.getState().drop(gone)
+  else useSimilar.getState().refresh()
+  if (view === 'map' && !mini) void useSoundMap.getState().load()
+  if (view === 'duplicates') void useDuplicates.getState().load()
+  await Promise.all([useLibrary.getState().refresh(), useBrowse.getState().settle(gone)])
+}
+
+/** "2 copies": how many samples have this one's audio, itself included. */
+export const copiesText = (row: SampleRow) => `${(row.copies + 1).toLocaleString('en-US')} copies`
+
+/** A menu of where a sample's copies are. Choosing one shows its file in Finder or Explorer. `keyboard` puts focus in the menu. */
+export async function showCopies(row: SampleRow, at: { x: number; y: number }, keyboard = false) {
+  try {
+    const copies = await api.sampleCopies(row.id)
+    const others = copies.filter((c) => c.id !== row.id)
+    if (!others.length) {
+      toast(`“${row.name}” is the only one left`, 'info')
+      useBrowse.getState().refresh()
+      return
+    }
+    const { sources } = useLibrary.getState()
+    // The names only matter when they aren't all the same.
+    const renamed = copies.some((c) => c.name !== row.name || c.ext !== row.ext)
+    const item = (c: SampleRow): MenuItem => ({
+      label: placePath(c, sources),
+      icon: <FolderSearch size={14} />,
+      hint: c.online ? (renamed ? `${c.name}.${c.ext}` : undefined) : 'Not connected',
+      disabled: !c.online,
+      onSelect: () => void reveal(c.path)
+    })
+    const items: MenuItem[] = [
+      { label: 'This one', heading: true },
+      item(row),
+      { label: others.length === 1 ? 'Its copy' : 'Its copies', heading: true },
+      ...others.map(item),
+      // Nothing to go to from there.
+      ...(useUi.getState().view === 'duplicates' && !useUi.getState().mini
+        ? []
+        : (['separator', { label: 'See in Duplicates', icon: <Files size={14} />, onSelect: () => showInDuplicates(row) }] as MenuItem[]))
+    ]
+    useMenu.getState().open(at.x, at.y, items, undefined, keyboard)
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+/** Opens the Duplicates view at the sound this sample is a copy of. */
+function showInDuplicates(row: SampleRow) {
+  const ui = useUi.getState()
+  if (ui.mini) ui.setMini(false)
+  ui.setView('duplicates')
+  void useDuplicates.getState().showSound(row.id)
+}
+
+/** Says that copies stay when these samples go (to the folder `to`, if they move), or null when none of them has one. */
+export function copiesNote({ samples, place }: CopiesLeft, of: number, to: Place | null = null): string | null {
+  if (!samples) return null
+  const where = place ? `in ${placePath(place, useLibrary.getState().sources)}` : 'elsewhere in your library'
+  const there = samePlace(place, to)
+  if (of === 1) return place ? `A copy of it ${there ? 'is already' : 'stays'} ${where}.` : `Copies of it stay ${where}.`
+  const who = samples === of ? 'Each of them' : `${samples.toLocaleString('en-US')} of them`
+  return samples === 1 || samples === of
+    ? `${who} has a copy that ${there ? 'is already' : 'stays'} ${where}.`
+    : `${who} have copies that ${there ? 'are already' : 'stay'} ${where}.`
+}
+
+/** Lists samples with the same audio as one row, or each on its own. The picks go, since some may be on rows that aren't there now. */
+export function setFoldCopies(foldCopies: boolean) {
+  usePrefs.getState().set({ foldCopies })
+  useBrowse.getState().clearPicked()
+  void useBrowse.getState().settle()
+}
+
+/** Leaves samples out of the library, with Undo. Their files stay where they are, and so does everything Saga knows about them. */
+export async function excludeSamples(ids: number[]) {
+  if (!ids.length) return
+  try {
+    const [first] = ids.length === 1 ? await targetRows(ids) : []
+    const left = await api.copiesLeft(ids)
+    await api.excludeSamples(ids, true)
+    await showLibrary(ids)
+    // A copy takes its place in the list, which would look as if nothing happened.
+    const next = copiesNote(left, ids.length) ?? `Bring ${first ? 'it' : 'them'} back from the library folder's menu.`
+    toast(`Excluded ${first ? `“${first.name}”` : count(ids.length, 'sample')}. ${next}`, 'info', {
+      label: 'Undo',
+      run: () => void includeSamples(ids)
+    })
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+/** Lets excluded samples back into the library. Returns whether it worked. */
+export async function includeSamples(ids: number[]): Promise<boolean> {
+  try {
+    await api.excludeSamples(ids, false)
+    await showLibrary()
+    return true
+  } catch (e) {
+    toast(errorMessage(e))
+    return false
+  }
+}
+
+/** Opens the Move dialog for these samples' files, on the folder they were dropped on if there is one. */
+export async function askToMove(ids: number[], to: Place | null = null) {
+  if (!ids.length) return
+  try {
+    const [first] = ids.length === 1 ? await targetRows(ids) : []
+    if (isTake(first)) toast('Save this take first. Then you can move it.', 'info')
+    else if (first && !first.online) toast("Its drive isn't connected, so it can't move")
+    else useMove.getState().open(ids, first ? `${first.name}.${first.ext}` : null, to)
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+/** How big the files are, and what trashing them means for projects that use them. */
+const sizeNote = ({ files, bytes }: RemovalInfo) =>
+  files === 1
+    ? `It's ${fmtBytes(bytes)}. A DAW project that uses it will show it as missing until you put it back from the Trash.`
+    : `That's ${fmtBytes(bytes)}. A DAW project that uses one of them will show it as missing until you put it back from the Trash.`
+
+const offlineNote = (offline: number) =>
+  `${offline.toLocaleString('en-US')} more ${offline === 1 ? "is on a drive that isn't connected and stays" : "are on drives that aren't connected and stay"} put.`
+
+/** What the dialog says goes with the files, of which `copies` can't be seen in the list. */
+function trashNotes(info: RemovalInfo, copies: number): string[] {
+  const { files, favorites, inCollections, offline } = info
+  const one = files === 1
+  const marks = one
+    ? [favorites && 'one of your favorites', inCollections && 'in a collection']
+    : [
+        favorites && `${favorites.toLocaleString('en-US')} ${favorites === 1 ? 'is a favorite' : 'are favorites'}`,
+        inCollections && `${inCollections.toLocaleString('en-US')} ${inCollections === 1 ? 'is' : 'are'} in collections`
+      ]
+  const marked = marks.filter(Boolean).join(' and ')
+  return [
+    sizeNote(info),
+    ...(copies
+      ? [
+          `${copies.toLocaleString('en-US')} of these files ${copies === 1 ? 'is a copy that shares' : 'are copies that share'} a row with another one in the list.`
+        ]
+      : []),
+    ...(marked ? [`${one ? "It's " : ''}${marked}. Saga won't remember that if you put ${one ? 'it' : 'them'} back later.`] : []),
+    ...(offline ? [offlineNote(offline)] : [])
+  ]
+}
+
+/** Asks before moving these samples' files to the Trash, and says what goes with them. An unsaved take goes the way it
+ *  does from the Record panel, without asking. */
+export async function askToTrash(ids: number[]) {
+  if (!ids.length) return
+  const behind = copiesBehind(ids)
+  try {
+    const [first] = ids.length === 1 ? await targetRows(ids) : []
+    if (isTake(first)) {
+      useRecord.getState().remove(ids)
+      return
+    }
+    const [info, left] = await Promise.all([api.removalInfo(ids), api.copiesLeft(ids)])
+    if (!info.files) {
+      if (info.offline) toast(`${info.offline === 1 ? "Its drive isn't" : "Their drives aren't"} connected, so nothing was moved`)
+      return
+    }
+    // Like the other counts, only of the files that would go.
+    const copies = info.offline && behind.length ? (await api.samples(behind)).filter((r) => r.online).length : behind.length
+    const what = first ? `“${first.name}.${first.ext}”` : count(info.files, 'file')
+    useConfirm.getState().ask({
+      title: `Move ${what} to the Trash?`,
+      body: (
+        <div className="flex flex-col gap-2">
+          {[...trashNotes(info, copies), copiesNote(left, ids.length)].filter(Boolean).map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      ),
+      confirm: 'Move to Trash',
+      danger: true,
+      onConfirm: () => void moveToTrash(ids, first?.name)
+    })
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+/** Hides the samples now and moves their files once the time for Undo is up. Quitting before that leaves them in the library. */
+async function moveToTrash(ids: number[], name?: string) {
+  try {
+    const held = await api.holdForTrash(ids)
+    if (!held.length) return
+    const timer = window.setTimeout(() => void finishTrash(held), UNDO_FOR)
+    toast(`Moved ${name ? `“${name}”` : count(held.length, 'file')} to the Trash`, 'info', {
+      label: 'Undo',
+      run: () => {
+        window.clearTimeout(timer)
+        void api
+          .releaseFromTrash(held)
+          .then(() => showLibrary())
+          .catch((e) => toast(errorMessage(e)))
+      }
+    })
+    await showLibrary(held)
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+async function finishTrash(held: number[]) {
+  try {
+    const { failed } = await api.trashSamples(held)
+    // A take saved to the library shows in the Record panel too.
+    useRecord.getState().refreshRows()
+    if (!failed.length) return
+    const what = failed.length === 1 ? `“${failed[0]}”` : count(failed.length, 'file')
+    toast(`Couldn't move ${what} to the Trash, so ${failed.length === 1 ? "it's" : "they're"} back in your library`)
+    await showLibrary()
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+// ---- the Duplicates view ----
+
+/** Asks before the copies that weren't chosen in the Duplicates view go to the Trash. */
+export async function askToTrashCopies() {
+  const going = [...useDuplicates.getState().choices.values()].flat()
+  if (!going.length) return
+  try {
+    const info = await api.removalInfo(going)
+    if (!info.files) {
+      toast("The drives they are on aren't connected, so nothing was moved")
+      return
+    }
+    const notes = [
+      `${info.files === 1 ? 'The copy you keep stays' : 'The copies you keep stay'} where ${info.files === 1 ? 'it is, and takes' : 'they are, and take'} over the favorites, tags, collections, and any tempo or key you set.`,
+      sizeNote(info),
+      ...(info.offline ? [offlineNote(info.offline)] : [])
+    ]
+    useConfirm.getState().ask({
+      title: `Move ${countCopies(info.files)} to the Trash?`,
+      body: (
+        <div className="flex flex-col gap-2">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      ),
+      confirm: 'Move to Trash',
+      danger: true,
+      onConfirm: () => void removeCopies(true)
+    })
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+/** Takes the copies that weren't chosen in the Duplicates view out of the library, or with `trash` hides them now and moves their
+ *  files once the time for Undo is up. The kept ones take over what they were marked with. */
+export async function removeCopies(trash: boolean) {
+  const choices = [...useDuplicates.getState().choices].map(([keep, gone]) => ({ keep, gone }))
+  if (!choices.length) return
+  try {
+    const kept = await api.keepCopies(choices, trash)
+    const { gone, stayed } = kept
+    const why = `because ${stayed === 1 ? 'its file, or the one you keep,' : 'their files, or the ones you keep,'} changed or can't be reached`
+    if (!gone.length) {
+      toast(`${stayed === 1 ? 'The copy' : 'The copies'} stayed, ${why}`)
+      return
+    }
+    const timer = trash ? window.setTimeout(() => void finishTrash(gone), UNDO_FOR) : undefined
+    const done = trash
+      ? `Moved ${countCopies(gone.length)} to the Trash`
+      : `Excluded ${countCopies(gone.length)}. Bring ${gone.length === 1 ? 'it' : 'them'} back from the library folder's menu`
+    toast(stayed ? `${done}. ${stayed.toLocaleString('en-US')} stayed, ${why}` : done, 'info', {
+      label: 'Undo',
+      run: () => {
+        window.clearTimeout(timer)
+        void undoRemoveCopies(kept, choices, trash).catch((e) => toast(errorMessage(e)))
+      }
+    })
+    // The preview goes on with the copy that's still there.
+    const selected = useBrowse.getState().selected?.id
+    const instead = selected != null && gone.includes(selected) ? choices.find((c) => c.gone.includes(selected))?.keep : undefined
+    if (instead != null) await useDuplicates.getState().select(instead, { play: false })
+    await showGiven(kept)
+    await showLibrary(gone)
+  } catch (e) {
+    toast(errorMessage(e))
+  }
+}
+
+async function undoRemoveCopies(kept: KeptCopies, choices: KeepCopy[], trash: boolean) {
+  await api.undoKeepCopies(kept, trash)
+  useDuplicates.getState().restore(choices)
+  await showGiven(kept)
+  await showLibrary()
+}
+
+/** Shows what the kept copies took over, or lost again, wherever they're listed. */
+async function showGiven({ given }: KeptCopies) {
+  if (given.length) useBrowse.getState().replaceRows(await api.samples(given.map((g) => g.id)))
+}
+
+/** Asks for a name and makes a collection, with these samples in it. `then` does something else with it instead. */
+export function newCollection(withIds: number[] = [], then?: (id: number) => Promise<void>) {
   usePrompt.getState().ask({
     title: 'New collection',
     placeholder: 'e.g. Go-to kicks',
@@ -515,6 +969,7 @@ export function newCollection(withIds: number[] = []) {
         const id = await api.createCollection(name, COLLECTION_COLORS[existing % COLLECTION_COLORS.length].hex)
         if (withIds.length) await api.addToCollection(id, withIds)
         await useLibrary.getState().refreshCollections()
+        await then?.(id)
       } catch (e) {
         toast(errorMessage(e))
       }
@@ -572,18 +1027,25 @@ export function sampleMenu(row: SampleRow, index: number): MenuItem[] {
     { label: 'Key', icon: <KeyRound size={14} />, submenu: keySubmenu([row.id], [row]) },
     { label: 'Tempo', icon: <Gauge size={14} />, submenu: tempoSubmenu([row.id], [row]) },
     { label: 'Rename…', icon: <PenLine size={14} />, hint: `${modKey}R`, onSelect: () => useRename.getState().open([row]) },
-    ...(view.type === 'collection'
+    // Duplicates is about the whole library, whichever collection the list behind it shows.
+    ...(view.type === 'collection' && !duplicatesOnScreen() ? inCollectionItems(view.id, [row.id]) : []),
+    'separator',
+    { label: revealLabel(), icon: <FolderSearch size={14} />, hint: `${modKey}⇧R`, onSelect: () => void reveal(row.path) },
+    ...(row.copies
       ? [
           {
-            label: 'Remove from this collection',
-            icon: <ListMinus size={14} />,
-            hint: '⌫',
-            onSelect: () => void removeFromCollection(view.id, [row.id])
+            label: `Show ${copiesText(row)}`,
+            icon: <Files size={14} />,
+            // The menu is still open here, so this one takes its place.
+            onSelect: () => {
+              const { x, y } = useMenu.getState().menu!
+              void showCopies(row, { x, y }, document.activeElement?.matches(':focus-visible'))
+            }
           } as MenuItem
         ]
       : []),
-    'separator',
-    { label: revealLabel(), icon: <FolderSearch size={14} />, hint: `${modKey}⇧R`, onSelect: () => void reveal(row.path) },
-    { label: 'Copy path', icon: <Copy size={14} />, onSelect: () => void copyText(row.path) }
+    { label: 'Copy path', icon: <Copy size={14} />, onSelect: () => void copyText(row.path) },
+    // An unsaved take isn't in the library yet, and has its own Delete.
+    ...(isTake(row) ? [] : (['separator', ...leaveItems([row.id], row.online)] as MenuItem[]))
   ]
 }

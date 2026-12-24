@@ -195,6 +195,7 @@ function finishTake(s: Session, rearm: boolean) {
     playCount: 0,
     created: now,
     added: now,
+    copies: 0,
     beats: null,
     barBeats: null,
     roll: null

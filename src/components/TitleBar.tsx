@@ -9,6 +9,7 @@ import { ProjectControls } from './ProjectControls'
 import { RecordToggle } from './record/RecordPanel'
 import { cx, Divider, IconButton, SearchField } from './ui'
 import { UpdateIndicator } from './UpdateIndicator'
+import { VolumeControl } from './VolumeControl'
 import { WindowControls } from './WindowControls'
 
 export function Logo({ size = 18 }: { size?: number }) {
@@ -54,13 +55,18 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
         label="Search samples"
         placeholder={total ? `Search ${fmtCount(total)} samples — try “dusty kick” or bpm:120-128` : 'Search samples'}
         value={text}
-        onChange={setText}
+        onChange={(typed) => {
+          // The Duplicates view has nothing to search, so what's found shows in the list.
+          if (useUi.getState().view === 'duplicates') useUi.getState().setView('list')
+          setText(typed)
+        }}
         shortcut={`${modKey}K`}
         className="max-w-[640px] min-w-0 flex-1"
       />
       <div data-tauri-drag-region className="h-full flex-1" />
       <ProjectControls />
       <Divider className="mx-1" />
+      <VolumeControl />
       <RecordToggle />
       <IconButton
         label="Switch to the mini player"

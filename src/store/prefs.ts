@@ -6,7 +6,7 @@ import type { Accent, ThemePref } from '../lib/theme'
 import type { ColumnPref } from '../lib/listColumns'
 import type { RenamePattern } from '../lib/rename'
 import type { SavedPreset } from '../lib/renamePresets'
-import type { Aspect, RecordSource } from '../lib/types'
+import type { Aspect, Place, RecordSource } from '../lib/types'
 
 export type MapColor = 'category' | 'brightness' | 'loudness'
 export type MapArrange = Exclude<Aspect, 'overall'>
@@ -49,12 +49,16 @@ export interface PrefValues {
   keyMidiRelated: boolean
   /** Look for new versions on launch and download them in the background. */
   autoUpdate: boolean
+  /** List samples with exactly the same audio once, with a mark that says how many copies there are. */
+  foldCopies: boolean
   /** Show tempos with two decimals always ("124.00"), not only when they have them. */
   bpmFixed: boolean
   /** The last rename pattern, so batch renames can be repeated. */
   renamePattern: RenamePattern | null
   /** Rename patterns saved under names of the user's own, listed after the built-in presets. */
   renamePresets: SavedPreset[]
+  /** The folders files were last moved to, newest first: the Move dialog lists them on top. */
+  moveFolders: Place[]
   /** The sample list's columns in the user's order, and which show; null for the usual ones. */
   listColumns: ColumnPref[] | null
   /** The newest version whose What's new the user has seen or put off; null before Saga started recording it. */
@@ -99,9 +103,11 @@ export const DEFAULT_PREFS: PrefValues = {
   miniOnTop: true,
   keyMidiRelated: false,
   autoUpdate: true,
+  foldCopies: true,
   bpmFixed: false,
   renamePattern: null,
   renamePresets: [],
+  moveFolders: [],
   listColumns: null,
   lastSeenVersion: null,
   recordSource: null,

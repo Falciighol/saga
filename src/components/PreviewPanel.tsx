@@ -1,4 +1,4 @@
-import { Download, FolderPlus, FolderSearch, HardDrive, ListEnd, Plus, Repeat, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react'
+import { Download, FolderPlus, FolderSearch, HardDrive, ListEnd, Plus, Repeat, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useElementSize, useElementWidth } from '../hooks/useElementSize'
 import { useMidiClip } from '../hooks/useMidiClip'
@@ -6,12 +6,14 @@ import { usePalette } from '../hooks/useTheme'
 import {
   askProjectKey,
   collectionSubmenu,
+  copiesText,
   findSimilar,
   keySubmenu,
   NOT_FOR_MIDI,
   openEditor,
   reveal,
   setPlayNext,
+  showCopies,
   tempoSubmenu,
   toggleLoop
 } from '../lib/actions'
@@ -35,7 +37,6 @@ import { useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
 import { openMenuBelow, type MenuItem } from './Menu'
 import { DawButton, KitButton, MidiSound, NoteView } from './NoteView'
-import { Popover } from './Popover'
 import {
   Button,
   card,
@@ -480,49 +481,6 @@ function TempoReadout({ row, processing }: { row: SampleRow; processing: Process
   )
 }
 
-/** The preview volume: a slider when the panel has room, a button that opens one above it when it doesn't. */
-function VolumeControl() {
-  const volume = usePrefs((s) => s.volume)
-  const slider = (className: string) => (
-    <input
-      type="range"
-      min={0}
-      max={1}
-      step={0.01}
-      value={volume}
-      aria-label="Preview volume"
-      onChange={(e) => {
-        const v = Number(e.target.value)
-        usePrefs.getState().set({ volume: v })
-        void api.setVolume(v)
-      }}
-      className={className}
-    />
-  )
-  return (
-    <>
-      <label className="flex items-center gap-2 text-text3 @max-[1100px]/preview:hidden" title="Preview volume">
-        <Volume2 size={16} strokeWidth={1.75} aria-hidden="true" />
-        {slider('w-20')}
-      </label>
-      <div className="hidden @max-[1100px]/preview:block">
-        <Popover
-          side="above"
-          align="right"
-          className="flex items-center px-3 py-2.5"
-          trigger={({ open, toggle }) => (
-            <IconButton label="Preview volume" active={open} aria-expanded={open} onClick={toggle}>
-              <Volume2 strokeWidth={1.75} />
-            </IconButton>
-          )}
-        >
-          {() => slider('w-32')}
-        </Popover>
-      </div>
-    </>
-  )
-}
-
 /**
  * How many tags fit beside the file name at a panel width. Everything else in the panel steps down
  * with container queries on `/preview`; tags need a count for their "+N" button, so they use the measured width.
@@ -656,6 +614,20 @@ function PreviewBody({
               </Pill>
             )}
             <span className="min-w-[6ch] truncate">{segments.length ? segments.join('  ›  ') : row.pack}</span>
+            {row.copies > 0 && (
+              <Button
+                variant="link"
+                size="sm"
+                aria-haspopup="menu"
+                title={`${copiesText(row)} with exactly the same audio. Click to see where they are.`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  void showCopies(row, { x: r.left, y: r.bottom + 4 }, e.currentTarget.matches(':focus-visible'))
+                }}
+              >
+                {copiesText(row)}
+              </Button>
+            )}
             <span className="min-w-0 truncate font-mono">
               {meta.map((m, i) => (
                 <span key={i} className={cx(m.detail && '@max-[980px]/preview:hidden')}>
@@ -733,9 +705,8 @@ function PreviewBody({
         <BigWaveform row={row} processing={processing} state={state} ruler={!short} />
       )}
 
-      {/* Steps down as the panel narrows: the volume slider becomes a button below 1100px, the section labels and
-          the speed go below 1000px, and below 820px tempo, pitch and key move to a line of their own, where the
-          labels fit again until 560px. */}
+      {/* Steps down as the panel narrows: the section labels and the speed go below 1000px, and below 820px tempo,
+          pitch and key move to a line of their own, where the labels fit again until 560px. */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2.5">
         <div className="flex items-center gap-3">
           <PlayButton
@@ -825,7 +796,6 @@ function PreviewBody({
           >
             <MetronomeIcon />
           </IconButton>
-          <VolumeControl />
         </div>
       </div>
     </>

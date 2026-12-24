@@ -8,6 +8,26 @@ export interface SourceInfo {
   count: number
   /** Subfolders left out of the library, relative to `path` and `/`-separated. */
   excluded: string[]
+  /** How many of its samples were left out one by one. */
+  excludedSamples: number
+}
+
+/** What moving samples' files to the Trash would take with it, for the dialog that asks. */
+export interface RemovalInfo {
+  /** Files that would go. The other counts are of these. */
+  files: number
+  bytes: number
+  favorites: number
+  inCollections: number
+  /** Samples on drives that aren't connected. Their files stay where they are. */
+  offline: number
+}
+
+/** Mirrors `TrashResult` in src-tauri/src/removal.rs. */
+export interface TrashResult {
+  trashed: number
+  /** Names of the samples whose files the Trash wouldn't take. They're back in the library. */
+  failed: string[]
 }
 
 /** A folder inside one that's about to be added. */
@@ -74,6 +94,8 @@ export interface SampleRow {
   created: number | null
   /** When Saga first indexed it, in seconds since 1970. */
   added: number
+  /** Other samples in the library with exactly the same audio. */
+  copies: number
   /** MIDI files: length in beats (whole bars), or null. */
   beats: number | null
   /** MIDI files: beats in a bar, from the time signature. */
@@ -192,6 +214,133 @@ export interface FileDates {
   modified: number | null
 }
 
+/** A folder of the library: a library folder, and the folder inside it (`/`-separated, empty for the library folder itself). */
+export interface Place {
+  sourceId: number
+  dir: string
+}
+
+/** Folders with some of the same sounds in them, for the Duplicates view. One folder alone has them more than once itself. This and
+ *  the types after it, down to `KeptCopies`, mirror the ones in model.rs. */
+export interface CopySet {
+  folders: CopyFolder[]
+  sounds: CopiedSound[]
+}
+
+/** One of the folders of a `CopySet`, and what would help choose between them. */
+export interface CopyFolder {
+  sourceId: number
+  dir: string
+  /** All the samples in it, copies or not. */
+  files: number
+  /** How many of the set's copies are in it. The next two are of these. */
+  copies: number
+  favorites: number
+  inCollections: number
+  /** Whether its drive is connected. */
+  online: boolean
+}
+
+/** A sound that's in the library more than once. */
+export interface CopiedSound {
+  /** The name of its first copy. */
+  name: string
+  /** The one that would stand for them first. */
+  copies: CopyIn[]
+}
+
+/** A copy, and which folder of the set it's in. */
+export interface CopyIn {
+  id: number
+  folder: number
+}
+
+/** The copy of a sound to keep, and the ones to take out of the library. */
+export interface KeepCopy {
+  keep: number
+  gone: number[]
+}
+
+/** What came of keeping one copy of each sound. Undo needs it back. */
+export interface KeptCopies {
+  /** The copies that left. */
+  gone: number[]
+  /** How many stayed because taking them away wouldn't have been safe. */
+  stayed: number
+  /** What the kept ones took over from them. */
+  given: Given[]
+}
+
+/** What a kept copy took over from the ones that left: only what it didn't have itself. */
+export interface Given {
+  id: number
+  favorite: boolean
+  tags: string[]
+  collections: number[]
+  /** Set by hand (0 for "no tempo"), and what the sample had before. */
+  tempo: { set: number; before: number | null; beforeSource: number } | null
+  /** Set by hand (-1 for "no key"), and what the sample had before. */
+  key: { pc: number; mode: number | null; beforePc: number | null; beforeMode: number | null; beforeSource: number } | null
+  /** Drum sounds it plays in MIDI previews now, and the copy that played each before. */
+  drums: { role: DrumRole; from: number }[]
+}
+
+/** Which of some samples have a copy (exactly the same audio) that isn't one of them. Mirrors `CopiesLeft` in model.rs. */
+export interface CopiesLeft {
+  /** How many of the samples have one. */
+  samples: number
+  /** The folder all those copies are in; null when they're in several. */
+  place: Place | null
+}
+
+/** A library folder samples' files could move to. */
+export interface MoveTarget {
+  sourceId: number
+  name: string
+  /** The folders inside it, in a file manager's order, each one after the folder it's in. */
+  dirs: string[]
+  /** Why none of the samples can move there; null when they can. */
+  unavailable: string | null
+}
+
+/** What a move would do to one sample's file. */
+export interface PlannedMove {
+  id: number
+  /** Its name now, and the one it would get (without the extension). */
+  from: string
+  to: string
+  ext: string
+  /** Why it would stay where it is; null when it would move. */
+  problem: string | null
+  /** Its name is taken in the new folder, so it only moves with a number after it. */
+  taken: boolean
+  /** It's in that folder already. */
+  here: boolean
+}
+
+/** Where a sample's file goes, and its name there (without the extension). */
+export interface MoveRequest extends Place {
+  id: number
+  name: string
+}
+
+export interface MoveOutcome {
+  id: number
+  /** Where it was and what it was called, to undo with. */
+  sourceId: number
+  dir: string
+  name: string
+  /** Why it didn't move; null when it did. */
+  error: string | null
+}
+
+export interface MoveResult {
+  /** One per file, in the order they were asked for. */
+  outcomes: MoveOutcome[]
+  /** The new folder, if it was made, so Undo can take it away again. Its name is the way the drive spells it. */
+  madeFolder: Place | null
+}
+
 export interface RenameOutcome {
   id: number
   /** The name before, to undo with. */
@@ -238,6 +387,8 @@ export interface Filters {
   sourceId?: number | null
   dir?: string | null
   recent?: 'added' | 'played' | null
+  /** Lists samples with exactly the same audio once. */
+  foldCopies?: boolean
 }
 
 /** "fit": how well each sample's notes fit the key filter's scale, best first (see `scaleFit`). */
@@ -254,6 +405,8 @@ export interface QueryRequest {
 
 export interface QueryResult {
   total: number
+  /** Matches left out because a copy of them is listed (with `foldCopies`). */
+  folded: number
   offset: number
   rows: SampleRow[]
 }
@@ -286,6 +439,8 @@ export interface LibraryStats {
   played: number
   /** MIDI files, which the other counts leave out. */
   midi: number
+  /** Samples whose audio is in the library already, in another file: every copy of a sound but one. */
+  copies: number
 }
 
 export interface Collection {

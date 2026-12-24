@@ -1,7 +1,7 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { openLink, reveal, setMidiVoice, setPlayNext } from '../lib/actions'
+import { count, openLink, reveal, setFoldCopies, setMidiVoice, setPlayNext } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from '../lib/fonts'
 import { fmtBytes, fmtCount } from '../lib/format'
@@ -396,16 +396,19 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
       [['Space'], 'Play or pause'],
       [['Enter'], 'Play from the start'],
       [['←'], 'Back to the start'],
+      [['X', `${modKey} Enter`], "Pick or unpick the sample you're hearing"],
       [['F'], 'Favorite'],
       [['L'], 'Toggle looping'],
       [['⌫'], 'Remove from the open collection'],
+      [[`${modKey} ⇧ M`], 'Move the picked samples, or the selected one, to another folder'],
+      [[`${modKey} ⌫`], 'Move the picked samples, or the selected one, to the Trash'],
       [[`${modKey} K`, '/'], 'Search'],
       [[`${modKey} ⇧ F`], 'Open filters'],
-      [['Esc'], 'Clear the selection or search, close the editor, or stop'],
-      [[`${modKey} A`], 'Select all results'],
-      [[`${modKey} R`], 'Rename the selected samples'],
+      [['Esc'], 'Clear the picks or search, close the editor, or stop'],
+      [[`${modKey} A`], 'Pick all results'],
+      [[`${modKey} R`], 'Rename the picked samples, or the selected one'],
       [[`${modKey} ⇧ R`], revealLabel()],
-      [[`${modKey} / ⇧ click`], 'Select several samples'],
+      [[`${modKey} / ⇧ click`], 'Pick several samples'],
       [[`${altKey} click`], "On a folder's arrow: close every folder inside too"],
       [[`${modKey} ,`], 'Settings'],
       [[`${modKey} + −`], 'Interface bigger / smaller'],
@@ -431,6 +434,7 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
     keys: [
       [['M'], 'Sound map or list'],
       [['↑ ↓'], 'On the map: walk the similar sounds'],
+      [['↑ ↓'], 'In Duplicates: go from sound to sound'],
       [['G'], 'Find similar sounds'],
       [['H'], 'The Lab'],
       [['C'], 'The Slicer']
@@ -702,7 +706,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                       </Button>
                     </div>
                   ))}
-                  {s.excluded.length > 0 && <div className="h-1.5" />}
+                  {s.excludedSamples > 0 && (
+                    <div className="flex h-8 items-center gap-3 pr-4 pl-[43px]">
+                      <span className="shrink-0 text-small text-text3">Excluded</span>
+                      <span className="min-w-0 flex-1 truncate text-small text-text2">{count(s.excludedSamples, 'sample')}</span>
+                      <Button variant="subtle" size="sm" onClick={() => useUi.getState().openExcluded(s.id)}>
+                        Include…
+                      </Button>
+                    </div>
+                  )}
+                  {(s.excluded.length > 0 || s.excludedSamples > 0) && <div className="h-1.5" />}
                 </div>
               ))}
             </div>
@@ -711,6 +724,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               exclude button, or right-click the folder in the sidebar.
             </p>
             <ExcludedNames />
+            <div className="mt-1.5">
+              <Row
+                label="Show copies as one"
+                hint="Samples with exactly the same audio share a row, marked with how many there are. Your files stay where they are."
+              >
+                <Switch checked={prefs.foldCopies} onChange={setFoldCopies} />
+              </Row>
+            </div>
           </section>
 
           <SavedSoundsSection />

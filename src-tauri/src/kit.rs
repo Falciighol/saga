@@ -43,8 +43,21 @@ fn source(role: DrumRole) -> (&'static str, &'static [&'static str], Vec<&'stati
     }
 }
 
-fn picks(db: &Db) -> BTreeMap<DrumRole, i64> {
-    db.get_setting(MIDI_KIT_SETTING).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+/// The one-shots picked by hand: drum sound → sample id.
+pub type Picks = BTreeMap<DrumRole, i64>;
+
+/// Picks as `MIDI_KIT_SETTING` holds them.
+pub fn read_picks(setting: Option<String>) -> Picks {
+    setting.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+/// What to store for these picks: nothing when there are none.
+pub fn write_picks(picks: &Picks) -> Result<Option<String>, serde_json::Error> {
+    (!picks.is_empty()).then(|| serde_json::to_string(picks)).transpose()
+}
+
+fn picks(db: &Db) -> Picks {
+    read_picks(db.get_setting(MIDI_KIT_SETTING))
 }
 
 fn candidates(db: &Db, role: DrumRole, limit: usize) -> Result<Vec<KitSample>, String> {
@@ -53,7 +66,7 @@ fn candidates(db: &Db, role: DrumRole, limit: usize) -> Result<Vec<KitSample>, S
 }
 
 /// The sample a drum sound plays and whether it was picked by hand.
-fn chosen(db: &Db, picks: &BTreeMap<DrumRole, i64>, role: DrumRole, fallback: Option<&KitSample>) -> Result<(Option<KitSample>, bool), String> {
+fn chosen(db: &Db, picks: &Picks, role: DrumRole, fallback: Option<&KitSample>) -> Result<(Option<KitSample>, bool), String> {
     if let Some(id) = picks.get(&role) {
         // A pick whose file has gone (or whose drive is unplugged) falls back to the usual choice.
         if let Some(s) = db.kit_sample(*id).map_err(|e| e.to_string())? {
@@ -96,6 +109,6 @@ pub fn pick(db: &Db, role: DrumRole, id: Option<i64>) -> Result<(), String> {
         Some(id) => picks.insert(role, id),
         None => picks.remove(&role),
     };
-    let value = serde_json::to_string(&picks).map_err(|e| e.to_string())?;
-    db.set_setting(MIDI_KIT_SETTING, (!picks.is_empty()).then_some(value.as_str())).map_err(|e| e.to_string())
+    let value = write_picks(&picks).map_err(|e| e.to_string())?;
+    db.set_setting(MIDI_KIT_SETTING, value.as_deref()).map_err(|e| e.to_string())
 }

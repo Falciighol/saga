@@ -6,18 +6,29 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { heardTime, keptSpans, sourceTime, spansLength, type Cut } from '../lib/cuts'
 import { camelot, compatibleKeys, keyName } from '../lib/keys'
 import { fittingKeys, scaleFit, scaleNotes } from '../lib/theory'
+import { samePlace } from '../lib/folders'
+import { nameProblem } from '../lib/rename'
 import { groupOf } from '../lib/soundmap'
 import type { PlayedPattern } from '../lib/api'
 import type {
   Collection,
+  CopySet,
   DrumRole,
   Facets,
   Filters,
+  Given,
+  KeepCopy,
+  KeptCopies,
   KeyChange,
   ClockStatus,
   MidiClock,
   MidiOutput,
+  MoveOutcome,
+  MoveRequest,
+  MoveTarget,
   PitchProfile,
+  Place,
+  PlannedMove,
   QueryRequest,
   SampleRow,
   SourceInfo,
@@ -92,9 +103,9 @@ function b64(a: Uint8Array) {
 }
 
 const SOURCES: SourceInfo[] = [
-  { id: 1, path: '/Volumes/Samples/Sample Packs', name: 'Sample Packs', online: true, count: 0, excluded: [] },
-  { id: 2, path: '/Users/me/Splice/sounds', name: 'Splice', online: true, count: 0, excluded: [] },
-  { id: 3, path: '/Users/me/Music/Recordings', name: 'Recordings', online: true, count: 0, excluded: [] }
+  { id: 1, path: '/Volumes/Samples/Sample Packs', name: 'Sample Packs', online: true, count: 0, excluded: [], excludedSamples: 0 },
+  { id: 2, path: '/Users/me/Splice/sounds', name: 'Splice', online: true, count: 0, excluded: [], excludedSamples: 0 },
+  { id: 3, path: '/Users/me/Music/Recordings', name: 'Recordings', online: true, count: 0, excluded: [], excludedSamples: 0 }
 ]
 
 const PACKS = [
@@ -200,6 +211,7 @@ function build(): SampleRow[] {
           playCount: 0,
           // From the id, not the random stream, so adding dates didn't change the rest of the mock.
           ...mockDates(id - 1),
+          copies: 0,
           beats: null,
           barBeats: null,
           roll: null
@@ -212,7 +224,124 @@ function build(): SampleRow[] {
 
 const AUDIO_ROWS = build()
 const MIDI = buildMidi(AUDIO_ROWS.length + 1, mockDates)
-const ALL_ROWS = [...AUDIO_ROWS, ...MIDI.rows]
+/** Which sound a sample is, for samples that are a copy of another: the first one's id. */
+const COPY_OF = new Map<number, number>()
+const ALL_ROWS = [...AUDIO_ROWS, ...MIDI.rows, ...buildCopies(AUDIO_ROWS.length + MIDI.rows.length + 1)]
+
+/** The same audio in other places: a folder of favorites copied out of some packs, packs that have a sound twice, and one sound in
+ *  three folders. */
+function buildCopies(id: number): SampleRow[] {
+  const from = (pack: string, category: string, n: number) =>
+    AUDIO_ROWS.filter((r) => r.pack === pack && r.category === category).slice(0, n)
+  const copy = (r: SampleRow, sourceId: number, dir: string, name = r.name): SampleRow => {
+    COPY_OF.set(id, r.id)
+    const path = [SOURCES.find((s) => s.id === sourceId)!.path, dir, `${name}.${r.ext}`].filter(Boolean).join('/')
+    return {
+      ...r,
+      id: id++,
+      sourceId,
+      dir,
+      pack: dir.split('/')[0] || SOURCES.find((s) => s.id === sourceId)!.name,
+      name,
+      path,
+      favorite: false,
+      playCount: 0,
+      created: r.created! + DAY
+    }
+  }
+  const kicks = from('Dusty Tape Drums Vol.2', 'Kick', 5)
+  return [
+    ...kicks.map((r) => copy(r, 2, 'Best of/Kicks')),
+    ...from('Warehouse Techno Tools', 'Drums', 3).map((r) => copy(r, 2, 'Best of/Loops')),
+    copy(kicks[0], 1, 'Dusty Tape Drums Vol.2/One Shots', 'DT2_Kick_Best'),
+    ...from('Nightdrive Synthwave', 'Drums', 1).map((r) => copy(r, 2, 'Best of/Loops')),
+    ...from('Vocal Chops Amber', 'Vocal', 2).map((r) => copy(r, r.sourceId, r.dir, `${r.name} copy`)),
+    ...from('Lo-Fi Keys & Textures', 'Pad', 1).flatMap((r) => [copy(r, 1, 'Textures'), copy(r, 3, '')])
+  ]
+}
+
+const soundOf = (r: SampleRow) => COPY_OF.get(r.id) ?? r.id
+
+/** Mirrors `COPY_ORDER` in db.rs: which copy stands for the others. */
+function copyOrder(a: SampleRow, b: SampleRow): number {
+  const marked = (r: SampleRow) =>
+    r.favorite ||
+    r.userTags.length > 0 ||
+    r.bpmSource === 'user' ||
+    r.keySource === 'user' ||
+    [...members.values()].some((m) => m.has(r.id))
+  return Number(b.online) - Number(a.online) || Number(marked(b)) - Number(marked(a)) || a.created! - b.created! || a.id - b.id
+}
+
+/** Stands in for `fold_copies` in db.rs: of the matches with the same audio, only the best one. */
+function fold(rows: SampleRow[], f: Filters): SampleRow[] {
+  if (!f.foldCopies) return rows
+  const best = new Map<number, SampleRow>()
+  for (const r of rows) {
+    const other = best.get(soundOf(r))
+    if (!other || copyOrder(r, other) < 0) best.set(soundOf(r), r)
+  }
+  return rows.filter((r) => best.get(soundOf(r)) === r)
+}
+
+/** Stands in for `by_folder` in copies.rs, without putting the same folders of two packs together: copies by the folders they're in. */
+function copySets(): CopySet[] {
+  const sounds = new Map<number, SampleRow[]>()
+  for (const r of ROWS) if (r.copies) sounds.set(soundOf(r), [...(sounds.get(soundOf(r)) ?? []), r])
+  const sets = new Map<string, CopySet>()
+  const collected = new Set([...members.values()].flatMap((m) => [...m]))
+  for (const copies of sounds.values()) {
+    copies.sort(copyOrder)
+    const places = [...new Map(copies.map((r) => [`${r.sourceId}:${r.dir}`, r])).entries()].sort(
+      ([, a], [, b]) => a.dir.localeCompare(b.dir) || a.sourceId - b.sourceId
+    )
+    const key = places.map(([k]) => k).join('|')
+    const set = sets.get(key) ?? {
+      folders: places.map(([, { sourceId, dir, online }]) => ({
+        sourceId,
+        dir,
+        files: ROWS.filter((r) => r.sourceId === sourceId && r.kind !== 'midi' && (!dir || r.dir === dir || r.dir.startsWith(`${dir}/`)))
+          .length,
+        copies: 0,
+        favorites: 0,
+        inCollections: 0,
+        online
+      })),
+      sounds: []
+    }
+    const placed = copies.map((r) => ({ id: r.id, folder: places.findIndex(([k]) => k === `${r.sourceId}:${r.dir}`) }))
+    copies.forEach((r, i) => {
+      const f = set.folders[placed[i].folder]
+      f.copies++
+      f.favorites += Number(r.favorite)
+      f.inCollections += Number(collected.has(r.id))
+    })
+    set.sounds.push({ name: copies[0].name, copies: placed })
+    sets.set(key, set)
+  }
+  for (const s of sets.values()) s.sounds.sort((a, b) => a.name.localeCompare(b.name))
+  return [...sets.values()].sort((a, b) => b.sounds.length - a.sounds.length)
+}
+
+/** Stands in for `hand_over` in db.rs: gives a kept copy what the ones that go were marked with. */
+function handOver(keep: SampleRow, gone: SampleRow[]): Given {
+  const favorite = !keep.favorite && gone.some((r) => r.favorite)
+  const tags = [...new Set(gone.flatMap((r) => r.userTags))].filter((t) => !keep.userTags.includes(t))
+  const collections = [...members].filter(([, m]) => !m.has(keep.id) && gone.some((r) => m.has(r.id))).map(([id]) => id)
+  if (favorite) keep.favorite = true
+  keep.userTags = [...keep.userTags, ...tags]
+  for (const id of collections) members.get(id)!.add(keep.id)
+  const drums = [...kitPicks].filter(([, id]) => gone.some((r) => r.id === id)).map(([role, from]) => ({ role, from }))
+  for (const d of drums) kitPicks.set(d.role, keep.id)
+  return { id: keep.id, favorite, tags, collections, tempo: null, key: null, drums }
+}
+
+/** The samples the filters match, each sound once if they say so. */
+const matching = (f: Filters, omit?: string) =>
+  fold(
+    ROWS.filter((r) => matches(r, f, omit)),
+    f
+  )
 /** Drum sounds picked by hand for MIDI previews. */
 const kitPicks = new Map<DrumRole, number>()
 /** MIDI out, as Settings left it. Mirrors the default of `MidiOutput` in midi_out.rs. */
@@ -230,8 +359,11 @@ function hearClock(status: ClockStatus) {
   clockStatus = status
   void emit('daw-clock', status)
 }
-/** Everything in the library: all rows but the ones in excluded folders or removed sources. */
+/** Everything in the library: all rows but the ones in excluded folders or removed sources, or left out one by one. */
 let ROWS = ALL_ROWS
+/** Samples left out one by one, and ones waiting to go to the Trash. */
+const excludedIds = new Set<number>()
+const heldIds = new Set<number>()
 
 /** Folder names left out everywhere, like the real setting. */
 let excludedNames: string[] = []
@@ -241,20 +373,125 @@ function nameExcluded(seg: string): boolean {
 }
 
 function applyExclusions() {
+  fillRows()
+  void emit('library-changed')
+}
+
+function fillRows() {
   ROWS = ALL_ROWS.filter((r) => {
     const src = SOURCES.find((s) => s.id === r.sourceId)
     return (
       src != null &&
+      !excludedIds.has(r.id) &&
+      !heldIds.has(r.id) &&
       !src.excluded.some((dir) => r.dir === dir || r.dir.startsWith(`${dir}/`)) &&
       !r.dir.split('/').some((seg) => seg && nameExcluded(seg))
     )
   })
-  void emit('library-changed')
+  const sounds = new Map<number, number>()
+  for (const r of ROWS) sounds.set(soundOf(r), (sounds.get(soundOf(r)) ?? 0) + 1)
+  for (const r of ROWS) r.copies = sounds.get(soundOf(r))! - 1
 }
 
-/** A sample in the library, or an unsaved take. */
+fillRows()
+
+/** A sample Saga knows, in the library or left out of it, or an unsaved take. */
 function rowById(id: number): SampleRow | undefined {
-  return ROWS.find((r) => r.id === id) ?? TAKES.find((r) => r.id === id)
+  return ALL_ROWS.find((r) => r.id === id) ?? TAKES.find((r) => r.id === id)
+}
+
+/** Folders made by moving files into them. They're listed while they're empty too, like the ones on a drive. */
+let madeFolders: Place[] = [
+  { sourceId: 1, dir: 'Empty folder' },
+  { sourceId: 2, dir: 'Keepers' }
+]
+
+const driveOf = (path: string) => /^\/Volumes\/[^/]+/.exec(path)?.[0] ?? '/'
+
+/** Stands in for `relocate::targets`: the folders with samples, the ones around them, and empty ones. */
+function mockMoveTargets(ids: number[]): MoveTarget[] {
+  const drives = new Set(ALL_ROWS.filter((r) => ids.includes(r.id) && r.online).map((r) => driveOf(r.path)))
+  const order = (a: string, b: string) => {
+    const [x, y] = [a.split('/'), b.split('/')]
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+      const c = x[i].localeCompare(y[i], undefined, { numeric: true, sensitivity: 'base' })
+      if (c) return c
+    }
+    return x.length - y.length
+  }
+  return SOURCES.map((s) => {
+    const unavailable = !s.online ? 'Not connected' : drives.has(driveOf(s.path)) ? null : 'On another drive'
+    const dirs = new Set<string>()
+    for (const dir of [
+      ...ROWS.filter((r) => r.sourceId === s.id).map((r) => r.dir),
+      ...madeFolders.filter((f) => f.sourceId === s.id).map((f) => f.dir)
+    ])
+      dir.split('/').forEach((_, i, segs) => dir && dirs.add(segs.slice(0, i + 1).join('/')))
+    return { sourceId: s.id, name: s.name, dirs: unavailable ? [] : [...dirs].sort(order), unavailable }
+  })
+}
+
+/** Stands in for `relocate::plan`. */
+function mockPlanMove(ids: number[], to: Place, newFolder: string | null, number: boolean): PlannedMove[] {
+  const src = SOURCES.find((s) => s.id === to.sourceId)!
+  const dir = newFolder == null ? to.dir : [to.dir, newFolder].filter(Boolean).join('/')
+  if (newFolder != null) {
+    const problem = nameProblem(newFolder)
+    if (problem) throw problem
+    if (mockMoveTargets(ids).some((t) => t.sourceId === to.sourceId && t.dirs.some((d) => d.toLowerCase() === dir.toLowerCase())))
+      throw `There's already a folder called ${newFolder} here`
+  }
+  const names = new Set(ALL_ROWS.filter((r) => r.sourceId === to.sourceId && r.dir === dir).map((r) => `${r.name}.${r.ext}`.toLowerCase()))
+  const claimed = new Set<string>()
+  return ids.flatMap((id) => {
+    const r = ALL_ROWS.find((x) => x.id === id)
+    if (!r) return []
+    const plan: PlannedMove = { id, from: r.name, to: r.name, ext: r.ext, problem: null, taken: false, here: false }
+    if (r.sourceId === to.sourceId && r.dir === dir) return [{ ...plan, here: true }]
+    if (!r.online) return [{ ...plan, problem: "Its drive isn't connected" }]
+    if (driveOf(r.path) !== driveOf(src.path)) return [{ ...plan, problem: "It's on another drive" }]
+    const file = (name: string) => `${name}.${r.ext}`.toLowerCase()
+    const free = (name: string) => !names.has(file(name)) && !claimed.has(file(name))
+    if (!free(r.name)) {
+      plan.taken = true
+      if (number) for (let n = 2; !free(plan.to); n++) plan.to = `${r.name} ${n}`
+      else
+        plan.problem = claimed.has(file(r.name))
+          ? "Another file you're moving has the same name"
+          : 'That folder already has a file with this name'
+    }
+    if (!plan.problem) claimed.add(file(plan.to))
+    return [plan]
+  })
+}
+
+/** Stands in for `relocate::run`. A file with "Locked" in its name can't move. */
+function mockMove(moves: MoveRequest[]): MoveOutcome[] {
+  const outcomes = moves.map((m): MoveOutcome => {
+    const r = ALL_ROWS.find((x) => x.id === m.id)
+    if (!r) return { ...m, error: 'No longer in the library' }
+    const was = { id: r.id, sourceId: r.sourceId, dir: r.dir, name: r.name }
+    if (r.name.includes('Locked')) return { ...was, error: 'Operation not permitted' }
+    const src = SOURCES.find((s) => s.id === m.sourceId)!
+    Object.assign(r, { sourceId: m.sourceId, dir: m.dir, pack: m.dir.split('/')[0] || src.name, name: m.name })
+    r.path = [src.path, m.dir, `${m.name}.${r.ext}`].filter(Boolean).join('/')
+    return { ...was, error: null }
+  })
+  applyExclusions()
+  return outcomes
+}
+
+/** Takes these samples out of a set, or puts them in, and lists the library again. The real commands don't send `library-changed`. */
+function mark(set: Set<number>, ids: number[], on: boolean) {
+  for (const id of ids)
+    if (on) set.add(id)
+    else set.delete(id)
+  fillRows()
+}
+
+/** About what a file this long takes up. */
+function mockBytes(r: SampleRow): number {
+  return r.kind === 'midi' ? 2_000 : Math.round((r.duration ?? 0) * (r.sampleRate ?? 44_100) * (r.channels ?? 2) * ((r.bitDepth ?? 24) / 8))
 }
 
 /** Tempo and key as found, to go back to after setting them by hand. */
@@ -340,7 +577,7 @@ function gauss(r: () => number) {
 function position(row: SampleRow, aspect: string): [number, number] {
   const g = groupOf(row.category)
   const [cx, cy] = CENTERS[(ORDER[aspect] ?? ORDER.timbre)[g]]
-  const r = rng(row.id * 31 + aspect.length)
+  const r = rng(soundOf(row) * 31 + aspect.length)
   return [Math.min(1, Math.max(0, cx + gauss(r) * 0.055)), Math.min(1, Math.max(0, cy + gauss(r) * 0.05))]
 }
 
@@ -358,9 +595,11 @@ function similarTo(
       const [px, py] = point(a)
       return sum + Math.hypot(x - px, y - py)
     }, 0) / aspects.length
-  return ROWS.filter(
-    (r) => r.id !== skip && r.kind !== 'midi' && (!kind || r.kind === kind) && (sourceId == null || r.sourceId === sourceId)
+  const own = COPY_OF.get(skip ?? 0) ?? skip
+  const others = ROWS.filter(
+    (r) => soundOf(r) !== own && r.kind !== 'midi' && (!kind || r.kind === kind) && (sourceId == null || r.sourceId === sourceId)
   )
+  return fold(others, { foldCopies: true })
     .map((row) => ({ row, d: dist(row) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 40)
@@ -531,7 +770,8 @@ function matches(r: SampleRow, f: Filters, omit?: string): boolean {
 }
 
 function query(req: QueryRequest) {
-  let rows = ROWS.filter((r) => matches(r, req.filters))
+  let rows = matching(req.filters)
+  const folded = ROWS.filter((r) => matches(r, req.filters)).length - rows.length
   const dir = req.desc ? -1 : 1
   const by = (k: (r: SampleRow) => number | string | null) =>
     rows.sort((a, b) => {
@@ -556,17 +796,17 @@ function query(req: QueryRequest) {
       .sort((a, b) => a[0] - b[0])
       .map((x) => x[1])
   // Copies, like rows that come over IPC: the UI tells changes apart by identity.
-  return { total: rows.length, offset: req.offset, rows: rows.slice(req.offset, req.offset + req.limit).map((r) => ({ ...r })) }
+  return { total: rows.length, folded, offset: req.offset, rows: rows.slice(req.offset, req.offset + req.limit).map((r) => ({ ...r })) }
 }
 
 function facets(f: Filters): Facets {
-  const all = ROWS.filter((r) => matches(r, f))
-  const noKind = ROWS.filter((r) => matches(r, f, 'kind'))
-  const noCat = ROWS.filter((r) => matches(r, f, 'cat'))
+  const all = matching(f)
+  const noKind = matching(f, 'kind')
+  const noCat = matching(f, 'cat')
   const cats = new Map<string, number>()
   for (const r of noCat) cats.set(r.category!, (cats.get(r.category!) ?? 0) + 1)
   const bpmHist = new Array(BPM_HIST_BINS).fill(0)
-  for (const r of ROWS.filter((r) => matches(r, f, 'bpm'))) {
+  for (const r of matching(f, 'bpm')) {
     if (r.bpm == null) continue
     const b = Math.floor((r.bpm - BPM_HIST_MIN) / BPM_HIST_STEP)
     if (b >= 0 && b < BPM_HIST_BINS) bpmHist[b]++
@@ -574,12 +814,12 @@ function facets(f: Filters): Facets {
   const durHist = new Array(DUR_HIST_BINS).fill(0)
   const lo = Math.log(DUR_HIST_MIN)
   const hi = Math.log(DUR_HIST_MAX)
-  for (const r of ROWS.filter((r) => matches(r, f, 'dur'))) {
+  for (const r of matching(f, 'dur')) {
     const x = Math.floor(((Math.log(r.duration!) - lo) / (hi - lo)) * DUR_HIST_BINS)
     durHist[Math.max(0, Math.min(DUR_HIST_BINS - 1, x))]++
   }
   const keys = new Array(24).fill(0)
-  for (const r of ROWS.filter((r) => matches(r, f, 'key'))) if (r.keyMode === 0 || r.keyMode === 1) keys[r.keyPc! * 2 + r.keyMode]++
+  for (const r of matching(f, 'key')) if (r.keyMode === 0 || r.keyMode === 1) keys[r.keyPc! * 2 + r.keyMode]++
   const tags = new Map<string, number>()
   for (const r of all) for (const t of r.tags) tags.set(t, (tags.get(t) ?? 0) + 1)
   return {
@@ -799,7 +1039,11 @@ export function installMockBackend() {
       if (recorded !== undefined) return recorded
       switch (cmd) {
         case 'list_sources':
-          return SOURCES.map((s) => ({ ...s, count: ROWS.filter((r) => r.sourceId === s.id).length }))
+          return SOURCES.map((s) => ({
+            ...s,
+            count: ROWS.filter((r) => r.sourceId === s.id).length,
+            excludedSamples: ALL_ROWS.filter((r) => r.sourceId === s.id && excludedIds.has(r.id)).length
+          }))
         case 'plugin:dialog|open':
           // Stands in for the folder picker, so adding folders can be tried in a browser.
           return (args.options as { directory?: boolean } | undefined)?.directory ? ['/Users/me/Music/Sample Stash'] : null
@@ -821,7 +1065,8 @@ export function installMockBackend() {
               name: path.split('/').pop() ?? path,
               online: true,
               count: 0,
-              excluded: [...(exclude[path] ?? [])].sort()
+              excluded: [...(exclude[path] ?? [])].sort(),
+              excludedSamples: 0
             })
             ids.push(id)
           }
@@ -871,9 +1116,16 @@ export function installMockBackend() {
           return (args.ids as number[]).flatMap((id) => [rowById(id)].filter((r): r is SampleRow => r != null).map((r) => ({ ...r })))
         case 'query_ids': {
           const filters = args.filters as Filters
-          if (!args.sort) return ROWS.filter((r) => matches(r, filters)).map((r) => r.id)
+          if (!args.sort) return matching(filters).map((r) => r.id)
           const req = { filters, sort: args.sort, desc: args.desc, seed: args.seed, offset: 0, limit: ROWS.length } as QueryRequest
           return query(req).rows.map((r) => r.id)
+        }
+        case 'shared_rows': {
+          const filters = args.filters as Filters
+          if (!filters.foldCopies) return []
+          const rows = new Map<number, SampleRow[]>()
+          for (const r of matching({ ...filters, foldCopies: false })) rows.set(soundOf(r), [...(rows.get(soundOf(r)) ?? []), r])
+          return [...rows.values()].filter((g) => g.length > 1).map((g) => g.sort(copyOrder).map((r) => r.id))
         }
         case 'set_sample_values': {
           const rows = (args.ids as number[]).map((id) => rowById(id)).filter((r): r is SampleRow => r != null)
@@ -902,6 +1154,21 @@ export function installMockBackend() {
             r.name = name
             return { id, from, to: name, error: null }
           })
+        case 'move_targets':
+          return mockMoveTargets(args.ids as number[])
+        case 'plan_move':
+          return mockPlanMove(args.ids as number[], args.to as Place, args.newFolder as string | null, args.number as boolean)
+        case 'move_samples': {
+          const made = args.newFolder as Place | null
+          if (made) madeFolders.push(made)
+          return { outcomes: mockMove(args.moves as MoveRequest[]), madeFolder: made }
+        }
+        case 'undo_move': {
+          const outcomes = mockMove(args.moves as MoveRequest[])
+          const made = args.made as Place | null
+          if (made) madeFolders = madeFolders.filter((f) => !samePlace(f, made))
+          return { outcomes, madeFolder: null }
+        }
         case 'pitch_profile': {
           const r = rowById(args.id as number)
           return r ? mockProfile(r) : null
@@ -916,7 +1183,8 @@ export function installMockBackend() {
             oneshots: audio.filter((r) => r.kind === 'oneshot').length,
             recentlyAdded: 24,
             played: audio.filter((r) => r.playCount > 0).length,
-            midi: ROWS.length - audio.length
+            midi: ROWS.length - audio.length,
+            copies: audio.length - new Set(audio.map(soundOf)).size
           }
         }
         case 'midi_clip': {
@@ -1041,7 +1309,10 @@ export function installMockBackend() {
           return r
         }
         case 'list_collections':
-          return collections.map((c) => ({ ...c, count: members.get(c.id)?.size ?? 0 }))
+          return collections.map((c) => ({
+            ...c,
+            count: [...(members.get(c.id) ?? [])].filter((id) => !excludedIds.has(id) && !heldIds.has(id)).length
+          }))
         case 'create_collection': {
           const id = collections.length + 1
           collections.push({ id, name: args.name as string, color: args.color as string, count: 0 })
@@ -1054,6 +1325,95 @@ export function installMockBackend() {
         case 'remove_from_collection':
           for (const id of args.ids as number[]) members.get(args.collectionId as number)?.delete(id)
           return null
+        case 'move_to_collection': {
+          const [from, to] = [members.get(args.from as number), members.get(args.to as number)]
+          const added = (args.ids as number[]).filter((id) => from !== to && !to?.has(id))
+          for (const id of added) to?.add(id)
+          if (from !== to) for (const id of args.ids as number[]) from?.delete(id)
+          return added
+        }
+        case 'exclude_samples':
+          mark(excludedIds, args.ids as number[], args.excluded as boolean)
+          return null
+        case 'excluded_samples':
+          return ALL_ROWS.filter((r) => r.sourceId === args.sourceId && excludedIds.has(r.id)).sort(
+            (a, b) => a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name)
+          )
+        case 'sample_copies': {
+          const r = rowById(args.id as number)
+          const copies = r ? ROWS.filter((x) => soundOf(x) === soundOf(r)).sort(copyOrder) : []
+          return copies.length > 1 ? copies.map((x) => ({ ...x })) : []
+        }
+        case 'copies_left': {
+          const ids = args.ids as number[]
+          const sounds = new Set(ids.flatMap((id) => [rowById(id)].filter((r) => r != null).map(soundOf)))
+          const left = ROWS.filter((r) => sounds.has(soundOf(r)) && !ids.includes(r.id))
+          const stay = new Set(left.map(soundOf))
+          const samples = ids.filter((id) => stay.has(COPY_OF.get(id) ?? id)).length
+          const place = left.length && left.every((r) => samePlace(r, left[0])) ? { sourceId: left[0].sourceId, dir: left[0].dir } : null
+          return { samples, place }
+        }
+        case 'list_copies':
+          return copySets()
+        case 'keep_copies': {
+          const kept: KeptCopies = { gone: [], stayed: 0, given: [] }
+          for (const c of args.choices as KeepCopy[]) {
+            const keep = rowById(c.keep)
+            const going = c.gone.flatMap((id) => rowById(id) ?? []).filter((r) => keep && (!args.trash || (r.online && keep.online)))
+            kept.stayed += c.gone.length - going.length
+            if (!keep || !going.length) continue
+            const given = handOver(keep, going)
+            if (given.favorite || given.tags.length || given.collections.length || given.drums.length) kept.given.push(given)
+            kept.gone.push(...going.map((r) => r.id))
+          }
+          mark(args.trash ? heldIds : excludedIds, kept.gone, true)
+          return kept
+        }
+        case 'undo_keep_copies': {
+          const kept = args.kept as KeptCopies
+          mark(args.trash ? heldIds : excludedIds, kept.gone, false)
+          for (const g of kept.given) {
+            const r = rowById(g.id)
+            if (!r) continue
+            if (g.favorite) r.favorite = false
+            r.userTags = r.userTags.filter((t) => !g.tags.includes(t))
+            for (const id of g.collections) members.get(id)?.delete(g.id)
+            for (const d of g.drums) if (kitPicks.get(d.role) === g.id) kitPicks.set(d.role, d.from)
+          }
+          return null
+        }
+        case 'removal_info': {
+          const rows = ROWS.filter((r) => (args.ids as number[]).includes(r.id))
+          const going = rows.filter((r) => r.online)
+          const collected = new Set([...members.values()].flatMap((m) => [...m]))
+          return {
+            files: going.length,
+            bytes: going.reduce((n, r) => n + mockBytes(r), 0),
+            favorites: going.filter((r) => r.favorite).length,
+            inCollections: going.filter((r) => collected.has(r.id)).length,
+            offline: rows.length - going.length
+          }
+        }
+        case 'hold_for_trash': {
+          const held = ROWS.filter((r) => r.online && (args.ids as number[]).includes(r.id)).map((r) => r.id)
+          mark(heldIds, held, true)
+          return held
+        }
+        case 'release_from_trash':
+          mark(heldIds, args.ids as number[], false)
+          return null
+        case 'trash_samples': {
+          // A file with "Locked" in its name is one the Trash won't take.
+          const held = ALL_ROWS.filter((r) => heldIds.has(r.id) && (args.ids as number[]).includes(r.id))
+          const failed = held.filter((r) => r.name.includes('Locked'))
+          for (const r of held) if (!failed.includes(r)) ALL_ROWS.splice(ALL_ROWS.indexOf(r), 1)
+          mark(
+            heldIds,
+            held.map((r) => r.id),
+            false
+          )
+          return { trashed: held.length - failed.length, failed: failed.map((r) => r.name) }
+        }
         case 'sample_collections':
           return [...members.entries()].filter(([, s]) => s.has(args.id as number)).map(([c]) => c)
         case 'play': {

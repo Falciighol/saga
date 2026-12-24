@@ -3,10 +3,12 @@ import {
   AudioLines,
   ChevronsDownUp,
   Clock,
+  Files,
   Folder,
   FolderMinus,
   FolderPlus,
   HardDrive,
+  ListPlus,
   Plus,
   RefreshCw,
   Sparkle,
@@ -23,16 +25,36 @@ import { useBrowse, type View } from '../store/browse'
 import { dirKey, isBelow, useLibrary } from '../store/library'
 import { DEFAULT_PREFS, usePrefs } from '../store/prefs'
 import { toast } from '../store/toasts'
+import { useUi } from '../store/ui'
 import { reviewFolders } from './AddFolders'
 import { openContextMenu } from './Menu'
 import { useConfirm, usePrompt } from './Prompt'
 import { Bar, ExpandArrow, IconButton, NavItem, SectionLabel } from './ui'
 
-function sameView(a: View, b: View): boolean {
-  if (a.type !== b.type) return false
+function sameView(a: View | null, b: View): boolean {
+  if (a?.type !== b.type) return false
   if (a.type === 'collection' && b.type === 'collection') return a.id === b.id
   if (a.type === 'folder' && b.type === 'folder') return a.sourceId === b.sourceId && a.dir === b.dir
   return true
+}
+
+/** The part of the library on show, or null while the Duplicates view is open: that one is about all of it. */
+function useShown(): View | null {
+  const duplicates = useUi((s) => s.view === 'duplicates')
+  const view = useBrowse((s) => s.view)
+  return duplicates ? null : view
+}
+
+/** Shows a part of the library, on the map if that's open. */
+function go(view: View) {
+  if (useUi.getState().view === 'duplicates') useUi.getState().setView('list')
+  useBrowse.getState().setView(view)
+}
+
+/** Lists all samples again when what the list was about is gone, whatever is on screen. */
+function forget(gone: (view: View) => boolean) {
+  const browse = useBrowse.getState()
+  if (gone(browse.view)) browse.setView({ type: 'all' })
 }
 
 /** After folders have left the library: if one is on show (or one inside it), step out to its parent; otherwise refresh the list. */
@@ -92,8 +114,7 @@ function FolderTree({ source, dir, depth }: { source: SourceInfo; dir: string; d
   const nodes = useLibrary((s) => s.dirs[dirKey(source.id, dir)])
   const expanded = useLibrary((s) => s.expanded)
   const toggle = useLibrary((s) => s.toggleExpanded)
-  const view = useBrowse((s) => s.view)
-  const setView = useBrowse((s) => s.setView)
+  const view = useShown()
   if (!nodes) return null
   return (
     <div className="flex flex-col gap-px">
@@ -115,11 +136,12 @@ function FolderTree({ source, dir, depth }: { source: SourceInfo; dir: string; d
                 />
               )}
               <NavItem
+                data-folder={key}
                 count={n.count}
                 active={active}
                 indent={14 + depth * 14}
                 onClick={() => {
-                  setView({ type: 'folder', sourceId: source.id, dir: n.dir })
+                  go({ type: 'folder', sourceId: source.id, dir: n.dir })
                   if (n.hasChildren && !open) toggle(source.id, n.dir)
                 }}
                 onContextMenu={(e) =>
@@ -270,10 +292,8 @@ export function Sidebar() {
   const dirs = useLibrary((s) => s.dirs)
   // A folder with nothing inside has no arrow, so it can't count as something to collapse.
   const anyOpen = Object.entries(expanded).some(([k, open]) => open && (dirs[k]?.length ?? 0) > 0)
-  const view = useBrowse((s) => s.view)
-  const setView = useBrowse((s) => s.setView)
-
-  const go = (v: View) => setView(v)
+  const view = useShown()
+  const duplicates = useUi((s) => s.view === 'duplicates')
 
   const collectionMenu = (e: React.MouseEvent, id: number, name: string) =>
     openContextMenu(e, [
@@ -310,7 +330,7 @@ export function Sidebar() {
           try {
             await api.deleteCollection(id)
             await useLibrary.getState().refreshCollections()
-            if (view.type === 'collection' && view.id === id) go({ type: 'all' })
+            forget((v) => v.type === 'collection' && v.id === id)
           } catch (err) {
             toast(errorMessage(err))
           }
@@ -332,6 +352,16 @@ export function Sidebar() {
             }
           ]
         : []),
+      ...(s.excludedSamples
+        ? [
+            {
+              label: 'Include excluded samples…',
+              icon: <ListPlus size={14} />,
+              hint: fmtCount(s.excludedSamples),
+              onSelect: () => useUi.getState().openExcluded(s.id)
+            }
+          ]
+        : []),
       'separator',
       {
         label: 'Remove from library',
@@ -339,7 +369,7 @@ export function Sidebar() {
         icon: <Trash2 size={14} />,
         onSelect: async () => {
           await useLibrary.getState().removeSource(s.id)
-          if (view.type === 'folder' && view.sourceId === s.id) go({ type: 'all' })
+          forget((v) => v.type === 'folder' && v.sourceId === s.id)
           useBrowse.getState().refresh()
         }
       }
@@ -354,7 +384,7 @@ export function Sidebar() {
           <NavItem
             icon={<AudioLines strokeWidth={1.75} />}
             count={stats?.total}
-            active={view.type === 'all'}
+            active={view?.type === 'all'}
             onClick={() => go({ type: 'all' })}
           >
             All samples
@@ -362,23 +392,38 @@ export function Sidebar() {
           <NavItem
             icon={<Star strokeWidth={1.75} />}
             count={stats?.favorites}
-            active={view.type === 'favorites'}
+            active={view?.type === 'favorites'}
             onClick={() => go({ type: 'favorites' })}
           >
             Favorites
           </NavItem>
-          <NavItem icon={<Clock strokeWidth={1.75} />} active={view.type === 'recent-played'} onClick={() => go({ type: 'recent-played' })}>
+          <NavItem
+            icon={<Clock strokeWidth={1.75} />}
+            active={view?.type === 'recent-played'}
+            onClick={() => go({ type: 'recent-played' })}
+          >
             Recently played
           </NavItem>
           <NavItem
             icon={<Sparkle strokeWidth={1.75} />}
             count={stats?.recentlyAdded || null}
             countAccent
-            active={view.type === 'recent-added'}
+            active={view?.type === 'recent-added'}
             onClick={() => go({ type: 'recent-added' })}
           >
             Recently added
           </NavItem>
+          {(duplicates || !!stats?.copies) && (
+            <NavItem
+              icon={<Files strokeWidth={1.75} />}
+              count={stats?.copies}
+              active={duplicates}
+              title="Sounds that are in your library more than once"
+              onClick={() => useUi.getState().setView('duplicates')}
+            >
+              Duplicates
+            </NavItem>
+          )}
         </div>
 
         <div className="flex flex-col gap-px">
@@ -389,7 +434,7 @@ export function Sidebar() {
               data-collection-id={c.id}
               icon={<span className="block h-2 w-2 rounded-full" style={{ background: c.color }} />}
               count={c.count}
-              active={view.type === 'collection' && view.id === c.id}
+              active={sameView(view, { type: 'collection', id: c.id })}
               onClick={() => go({ type: 'collection', id: c.id })}
               onContextMenu={(e) => collectionMenu(e, c.id, c.name)}
             >
@@ -427,6 +472,7 @@ export function Sidebar() {
                     />
                   )}
                   <NavItem
+                    data-folder={key}
                     icon={s.online ? <Folder strokeWidth={1.75} /> : <HardDrive strokeWidth={1.75} />}
                     count={s.count}
                     indent={12}

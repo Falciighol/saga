@@ -59,7 +59,8 @@ export function Modal({
 export function ModalHeader({ title, children, className }: { title: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div className={cx('flex flex-col gap-1.5', className)}>
-      <h2 className="text-title font-semibold text-text">{title}</h2>
+      {/* File names are one long word, so they break anywhere rather than run out of the dialog. */}
+      <h2 className="text-title font-semibold wrap-anywhere text-text">{title}</h2>
       {children && <div className="text-body text-pretty text-text3">{children}</div>}
     </div>
   )

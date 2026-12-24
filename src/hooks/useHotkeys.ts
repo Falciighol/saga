@@ -1,14 +1,25 @@
 import { useEffect, type RefObject } from 'react'
 import { hasMod, isTextInput } from '../lib/platform'
 import { useMenu } from '../components/Menu'
-import { targetIds, useBrowse } from '../store/browse'
+import { useBrowse } from '../store/browse'
 import { cutSelection, undoCut } from '../store/cuts'
+import { useDuplicates } from '../store/duplicates'
 import { useEditor } from '../store/editor'
-import { usePlayer } from '../store/player'
+import { heardAsFile, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { editFor, stepPitch, useEdits, useProject } from '../store/project'
 import { tapTempo } from '../components/ProjectControls'
-import { findSimilar, openEditor, removeFromCollection, renameTargets, reveal, toggleLoop } from '../lib/actions'
+import {
+  askToMove,
+  askToTrash,
+  findSimilar,
+  keyTargets,
+  openEditor,
+  removeFromCollection,
+  renameTargets,
+  reveal,
+  toggleLoop
+} from '../lib/actions'
 import { PAGE } from '../lib/cells'
 import { stepScale } from '../lib/scale'
 import {
@@ -29,7 +40,7 @@ import { useSimilar } from '../store/similar'
 import { copyStep, pasteStep, selectStep, stepCell, toggleStep, undoSlice, useSlicer } from '../store/slicer'
 import { playStep, togglePattern, toggleTake, usePatternPlay } from '../store/slicerPlay'
 import { useSoundMap } from '../store/soundmap'
-import { useUi } from '../store/ui'
+import { listOnScreen, useUi } from '../store/ui'
 
 /**
  * The element the keyboard last moved focus to. A control you clicked keeps focus too, but never counts, even after
@@ -65,7 +76,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         return
       }
       // Menus and dialogs (filters, settings, prompts) handle their own keys, Escape included.
-      if (useMenu.getState().menu || document.querySelector('[role="dialog"]')) return
+      if (useMenu.getState().menu || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (e.target instanceof HTMLInputElement && e.target.type === 'range' && e.key.startsWith('Arrow')) return
       if ((e.key === 'Enter' || e.key === ' ') && !hasMod(e) && keyboardFocusedControl(e.target)) return
       const browse = useBrowse.getState()
@@ -78,6 +89,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       const onMap = ui.view === 'map' && !ui.mini && !editing
       const inLab = ui.view === 'lab' && !ui.mini && !editing
       const inSlicer = ui.view === 'slicer' && !ui.mini && !editing
+      const inDuplicates = ui.view === 'duplicates' && !ui.mini && !editing
       const similar = useSimilar.getState()
 
       if (hasMod(e) && (e.key === 'k' || e.key === 'f') && !e.shiftKey) {
@@ -95,7 +107,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         return
       }
       // Select every sample the search and filters match.
-      if (hasMod(e) && !e.shiftKey && e.key.toLowerCase() === 'a' && !typing && ui.view === 'list' && !ui.mini && !editing) {
+      if (hasMod(e) && !e.shiftKey && e.key.toLowerCase() === 'a' && !typing && listOnScreen()) {
         e.preventDefault()
         void browse.pickAll()
         return
@@ -171,8 +183,16 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         const delta = e.key === 'ArrowDown' ? (e.shiftKey ? 10 : 1) : e.shiftKey ? -10 : -1
         // On the map, arrows walk the Similar sounds list.
         if (onMap) similar.move(delta)
+        // And in the Duplicates view, the sounds it lists.
+        else if (inDuplicates) useDuplicates.getState().move(delta)
         // In the Slicer the pattern stays and the sample changes, without playing the way it does in the list.
         else browse.move(delta, inSlicer ? { play: false } : undefined)
+        return
+      }
+      // Picks the sample you're hearing, as X does, but also from the search box, where X is a letter.
+      if (e.key === 'Enter' && hasMod(e) && (inSearch || !typing) && listOnScreen()) {
+        e.preventDefault()
+        if (!e.repeat) browse.togglePickSelected()
         return
       }
       if (e.key === 'Enter' && (inSearch || !typing) && row && !inSlicer) {
@@ -187,7 +207,8 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         } else if ((record.phase === 'armed' || record.phase === 'recording') && !typing) {
           // Disarms, or stops and keeps the take.
           void record.stop()
-        } else if (browse.picked.size > 1 && !typing && !onMap) {
+        } else if (browse.picked.size > 0 && (inSearch || !typing) && listOnScreen()) {
+          // Before the search text: clearing that starts a new search, which would take the picks along.
           browse.clearPicked()
         } else if (editing && !typing) {
           // A selected cut first, then the editor.
@@ -206,6 +227,27 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         }
         return
       }
+      // Asks to move the picked samples' files (or the selected one's) to the Trash. In a text field it deletes text.
+      if (
+        (e.key === 'Backspace' || e.key === 'Delete') &&
+        hasMod(e) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !typing &&
+        !editing &&
+        !inLab &&
+        !inSlicer
+      ) {
+        e.preventDefault()
+        if (!e.repeat) void askToTrash(keyTargets())
+        return
+      }
+      // Asks where to move the picked samples' files (or the selected one's), from the search box too.
+      if (hasMod(e) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault()
+        if (!e.repeat && (inSearch || !typing) && !editing && !inLab && !inSlicer) void askToMove(keyTargets())
+        return
+      }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
 
       // In the editor, ⌫ cuts out the selected part and ⇧⌫ silences it.
@@ -222,7 +264,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         !editing
       ) {
         e.preventDefault()
-        void removeFromCollection(browse.view.id, targetIds(browse))
+        void removeFromCollection(browse.view.id, keyTargets())
         return
       }
       if (e.key === ' ') {
@@ -233,6 +275,8 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         player.seek(row, 0)
       } else if ((e.key === 'f' || e.key === 'F') && row) {
         browse.toggleFavorite(row)
+      } else if ((e.key === 'x' || e.key === 'X') && listOnScreen()) {
+        if (!e.repeat) browse.togglePickSelected()
       } else if ((e.key === 'e' || e.key === 'E') && row && !ui.mini) {
         if (editing) useEditor.getState().close()
         else openEditor(row)
@@ -245,12 +289,12 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
       } else if ((e.key === 'g' || e.key === 'G') && row && !ui.mini) {
         findSimilar(row)
       } else if ((e.key === 'r' || e.key === 'R') && e.shiftKey) {
-        // A MIDI file plays forwards only.
-        if (row && row.kind !== 'midi') useEdits.getState().update(row.id, { reverse: !editFor(row.id).reverse })
+        // A MIDI file plays forwards only, and a copy you're comparing the way its file is.
+        if (row && row.kind !== 'midi' && !heardAsFile(row.id)) useEdits.getState().update(row.id, { reverse: !editFor(row.id).reverse })
       } else if (e.key === 'r' || e.key === 'R') {
         stepRecording()
       } else if (e.key === '[' || e.key === ']') {
-        if (row) stepPitch(row, e.key === ']' ? 1 : -1)
+        if (row && !heardAsFile(row.id)) stepPitch(row, e.key === ']' ? 1 : -1)
       } else if (e.key === 's' || e.key === 'S') {
         useProject.getState().set({ sync: !useProject.getState().sync })
       } else if (e.key === 'k' || e.key === 'K') {

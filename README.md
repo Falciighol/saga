@@ -15,8 +15,8 @@ and Intel) or Windows.
 
 ## Why Saga
 
-- **Nothing moves.** Your folders stay exactly as they are. Saga never moves or copies your
-  files, and only renames them when you ask it to.
+- **Nothing moves unless you move it.** Your folders stay exactly as they are. Saga renames, moves
+  or trashes a file only when you ask it to, and you can take it back.
 - **Everything is searchable in an instant**, even across tens of thousands of samples and drives
   that come and go.
 - **It hears your samples.** Tempo and key come from file names, embedded loop data or the audio
@@ -39,6 +39,7 @@ and choose **Exclude from library**, or pick folders to leave out from Settings;
 come back from the library folder's right-click menu or Settings. To leave out a kind of folder
 everywhere, like the `Vocals` folder inside every pack, add its name under **Leave out folders
 named** in Settings (`*` matches anything, so `Stem*` covers `Stems` and `Stem Mixes`).
+Single samples can be left out too: see [Tidy up as you go](#tidy-up-as-you-go).
 To tidy the folder list, `⌥`/`Alt`-click a folder's arrow to fold it with everything inside, right-click a
 folder › **Collapse subfolders**, or use the button next to **Folders** to close them all.
 
@@ -54,9 +55,12 @@ folder › **Collapse subfolders**, or use the button next to **Folders** to clo
   ⌥/Alt ← →), and click it to sort; dates sort newest first. Names always keep their room: when
   the columns don't fit, the list scrolls sideways.
 - **Organize** with favorites, collections (right-click a sample, or drop samples on a
-  collection; `⌫` takes them out again) and your own tags.
-- **Select several** with `⌘`/`Ctrl`-click, `Shift`-click or `⌘`/`Ctrl` `A`, then set their key or
-  tempo, rename them, favorite or collect them, or drag them all into your DAW at once.
+  collection; `⌫` takes them out again, and **Move to collection** puts them in another) and your
+  own tags.
+- **Pick as you listen.** `↑ ↓` to audition, `X` to pick the sample you're hearing (`⌘`/`Ctrl` `Enter`
+  while the cursor is in the search box), and your picks stay while you carry on. Then drag them
+  all into your DAW at once, or set their key or tempo, rename them, favorite or collect them.
+  `⌘`/`Ctrl`-click, `Shift`-click and `⌘`/`Ctrl` `A` pick too; `Esc` or a new search clears them.
 - **Audition** by selecting: loops repeat, click the waveform to seek (or drag it into your DAW),
   and choose the output device in Settings. Playback has click-free fades. Turn on **Play next** to hear the list
   through: when a sample ends, the next one plays, and loops play once.
@@ -76,7 +80,7 @@ loops. Keys are only shown when the fit is strong, and those are the right key o
 about 70% of the time.
 
 When Saga gets one wrong, set it yourself: click the key or tempo in the preview, right-click a
-sample, or select several and use the bar that appears. In the Lab's key finder, **Use as its
+sample, or pick several and use the bar that appears. In the Lab's key finder, **Use as its
 key** writes the key you settled on onto the sample. Values you set win over everything else,
 survive rescans, and drive filters, sorting and key matching; **Use what Saga found** puts the
 detected ones back. Tempos show to two decimals when they have them (`123.45`), or always if you
@@ -103,6 +107,68 @@ can trade names, so numbering a folder again just works.
 Files are renamed where they are, along with Ableton's `.asd` analysis file next to them, and keep
 their favorites, tags and collections. **Undo** puts the old names back. DAW projects that already
 use a file will look for it under its old name.
+
+### Tidy up as you go
+
+Come across a sample that's in the wrong place, or one you never want to hear again? Right-click
+it, or pick several and press ⋯ on the bar that appears:
+
+- **Exclude from library** hides it from Saga and leaves the file where it is. To bring it back,
+  right-click its library folder › **Include excluded samples…**, or use Settings. Its favorite,
+  tags and collections come back with it.
+- **Move to folder…** (`⌘⇧M` / `Ctrl` `⇧` `M`) moves the file on your drive to another folder of
+  your library, or to a new one you name there, with Ableton's `.asd` file next to it. Type to find
+  the folder, `↑ ↓` to choose it and `Enter` to move; the last few you used are on top. You can also
+  drop samples on a folder in the sidebar, which asks first. Favorites, tags, collections, and tempo
+  and key you set stay with the sample, and **Undo** puts it back. Nothing is written over: when a
+  name is taken, the file stays unless you have Saga add a number to it. DAW projects that use the
+  file look for it where it was. Files move within one drive, not between drives.
+- **Move to Trash…** (`⌘⌫` / `Ctrl` `⌫`) moves the file itself, with Ableton's `.asd` file next to
+  it. Saga asks first and says what's at stake, then waits ten seconds before the file goes, so
+  **Undo** brings back everything about it. After that, you can still put it back from the Trash,
+  but Saga sees it as a new sample. DAW projects that use the file show it as missing.
+
+Samples on a drive that isn't connected stay where they are.
+
+### Each sound once
+
+Packs repeat themselves, and so do "best of" folders. When several samples have exactly the same
+audio, whatever they're called and even when one is a WAV and the other an AIFF, the list and
+Similar sounds show one row for them, marked **2 copies**.
+
+- **Click the mark** (or right-click › **Show 2 copies**) to see where each one is, and choose one
+  to show it in its folder.
+- **The row stands for the copy that matters**: the one in the folder or collection you're in,
+  or else one you've marked (a favorite, a tag, a collection, a tempo or key you set), or else the
+  oldest.
+- **What you do to the row happens to that copy only.** Before you move or trash it, Saga says
+  when a copy stays, and where. That copy then takes its place in the list.
+- **Two things take the copies along.** `⌘`/`Ctrl` `A` picks every file in the folder or search, so
+  renaming a whole pack misses none (the bar says "+ 2 copies"; dragging still takes each sound
+  once). Move to Trash says how many of the files are copies before you agree. And taking a sample
+  out of a collection takes out its copies in that collection.
+
+Saga looks for copies by itself, in the background, once it has listened to your samples. Only
+identical audio counts: for sounds that are merely close, use [Find similar](#find-similar-and-the-sound-map).
+MIDI files aren't compared, the counts beside your folders still count every file, and the sound map
+still shows every sample. To list every copy, turn off **Show copies as one** in Settings.
+
+**Duplicates**, under Library in the sidebar, is where you clean them up. It's there once Saga has
+found some.
+
+- **Folder by folder.** Copies are grouped by the folders they're in, such as "41 sounds in both
+  folders", with how much of each folder they are and how many are favorites or in collections. Open
+  a group to see its sounds and choose one by one.
+- **Hear for yourself.** Every copy has its own play button. Here they play exactly as the files are,
+  without Sync, Match key or your edits, so any difference you hear is in the files. The Reverse and
+  pitch keys leave them alone.
+- **You choose what stays.** Click the folder, or the copy, you want to keep. Until you do, Saga
+  keeps everything, and it never suggests which one should go.
+- **Exclude or trash the others.** Exclude only hides them in Saga. Move to Trash asks first. The copy
+  you keep takes over their favorites, tags and collections, any tempo or key you set, and the drum
+  sounds you picked them for in MIDI files. **Undo** puts it all back.
+- **One always stays.** Before a copy goes to the Trash, Saga checks that the file you're keeping is
+  really there and hasn't changed.
 
 ### Fits your track while you listen
 
@@ -312,13 +378,16 @@ On Windows, use Ctrl where these say ⌘, and Alt where they say ⌥.
 | `↑ ↓` | Browse samples (⇧ for 10) |
 | `Space` / `Enter` | Play or pause / play from the start |
 | `←` | Back to the start |
+| `X` / `⌘Enter` | Pick or unpick the sample you're hearing (`⌘Enter` works in the search box too) |
 | `F` / `L` | Favorite / toggle looping |
 | `⌫` | Remove from the open collection |
+| `⌘⇧M` | Move the picked samples, or the selected one, to another folder (asks where) |
+| `⌘⌫` | Move the picked samples, or the selected one, to the Trash (asks first) |
 | `⌘K` (or `⌘F`, `/`) | Search |
 | `⌘⇧F` | Filters |
-| `Esc` | Clear the selection or search, close the editor, or stop |
-| `⌘A` | Select all results (`⌘`-click or `⇧`-click to select several) |
-| `⌘R` | Rename the selected samples |
+| `Esc` | Clear the picks or search, close the editor, or stop |
+| `⌘A` | Pick all results (`⌘`-click or `⇧`-click to pick several) |
+| `⌘R` | Rename the picked samples, or the selected one |
 | `⌘⇧R` | Reveal in Finder (Show in folder on Windows) |
 | `⌥`/`Alt`-click a folder's arrow | Open or close it with every folder inside closed |
 | `⌘,` | Settings |
@@ -336,7 +405,7 @@ On Windows, use Ctrl where these say ⌘, and Alt where they say ⌥.
 
 | Views | |
 | --- | --- |
-| `M` | Sound map or list (on the map, `↑ ↓` walk the similar sounds) |
+| `M` | Sound map or list (on the map, `↑ ↓` walk the similar sounds; in Duplicates, they go from sound to sound) |
 | `G` | Find similar |
 | `H` | The Lab (inside it, `↑ ↓ ← →` pick scales, roots, bars and chords, `Space` plays, `⌫` clears a bar and `Esc` stops) |
 | `C` | The Slicer |

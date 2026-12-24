@@ -49,7 +49,14 @@ function loopsIn(p: Pick<PrefValues, 'playNext' | 'loopLoops' | 'loopShots'>, ro
   return row.kind === 'oneshot' ? p.loopShots : p.loopLoops
 }
 
+/** Which samples are heard as their files are, or null for none (see `playAsFiles`). */
+let asFiles: ((id: number) => boolean) | null = null
+
+/** Whether a sample is heard as its file is, without Sync, Match key or edits. Changing its edits then would go unheard. */
+export const heardAsFile = (id: number) => asFiles?.(id) ?? false
+
 export function paramsFor(row: SampleRow): ProcessParams {
+  if (heardAsFile(row.id)) return computeProcessing(row, { ...useProject.getState(), sync: false, matchKey: false }).params
   return computeProcessing(row, useProject.getState(), editFor(row.id)).params
 }
 
@@ -174,16 +181,25 @@ export const usePlayer = create<PlayerState>((set, get) => ({
 
 let paramsTimer: number | undefined
 
+function push() {
+  window.clearTimeout(paramsTimer)
+  paramsTimer = window.setTimeout(() => {
+    const s = usePlayer.getState()
+    if (!s.row || s.status === 'idle') return
+    void api.setParams(paramsFor(s.row))
+  }, 25)
+}
+
+/** For the Duplicates view, while it's on screen: copies of a sound can have another tempo, key or edit in Saga, and to compare
+ *  them by ear, they must only sound different if their files do. `which` says what's compared; anything else that plays then, such
+ *  as a take in the Record panel, sounds the way it drags. */
+export function playAsFiles(which: ((id: number) => boolean) | null) {
+  asFiles = which
+  push()
+}
+
 /** Pushes tempo/key/edit changes to whatever is playing, so you hear them immediately. */
 export function startParamsSync() {
-  const push = () => {
-    window.clearTimeout(paramsTimer)
-    paramsTimer = window.setTimeout(() => {
-      const s = usePlayer.getState()
-      if (!s.row || s.status === 'idle') return
-      void api.setParams(paramsFor(s.row))
-    }, 25)
-  }
   const unsubProject = useProject.subscribe((p, prev) => {
     if (p.click !== prev.click) void api.setClick(p.click)
     push()

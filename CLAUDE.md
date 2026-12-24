@@ -41,9 +41,9 @@ rather than by hand, and don't re-enable core ESLint style rules (`semi`, `quote
 
 ## Product rules (these are promises to users, not style)
 
-- **Files stay put.** Saga never moves, copies over or edits a user's sample files. Renaming only
-  happens when the user asks for it in the Rename dialog, with a preview and Undo. Never add
-  automatic or background renaming.
+- **Nothing moves unless the user moves it.** Saga never copies over or edits a user's sample files.
+  Renaming and moving only happen when the user asks for it, in the Rename and Move dialogs, with a
+  preview and Undo. Never add automatic or background renaming or moving.
 - **Nothing is deleted for good.** User-visible files (kept renders) go to the OS Trash, and only
   when the user asks. Only Saga's own scratch cache (`app_cache_dir/renders`) is pruned
   automatically. Never delete anything under the saved sounds folder on your own.

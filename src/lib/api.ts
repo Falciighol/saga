@@ -4,6 +4,8 @@ import type {
   Aspect,
   ClipView,
   Collection,
+  CopiesLeft,
+  CopySet,
   DirNode,
   DrumRole,
   Facets,
@@ -12,6 +14,8 @@ import type {
   Filters,
   IndexProgress,
   InstalledFont,
+  KeepCopy,
+  KeptCopies,
   KeyChange,
   Kind,
   KitSlot,
@@ -34,7 +38,13 @@ import type {
   RecordSettings,
   RecordSource,
   RecordSources,
+  RemovalInfo,
   RendersUsage,
+  Place,
+  PlannedMove,
+  MoveRequest,
+  MoveResult,
+  MoveTarget,
   RenameOutcome,
   SampleRow,
   SavedSounds,
@@ -51,6 +61,7 @@ import type {
   TakeFormat,
   TakesRetention,
   TempoChange,
+  TrashResult,
   SoundBounds,
   WaveformDetail
 } from './types'
@@ -131,10 +142,11 @@ export const api = {
   sample: (id: number) => invoke<SampleRow | null>('get_sample', { id }),
   /** Rows for these ids, in the same order; ones no longer in the library are left out. */
   samples: (ids: number[]) => invoke<SampleRow[]>('get_samples', { ids }),
-  /** Ids of every sample the filters match. */
   /** Ids of every sample the filters match; given the list's sort, in the order the list shows them. */
   queryIds: (filters: Filters, order?: { sort: SortKey; desc: boolean; seed: number }) =>
     invoke<number[]>('query_ids', { filters, ...order }),
+  /** The samples the filters match that share a row because their audio is the same: a group for each row, the one it shows first. */
+  sharedRows: (filters: Filters) => invoke<number[][]>('shared_rows', { filters }),
   stats: () => invoke<LibraryStats>('library_stats'),
   progress: () => invoke<IndexProgress>('index_progress'),
 
@@ -149,6 +161,39 @@ export const api = {
   fileDates: (ids: number[]) => invoke<FileDates[]>('file_dates', { ids }),
   /** Renames sample files where they are; `name` has no extension. */
   renameSamples: (renames: { id: number; name: string }[]) => invoke<RenameOutcome[]>('rename_samples', { renames }),
+  /** The library folders these samples' files can move to, with the folders inside them, read from the drive. */
+  moveTargets: (ids: number[]) => invoke<MoveTarget[]>('move_targets', { ids }),
+  /** What moving these samples to a folder would do; nothing moves. `newFolder` is the name of a folder to make inside it, and
+   *  `number` puts a number after names that are taken. Fails when nothing can go there. */
+  planMove: (ids: number[], to: Place, newFolder: string | null, number: boolean) =>
+    invoke<PlannedMove[]>('plan_move', { ids, to, newFolder, number }),
+  /** Moves samples' files to other folders of the library, making `newFolder` first. */
+  moveSamples: (moves: MoveRequest[], newFolder: Place | null) => invoke<MoveResult>('move_samples', { moves, newFolder }),
+  /** Moves files back where they were, and takes away the folder made for them if it's empty. */
+  undoMove: (moves: MoveRequest[], made: Place | null) => invoke<MoveResult>('undo_move', { moves, made }),
+
+  /** Leaves samples out of the library, or lets them back in. Their files aren't touched. */
+  excludeSamples: (ids: number[], excluded: boolean) => invoke<void>('exclude_samples', { ids, excluded }),
+  /** The samples of a library folder that were left out one by one. */
+  excludedSamples: (sourceId: number) => invoke<SampleRow[]>('excluded_samples', { sourceId }),
+  /** The samples with exactly the same audio as this one, itself among them. Empty when it's the only one. */
+  sampleCopies: (id: number) => invoke<SampleRow[]>('sample_copies', { id }),
+  /** Which of these samples have a copy that isn't one of them, so it stays when they go. */
+  copiesLeft: (ids: number[]) => invoke<CopiesLeft>('copies_left', { ids }),
+  /** The sounds that are in the library more than once, by the folders their copies are in. */
+  listCopies: () => invoke<CopySet[]>('list_copies'),
+  /** Keeps one copy of each sound, which takes over what the others were marked with. The others leave the library, or with `trash`
+   *  they're hidden like `holdForTrash` does. */
+  keepCopies: (choices: KeepCopy[], trash: boolean) => invoke<KeptCopies>('keep_copies', { choices, trash }),
+  /** Undoes `keepCopies`, given what it returned. */
+  undoKeepCopies: (kept: KeptCopies, trash: boolean) => invoke<void>('undo_keep_copies', { kept, trash }),
+  removalInfo: (ids: number[]) => invoke<RemovalInfo>('removal_info', { ids }),
+  /** Hides samples whose files are about to go to the Trash, and returns the ones it hid. */
+  holdForTrash: (ids: number[]) => invoke<number[]>('hold_for_trash', { ids }),
+  /** Brings back samples hidden by `holdForTrash`. */
+  releaseFromTrash: (ids: number[]) => invoke<void>('release_from_trash', { ids }),
+  /** Moves the files of samples hidden by `holdForTrash` to the Trash; others are left alone. */
+  trashSamples: (ids: number[]) => invoke<TrashResult>('trash_samples', { ids }),
 
   collections: () => invoke<Collection[]>('list_collections'),
   createCollection: (name: string, color: string) => invoke<number>('create_collection', { name, color }),
@@ -157,6 +202,8 @@ export const api = {
   deleteCollection: (id: number) => invoke<void>('delete_collection', { id }),
   addToCollection: (collectionId: number, ids: number[]) => invoke<void>('add_to_collection', { collectionId, ids }),
   removeFromCollection: (collectionId: number, ids: number[]) => invoke<void>('remove_from_collection', { collectionId, ids }),
+  /** Moves samples from one collection to another. Returns the ones that weren't in the other yet, for Undo. */
+  moveToCollection: (from: number, to: number, ids: number[]) => invoke<number[]>('move_to_collection', { from, to, ids }),
   sampleCollections: (id: number) => invoke<number[]>('sample_collections', { id }),
   idsForPaths: (paths: string[]) => invoke<number[]>('ids_for_paths', { paths }),
 
