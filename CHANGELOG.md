@@ -16,7 +16,7 @@ Write for producers, not developers: say what changed for them, not which file c
 
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-24
 The Slicer turns a loop you already have into a new one: cut it into cells, rearrange them, break them into grains, and drag the result into your DAW. You can also cut out or silence any part of a sample in the editor.
 
 ### Good to know
