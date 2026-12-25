@@ -57,8 +57,14 @@ const sha = run("git", ["rev-parse", "HEAD"]);
 if (!run("git", ["branch", "-r", "--contains", sha])) fail("Push this commit first; the release is made from it.");
 const remote = run("git", ["remote", "get-url", "origin"]);
 const repo = remote.match(/github\.com[:/](.+?)(?:\.git)?$/)?.[1] ?? fail(`origin isn't a GitHub repository: ${remote}`);
-if (run("gh", ["api", `repos/${repo}`, "--jq", ".full_name"], { allowFail: true }) == null) {
-  console.log(`  warning: gh can't reach ${repo} (gh auth switch?). The build goes ahead; you'll get a list of what to upload by hand.`);
+// GitHub hides drafts from accounts that can't push, so with the wrong one active the draft would look
+// missing after the whole build.
+const canPush = run("gh", ["api", `repos/${repo}`, "--jq", ".permissions.push"], { allowFail: true });
+if (canPush == null) {
+  console.log(`  warning: gh can't reach ${repo} (gh auth status?). The build goes ahead; you'll get a list of what to upload by hand.`);
+} else if (canPush !== "true") {
+  const login = run("gh", ["api", "user", "--jq", ".login"], { allowFail: true }) ?? "The active gh account";
+  fail(`${login} can't push to ${repo}, so it can't see or add to the draft. Change accounts with gh auth switch, then run this again.`);
 }
 if (!existsSync(updaterKey)) fail(`The updater key isn't at ${updaterKey}.`);
 

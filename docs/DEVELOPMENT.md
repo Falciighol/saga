@@ -268,6 +268,10 @@ the draft: upload the files, and add its entries to `latest.json`.
 Both scripts insist on a clean working tree and a pushed commit, so the builds always match
 what's tagged.
 
+They also check, before building, that `gh`'s active account can push to the repository. GitHub hides
+drafts from accounts that can't, so with the wrong one active the draft looks missing. If you're
+signed in to several accounts, pick the right one with `gh auth switch`.
+
 ### One-time setup
 
 CI needs no secrets. The updater's private key (`~/.tauri/saga_updater.key`) lives only on the
