@@ -235,7 +235,7 @@ pattern, in time with your project, each step with its own part of a cell and it
 - **Shape each step** with seven knobs. Position and Size choose the part of the cell that plays, Grains
   plays it again at any note value from two bars to 1/32T, and Tune, Space (stereo spread), Ambient
   (reverb and flanger) and Output do the rest. Each knob turns every step together or only the
-  selected one.
+  selected one. Scroll over a knob to go from mark to mark, or drag it for anything in between.
 - **Keep the pattern, change the sample**: `↑ ↓` steps through your list while the pattern plays on, so
   one idea can be tried on fifty breaks.
 - **Set the time**: play at the project's tempo, the sample's or one of its own, with steps from two bars

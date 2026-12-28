@@ -1,5 +1,5 @@
 import { Link2, Link2Off } from 'lucide-react'
-import { useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { isSecondPress, trackDrag } from '../../lib/drag'
 import { altKey } from '../../lib/platform'
 import { cx } from './cx'
@@ -25,10 +25,17 @@ function arc(from: number, to: number, radius = 26): string {
 const TRAVEL = 170
 const FINE = 0.15
 
+/** Pixels of trackpad scrolling from one stop to the next. */
+const SCROLL_TRAVEL = 40
+/** Wheel events further apart than this, in milliseconds, are notches of a mouse wheel. A trackpad sends them in a stream. */
+const NOTCH_APART = 80
+/** The least a notch scrolls, in pixels: on a Mac, a slow one is about 4. A trackpad's stream begins with less. */
+const LEAST_NOTCH = 3
+
 /**
  * A knob, as on an audio plugin, for a panel of values that are turned by ear (the Slicer's). It's flat, and shows where
- * it is by its arc, its pointer and its value. Drag up or down to turn it, with ⇧ for fine moves; double-click or ⌥-click to
- * reset it; click the value to type one. It keeps no value of its own: turns are 0–1, and what they mean is up to you.
+ * it is by its arc, its pointer and its value. Drag up or down to turn it, with ⇧ for fine moves; scroll to go from one of the
+ * marks around it to the next; double-click or ⌥-click to reset it; click the value to type one. It keeps no value of its own: turns are 0–1, and what they mean is up to you.
  */
 export function Knob({
   name,
@@ -36,11 +43,12 @@ export function Knob({
   turn,
   asked = turn,
   from = 0,
-  marks,
+  stops,
   value,
   linked,
   linkHint,
   onGrab,
+  onScroll,
   onStep,
   onReset,
   onEnter,
@@ -57,8 +65,8 @@ export function Knob({
   asked?: number
   /** Where its arc starts: 0.5 for a value that goes both ways. */
   from?: number
-  /** How far round the same knob is on the other steps, as small marks around it. */
-  marks?: number[]
+  /** The turns scrolling stops at, as small marks around it. */
+  stops: number[]
   /** The value as text. */
   value: string
   /** Turns everything together, rather than only what's selected. */
@@ -66,6 +74,8 @@ export function Knob({
   linkHint: string
   /** Called when a turn begins. Returns what to call with how far it has been turned since, and whether ⇧ is down. */
   onGrab: () => (delta: number, fine: boolean) => void
+  /** Scrolled to the next stop. */
+  onScroll: (dir: 1 | -1) => void
   /** An arrow key, with ⇧ for a big step. */
   onStep: (dir: 1 | -1, big: boolean) => void
   onReset: () => void
@@ -119,6 +129,34 @@ export function Knob({
     e.stopPropagation()
   }
 
+  const scrolled = useRef({ by: 0, at: 0 })
+  const scroll = useEffectEvent((e: WheelEvent) => {
+    // A pinch or a zoom, or scrolling sideways, isn't meant for the knob.
+    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+    e.preventDefault()
+    if (e.buttons) return
+    // Fingers or wheel going up turn it up, as dragging does, also where natural scrolling reverses the page. Only WebKit says so.
+    const reversed = (e as WheelEvent & { webkitDirectionInvertedFromDevice?: boolean }).webkitDirectionInvertedFromDevice
+    const up = reversed ? e.deltaY : -e.deltaY
+    const run = scrolled.current
+    const notch = e.timeStamp - run.at > NOTCH_APART
+    // Turning back starts afresh, so it responds as soon as going on would.
+    run.by = notch || run.by * up < 0 ? up : run.by + up
+    run.at = e.timeStamp
+    if (Math.abs(run.by) < (notch ? LEAST_NOTCH : SCROLL_TRAVEL)) return
+    // One stop at most for each event: how far a notch scrolls differs from mouse to mouse.
+    run.by = 0
+    onScroll(up > 0 ? 1 : -1)
+  })
+  // React's own wheel handlers can't stop the page from scrolling as well.
+  useEffect(() => {
+    const el = dial.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => scroll(e)
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
   const Link = linked ? Link2 : Link2Off
   return (
     <div onContextMenu={onContextMenu} className={cx('flex min-w-0 flex-col items-center', className)}>
@@ -149,7 +187,7 @@ export function Knob({
         aria-valuemax={100}
         aria-valuenow={Math.round(turn * 100)}
         aria-valuetext={value}
-        title={`${hint}. Double-click or ${altKey}-click to reset`}
+        title={`${hint}. Drag or scroll to turn it, double-click or ${altKey}-click to reset`}
         onMouseDown={press}
         onKeyDown={key}
         className="group h-16.5 w-18 cursor-ns-resize rounded-xl"
@@ -165,7 +203,7 @@ export function Knob({
             className={cx('fill-panel transition-[stroke] group-hover:stroke-text4', turningIt ? 'stroke-text4' : 'stroke-line3')}
           />
           <path d={`M${point(turn, 9)}L${point(turn, 15.5)}`} strokeWidth="2.5" className="stroke-text" />
-          {marks && <path d={marks.map((m) => `M${point(m, 31)}L${point(m, 34)}`).join('')} strokeWidth="1.25" className="stroke-text4" />}
+          <path d={stops.map((s) => `M${point(s, 31)}L${point(s, 34)}`).join('')} strokeWidth="1.25" className="stroke-text4" />
         </svg>
       </div>
       {typing ? (

@@ -29,6 +29,8 @@ interface PlayerState {
   toggle: (row: SampleRow | null) => void
   /** Jump to a time in the original file (starting playback if needed). */
   seek: (row: SampleRow, seconds: number) => void
+  /** Jump to where the sample starts as heard, which is the end of the file when it's reversed. */
+  seekToStart: (row: SampleRow) => void
   stop: () => void
   setLooping: (looping: boolean) => void
   handleEvent: (e: PlaybackEvent) => void
@@ -73,6 +75,18 @@ export function timelinePosition(s: Timeline): number {
 /** Current position in seconds of the original file. */
 export function playerPosition(s: Timeline): number {
   return sourceTime(s.kept, timelinePosition(s), s.reverse)
+}
+
+/** Whether there's a start to go back to: it's playing, or paused partway through. Playing always counts, even as a loop comes
+ *  around, so a button that depends on this doesn't flicker. */
+export function isAwayFromStart(s: Pick<PlayerState, 'status' | 'anchor'>): boolean {
+  return s.status === 'playing' || s.status === 'loading' || (s.status === 'paused' && s.anchor > 0.001)
+}
+
+/** Where this sample is paused along the timeline, or null. For what draws the playhead: it's redrawn every frame only while playing,
+ *  so a seek while paused has to redraw it once. */
+export function usePausedAt(id: number): number | null {
+  return usePlayer((s) => (s.id === id && s.status === 'paused' ? s.anchor : null))
 }
 
 /** Where a sample will play before the engine confirms, so the playhead starts in the right place. */
@@ -135,6 +149,12 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     }
     set({ anchor: heardTime(s.kept, seconds, s.reverse), anchorAt: performance.now() })
     void api.seek(seconds)
+  },
+
+  seekToStart: (row) => {
+    // Seeks stop at the ends of what plays. Going a second past the end makes sure of it when the decoded audio runs a little
+    // longer than the length on record, as an MP3's can.
+    get().seek(row, paramsFor(row).reverse ? (row.duration ?? 0) + 1 : 0)
   },
 
   stop: () => {

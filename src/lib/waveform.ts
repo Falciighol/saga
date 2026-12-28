@@ -100,3 +100,11 @@ export function setupCanvas(canvas: HTMLCanvasElement, width: number, height: nu
   ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)
   return ctx
 }
+
+/** Draws the playhead, 2px wide, centred on `x`. At either end it stays whole instead of being half cut off, so it's still easy to
+ *  see at the very start. Off the canvas (in a zoomed-in editor) it isn't drawn. */
+export function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, width: number, height: number, color: string) {
+  if (x < -0.5 || x > width + 0.5) return
+  ctx.fillStyle = color
+  ctx.fillRect(Math.max(0, Math.min(width - 2, Math.round(x) - 1)), 0, 2, height)
+}

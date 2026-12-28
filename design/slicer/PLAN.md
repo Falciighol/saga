@@ -91,6 +91,7 @@ The step keeps its knobs when its cell changes. The word "linked" is kept for th
 | Output | level | −∞ to 0 dB | 0 dB | +6 dB output; the value shows the total |
 
 - **Turning one:** drag up or down, `⇧` for fine moves. Double-click or `⌥`-click resets it. Click the value to type one.
+  Scrolling goes from one of the marks around the knob to the next: 5%, a note value, a semitone or 2 dB.
   With a knob focused, the arrow keys turn it.
 - **Position and Size never leave the cell.** A late Position leaves less to play, and Size's ring shows the part it can't
   reach in grey. Turning Size down starts from what really plays, so every bit of the turn does something.
@@ -100,7 +101,7 @@ The step keeps its knobs when its cell changes. The word "linked" is kept for th
   lasts, each cutting off the one before. 1 is a whole bar, D is dotted and T a triplet. A value as long as the step or
   longer plays the part once. None starts with less than a fifth of its time left, so a step never ends on a stray tick.
 - **Linked** is on for everything except Position at first. A linked turn moves every step *by the same amount*, so
-  differences survive. A linked reset resets every step. Small marks around a knob show where the other steps are.
+  differences survive. A linked reset resets every step.
 - "Time stretch on" is Saga's existing **Stretch / Repitch**. With Stretch, Tune changes only the pitch.
 
 **Pads:** click selects and plays the step once. While the pattern plays it only selects, so nothing interrupts. Right-click: copy, paste, mute, reverse, take out of the sequence, play

@@ -272,7 +272,7 @@ export function useHotkeys(search: RefObject<HTMLInputElement | null>, openSetti
         player.toggle(row)
       } else if (e.key === 'ArrowLeft' && row) {
         e.preventDefault()
-        player.seek(row, 0)
+        player.seekToStart(row)
       } else if ((e.key === 'f' || e.key === 'F') && row) {
         browse.toggleFavorite(row)
       } else if ((e.key === 'x' || e.key === 'X') && listOnScreen()) {

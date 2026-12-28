@@ -11,9 +11,11 @@ import {
   moveLine,
   nearest,
   newStep,
+  nextStop,
   nudgeKnob,
   PAGE,
   parseKnob,
+  reachedTurn,
   recut,
   splitCell,
   turnKnob,
@@ -444,6 +446,28 @@ export function grabKnob(key: KnobKey) {
     const steps = turnKnob(from, key, delta, { ...turning(s, key), fine })
     if (differs(steps, s.steps, key)) turn({ steps })
   }
+}
+
+/** Scrolling that pauses for longer than this, in milliseconds, is another step of undo. */
+const SCROLL_PAUSE = 600
+/** The scrolling that's going on: the knob it turns, from where, and what tells whether anything else has happened since. */
+let scrolling: { key: KnobKey; from: Step; turn: ReturnType<typeof grabKnob>; selected: number; undo: Snapshot[]; at: number } | null = null
+
+/**
+ * Turns a knob to its next stop. Scrolling on is all one turn, like a drag: one step of undo, and linked steps that ran into
+ * the end of the knob get their differences back on the way out.
+ */
+export function scrollKnob(key: KnobKey, dir: 1 | -1) {
+  const { steps, selected, undo } = useSlicer.getState()
+  const at = performance.now()
+  const step = steps[selected]
+  const going =
+    scrolling?.key === key && scrolling.selected === selected && scrolling.undo === undo && at - scrolling.at < SCROLL_PAUSE
+      ? scrolling
+      : { key, selected, from: step, turn: grabKnob(key) }
+  const stop = nextStop(key, step, dir)
+  if (stop != null) going.turn(stop - reachedTurn(key, going.from), true)
+  scrolling = { ...going, undo: useSlicer.getState().undo, at }
 }
 
 export function stepKnob(key: KnobKey, dir: 1 | -1, big: boolean) {

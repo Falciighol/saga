@@ -1,4 +1,4 @@
-import { Download, FolderPlus, FolderSearch, HardDrive, ListEnd, Plus, Repeat, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Download, FolderPlus, FolderSearch, HardDrive, ListEnd, Plus, Repeat, SkipBack, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useElementSize, useElementWidth } from '../hooks/useElementSize'
 import { useMidiClip } from '../hooks/useMidiClip'
@@ -26,12 +26,12 @@ import { useRender, type RenderState } from '../lib/renders'
 import { usePixelRatio } from '../lib/scale'
 import { toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
-import { decodePeaks, setupCanvas, toBars } from '../lib/waveform'
+import { decodePeaks, drawPlayhead, setupCanvas, toBars } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
 import { revertEdits } from '../store/cuts'
 import { useMidiOut } from '../store/midiOut'
 import { savedIn, useIsTake, useRecord } from '../store/record'
-import { playerPosition, useLoopOn, usePlayer } from '../store/player'
+import { isAwayFromStart, playerPosition, useLoopOn, usePausedAt, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
@@ -81,6 +81,7 @@ function BigWaveform({
   const colors = usePalette()
   const ratio = usePixelRatio()
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const pausedAt = usePausedAt(row.id)
   const looping = useLoopOn(row)
   const step = 3
   const duration = row.duration ?? 0
@@ -171,10 +172,7 @@ function BigWaveform({
           pass(c, hi, colors.wave2)
         } else pass(lo, hi, colors.wave2)
       }
-      if (pos != null) {
-        ctx.fillStyle = colors.text
-        ctx.fillRect(Math.round(pos * width) - 1, 0, 2, height)
-      }
+      if (pos != null) drawPlayhead(ctx, pos * width, width, height, colors.text)
     }
     if (status !== 'playing') {
       draw()
@@ -187,7 +185,7 @@ function BigWaveform({
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [values, width, height, colors, ratio, status, bars, row.id, regionLeft, regionRight, reverse, cuts])
+  }, [values, width, height, colors, ratio, status, pausedAt, bars, row.id, regionLeft, regionRight, reverse, cuts])
 
   const timeAt = (clientX: number) => {
     const r = box.current!.getBoundingClientRect()
@@ -560,6 +558,7 @@ function PreviewBody({
   const selectedIndex = useBrowse((s) => s.selectedIndex)
   const toggleFavorite = useBrowse((s) => s.toggleFavorite)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const awayFromStart = usePlayer((s) => s.id === row.id && isAwayFromStart(s))
   const playNext = usePrefs((s) => s.playNext)
   const project = useProject()
   const edit = useEdit(row.id)
@@ -721,6 +720,14 @@ function PreviewBody({
             }}
           />
           <div className="flex gap-1">
+            {/* Keeps its place while hidden, so the buttons beside it don't jump each time a sample starts or ends. */}
+            <IconButton
+              label="Play from the start (Enter)"
+              className={awayFromStart ? undefined : 'invisible'}
+              onClick={() => usePlayer.getState().play(row)}
+            >
+              <SkipBack strokeWidth={1.75} />
+            </IconButton>
             <IconButton label="Loop (L)" active={loopOn} aria-pressed={loopOn} onClick={() => toggleLoop(row)}>
               <Repeat strokeWidth={1.75} />
             </IconButton>

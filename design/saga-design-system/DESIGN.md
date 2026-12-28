@@ -212,7 +212,8 @@ such as System / Dark / Light and for views such as list / map / Lab; parts of o
 
 **Knob** (`Knob`): 72px, only for a row of values that are turned by ear while listening (the Slicer). The arc is accent on
 `raised2`, from the bottom left or, for values that go both ways, from the top. A `line-3` arc is a part that can't be
-reached, and small `text-4` marks show the other steps. The value under it is mono and can be typed, and a link button beside
+reached, and small `text-4` marks, always there, show the stops that
+scrolling goes between. Dragging also reaches what's between them. The value under it is mono and can be typed, and a link button beside
 the name says whether it turns everything. The mouse never leaves the arrow keys on a knob; `Tab` does. Settings and the editor keep their sliders and fields.
 
 **Chips** (`Chip`): 26px, 6px radius, Small. When on, they get an accent border, accent tint and accent ink. Mono chips are for
@@ -249,8 +250,8 @@ Small line, a 2px accent bar and a Small "Watching 3 folders" line, above a hair
 
 **Preview panel:** a card with the name, the path and format (Small, text-3), and actions on the right (Find similar,
 Edit and Collect as ghost, then the drag tile). Below them sits the waveform with a 1px playhead in `text`, then the
-transport: a filled play button, Loop, Play next and Reverse as subtle toggles, the pitch stepper, the key and tempo as
-values, Match key as a switch, and the clock in mono.
+transport: a filled play button, Play from the start (hidden at the start, with its place kept), Loop, Play next and
+Reverse as subtle toggles, the pitch stepper, the key and tempo as values, Match key as a switch, and the clock in mono.
 
 **Volume** sits in the title bar, since it sets how loud every view plays: an 80px slider beside its icon, or an icon button
 that opens the slider below it in a window under 1200px and in the mini player.

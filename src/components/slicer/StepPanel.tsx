@@ -2,7 +2,7 @@ import { ListX, Spline, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useElementSize } from '../../hooks/useElementSize'
 import { usePalette } from '../../hooks/useTheme'
-import { grainsOf, KNOBS, knobText, knobTurn, nearest, playedPart, reachedTurn, type KnobKey } from '../../lib/cells'
+import { grainsOf, KNOB_STOPS, KNOBS, knobText, knobTurn, nearest, playedPart, reachedTurn, type KnobKey } from '../../lib/cells'
 import { isSecondPress, trackDrag } from '../../lib/drag'
 import { fmtSeconds } from '../../lib/format'
 import { altKey, hasMod } from '../../lib/platform'
@@ -13,6 +13,7 @@ import {
   grabKnob,
   playCell,
   resetKnob,
+  scrollKnob,
   stepKnob,
   toggleLinked,
   toggleStep,
@@ -52,12 +53,11 @@ export function StepPanel({ sound, overview, hits }: { sound: SlicedSound; overv
 }
 
 function StepKnob({ knob: { key, name, hint, leads } }: { knob: (typeof KNOBS)[number] }) {
-  const steps = useSlicer((s) => s.steps)
+  const step = useSlicer((s) => s.steps[s.selected])
   const selected = useSlicer((s) => s.selected)
   const linked = useSlicer((s) => s.linked[key])
   const cents = useSlicer((s) => s.cents)
   const gainDb = useSlicer((s) => s.gainDb)
-  const step = steps[selected]
   return (
     <Knob
       name={name}
@@ -65,7 +65,7 @@ function StepKnob({ knob: { key, name, hint, leads } }: { knob: (typeof KNOBS)[n
       turn={reachedTurn(key, step)}
       asked={knobTurn(key, step[key])}
       from={key === 'tune' ? 0.5 : 0}
-      marks={steps.some((s) => s[key] !== step[key]) ? steps.map((s) => reachedTurn(key, s)) : undefined}
+      stops={KNOB_STOPS[key]}
       value={knobText(key, step, unitsOf({ cents, gainDb }))}
       linked={linked}
       linkHint={
@@ -74,6 +74,7 @@ function StepKnob({ knob: { key, name, hint, leads } }: { knob: (typeof KNOBS)[n
           : `Turns step ${selected + 1} only. Click to turn every step together`
       }
       onGrab={() => grabKnob(key)}
+      onScroll={(dir) => scrollKnob(key, dir)}
       onStep={(dir, big) => stepKnob(key, dir, big)}
       onReset={() => resetKnob(key)}
       onEnter={(text) => enterKnob(key, text)}

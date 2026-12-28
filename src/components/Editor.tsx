@@ -11,11 +11,11 @@ import { rulerMarks } from '../lib/ruler'
 import { usePixelRatio } from '../lib/scale'
 import { toastFloor } from '../lib/toastPlace'
 import type { SampleRow } from '../lib/types'
-import { decodeBytes, setupCanvas } from '../lib/waveform'
+import { decodeBytes, drawPlayhead, setupCanvas } from '../lib/waveform'
 import { useBrowse } from '../store/browse'
 import { resizeCut, revertEdits } from '../store/cuts'
 import { useEditor, type Snap } from '../store/editor'
-import { playerPosition, useLoopOn, usePlayer } from '../store/player'
+import { playerPosition, useLoopOn, usePausedAt, usePlayer } from '../store/player'
 import { useEdit, useEdits, useProject } from '../store/project'
 import { toast } from '../store/toasts'
 import { CutButtons, CutSettings, TrimSilenceButton } from './editor/CutControls'
@@ -79,6 +79,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
   const selected = useEditor((s) => s.cut)
   const setCut = useEditor((s) => s.setCut)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const pausedAt = usePausedAt(row.id)
   const [peaks, setPeaks] = useState<Uint8Array[] | null>(null)
   const [height, setHeight] = useState(240)
   const beat = gridFor(processing)
@@ -175,10 +176,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
           bucket(colors.wave2, (x) => x >= x0 && x <= x1)
         }
       }
-      if (pos != null) {
-        ctx.fillStyle = colors.text
-        ctx.fillRect(Math.round(xOf(pos)) - 1, 0, 2, height)
-      }
+      if (pos != null) drawPlayhead(ctx, xOf(pos), width, height, colors.text)
     }
     if (status !== 'playing') {
       draw()
@@ -192,7 +190,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     loop()
     return () => cancelAnimationFrame(raf)
     // xOf depends on view/width, both listed.
-  }, [peaks, width, height, colors, ratio, status, view.start, view.end, rs, re, beat, row.id, processing.params.reverse, cuts])
+  }, [peaks, width, height, colors, ratio, status, pausedAt, view.start, view.end, rs, re, beat, row.id, processing.params.reverse, cuts])
 
   // Zoom with ⌘/Ctrl + wheel (or pinch), pan with horizontal scroll.
   useEffect(() => {
@@ -718,6 +716,7 @@ function OutputCard({ row }: { row: SampleRow }) {
 function Position({ row, processing }: { row: SampleRow; processing: Processing }) {
   const ref = useRef<HTMLSpanElement>(null)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const pausedAt = usePausedAt(row.id)
   const beat = gridFor(processing)
   const start = processing.kept[0][0]
   useEffect(() => {
@@ -735,7 +734,7 @@ function Position({ row, processing }: { row: SampleRow; processing: Processing 
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [status, row.id, beat, start])
+  }, [status, pausedAt, row.id, beat, start])
   return <span ref={ref} className="w-16 font-mono text-body tabular" />
 }
 

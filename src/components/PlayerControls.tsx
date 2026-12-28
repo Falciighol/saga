@@ -18,7 +18,7 @@ import { keyLabel, type Processing } from '../lib/processing'
 import { type RenderState } from '../lib/renders'
 import type { SampleRow } from '../lib/types'
 import { isTake } from '../store/record'
-import { playerPosition, timelinePosition, usePlayer } from '../store/player'
+import { playerPosition, timelinePosition, usePausedAt, usePlayer } from '../store/player'
 import { pitchStep, stepPitch, useEdit, useEdits, useProject } from '../store/project'
 import { Popover } from './Popover'
 import { Button, cx, GripIcon, IconButton, ValueButton } from './ui'
@@ -117,6 +117,7 @@ export const PLAY_NEXT_LABEL = 'Play the next sample when one ends'
 export function Clock({ row }: { row: SampleRow }) {
   const ref = useRef<HTMLSpanElement>(null)
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const pausedAt = usePausedAt(row.id)
   useEffect(() => {
     const set = () => {
       const s = usePlayer.getState()
@@ -135,7 +136,7 @@ export function Clock({ row }: { row: SampleRow }) {
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [status, row.id, row.duration])
+  }, [status, pausedAt, row.id, row.duration])
   return <span ref={ref} className="font-mono text-small whitespace-nowrap text-text2 tabular" />
 }
 

@@ -5,7 +5,7 @@ import { drawRoll, rollLayout } from '../lib/noteRoll'
 import { usePixelRatio } from '../lib/scale'
 import type { SampleRow } from '../lib/types'
 import { decodePeaks, drawBars, setupCanvas, toBars } from '../lib/waveform'
-import { playerPosition, usePlayer } from '../store/player'
+import { playerPosition, usePausedAt, usePlayer } from '../store/player'
 
 /** Fraction of a MIDI file played, for drawing its notes. Past the end (the last notes ringing out) counts as the end. */
 function midiProgress(row: Pick<SampleRow, 'bpm' | 'duration' | 'beats'>): number {
@@ -21,6 +21,7 @@ export function MiniRoll({ row, width, height, emphasized }: { row: SampleRow; w
   const colors = usePalette()
   const ratio = usePixelRatio()
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const pausedAt = usePausedAt(row.id)
   const notes = useMemo(() => parseRoll(row.roll), [row.roll])
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export function MiniRoll({ row, width, height, emphasized }: { row: SampleRow; w
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [notes, row, width, height, emphasized, colors, ratio, status])
+  }, [notes, row, width, height, emphasized, colors, ratio, status, pausedAt])
 
   return <canvas ref={ref} style={{ width, height }} aria-hidden="true" className="block shrink-0" />
 }
@@ -81,6 +82,7 @@ export function MiniWave({
   const colors = usePalette()
   const ratio = usePixelRatio()
   const status = usePlayer((s) => (s.id === sampleId ? s.status : 'idle'))
+  const pausedAt = usePausedAt(sampleId)
   const step = 3
   const bars = useMemo(() => {
     const p = decodePeaks(peaks)
@@ -124,7 +126,7 @@ export function MiniWave({
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [bars, width, height, emphasized, colors, ratio, status])
+  }, [bars, width, height, emphasized, colors, ratio, status, pausedAt])
 
   return <canvas ref={ref} style={{ width, height }} aria-hidden="true" className="block shrink-0" />
 }

@@ -11,9 +11,9 @@ import type { Processing } from '../lib/processing'
 import type { RenderState } from '../lib/renders'
 import { usePixelRatio } from '../lib/scale'
 import type { ClipView, DrumRole, KitSlot, SampleRow } from '../lib/types'
-import { setupCanvas } from '../lib/waveform'
+import { drawPlayhead, setupCanvas } from '../lib/waveform'
 import { channelLabel, needsPort, OWN_PORT_NAME, useMidiOut } from '../store/midiOut'
-import { playerPosition, useLoopOn, usePlayer } from '../store/player'
+import { playerPosition, useLoopOn, usePausedAt, usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { openMenuBelow, type MenuItem } from './Menu'
 import { Popover } from './Popover'
@@ -59,6 +59,7 @@ export function NoteView({
   const colors = usePalette()
   const ratio = usePixelRatio()
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
+  const pausedAt = usePausedAt(row.id)
   const looping = useLoopOn(row)
   const clip = useMidiClip(row)
   const notes = useMemo(() => clipNotes(clip, row), [clip, row])
@@ -114,10 +115,7 @@ export function NoteView({
         velocity: true,
         minNote: 3
       })
-      if (pos != null) {
-        ctx.fillStyle = colors.text
-        ctx.fillRect(Math.round(pos * width) - 1, 0, 2, height)
-      }
+      if (pos != null) drawPlayhead(ctx, pos * width, width, height, colors.text)
     }
     if (status !== 'playing') {
       draw()
@@ -130,7 +128,7 @@ export function NoteView({
     }
     loop()
     return () => cancelAnimationFrame(raf)
-  }, [notes, layout, width, height, colors, ratio, status, beats, barBeats, duration, row.id])
+  }, [notes, layout, width, height, colors, ratio, status, pausedAt, beats, barBeats, duration, row.id])
 
   const timeAt = (clientX: number) => {
     const r = box.current!.getBoundingClientRect()

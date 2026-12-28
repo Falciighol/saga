@@ -16,6 +16,18 @@ Write for producers, not developers: say what changed for them, not which file c
 
 # Changelog
 
+## Unreleased
+Turn the Slicer's knobs by scrolling.
+
+### Improved
+- **Scroll to turn a knob**: in the Slicer, scroll over a knob to turn it in even steps: 5% at a time, a semitone for Tune, 2 dB for Output, and one note value for Grains. Drag it for anything in between.
+- **Play from the start**: the preview has a button next to Play that starts the sample over. It shows while a sample plays or is paused partway through. `Enter` does the same.
+
+### Fixed
+- The marks around the Slicer's knobs came and went, and were unevenly spaced. They're now always there, and show where scrolling stops.
+- With a sample paused, `←` or a click on the waveform moved where it would play from, but the playhead and clock stayed put until you pressed play.
+- The playhead was half cut off at the very start of a sample, and hard to see.
+
 ## 1.1.0 — 2026-12-24
 The Slicer turns a loop you already have into a new one: cut it into cells, rearrange them, break them into grains, and drag the result into your DAW. You can also cut out or silence any part of a sample in the editor.
 

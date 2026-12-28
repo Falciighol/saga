@@ -141,6 +141,25 @@ function knobValue(key: KnobKey, turn: number): number {
   return min + at * (max - min)
 }
 
+/** The turns at every multiple of `by` in a knob's range, and at both its ends. */
+function stopsEvery(key: Exclude<KnobKey, 'grains'>, by: number): number[] {
+  const [min, max] = RANGES[key]
+  const values = [min]
+  for (let n = Math.floor(min / by) + 1; n * by < max - 1e-9; n++) values.push(n * by)
+  return [...values, max].map((v) => knobTurn(key, v))
+}
+
+/** Where scrolling stops a knob, as turns from the lowest, which are also the marks around it. Dragging goes in between. */
+export const KNOB_STOPS: Record<KnobKey, number[]> = {
+  position: stopsEvery('position', 0.05),
+  size: stopsEvery('size', 0.05),
+  grains: GRAINS.map((_, i) => i / (GRAINS.length - 1)),
+  tune: stopsEvery('tune', 1),
+  space: stopsEvery('space', 0.05),
+  ambient: stopsEvery('ambient', 0.05),
+  level: stopsEvery('level', 2)
+}
+
 const roundTo = (v: number, unit: number) => Math.round(v / unit) * unit
 /** Stops 0.1 + 0.2 from being saved as 0.30000000000000004. */
 const tidy = (v: number) => Number(v.toFixed(6))
@@ -166,6 +185,17 @@ export const playedSize = (s: Pick<Step, 'position' | 'size'>) => Math.min(s.siz
 /** How far round a knob is, for what it really does. Only Size can be held back. */
 export function reachedTurn(key: KnobKey, step: Step): number {
   return knobTurn(key, key === 'size' ? playedSize(step) : step[key])
+}
+
+/** The turn one stop on from where a step's knob is, or null at the end of it. */
+export function nextStop(key: KnobKey, step: Step, dir: 1 | -1): number | null {
+  const at = reachedTurn(key, step)
+  if (dir > 0 ? at >= 1 : at <= 0) return null
+  const stops = KNOB_STOPS[key]
+  // A step tuned in cents keeps them, as it does when it's dragged: it goes on by a whole semitone.
+  if (key === 'tune') return at + dir / (stops.length - 1)
+  const on = stops.filter((s) => (s - at) * dir > 1e-6)
+  return on.at(dir > 0 ? 0 : -1) ?? null
 }
 
 interface Turning {
