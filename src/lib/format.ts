@@ -1,3 +1,5 @@
+import type { SlowDrive } from './types'
+
 const MINUS = '−'
 
 export function fmtCount(n: number | null | undefined): string {
@@ -142,4 +144,15 @@ export function fmtDate(secs: number | null | undefined): string {
   if (secs == null) return '—'
   const d = new Date(secs * 1000)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** What a slow drive is called on its card and under the scan's progress. More than one can be scanned at once, so it says which. */
+export function slowDriveTitle(drive: SlowDrive): string {
+  return drive.name ? `“${drive.name}” is a slow drive` : "Your computer's own drive is slow"
+}
+
+/** Names in a sentence: "Drums", "Drums and Loops", "Drums, Loops and Foley", or "Drums, Loops and 4 more". */
+export function fmtNames(names: string[]): string {
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${fmtCount(names.length - 2)} more`] : names
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : (shown[0] ?? '')
 }

@@ -596,6 +596,16 @@ pub struct MovedFile {
     pub name: String,
 }
 
+/// A sample's file in the place its library folder was pointed at.
+#[derive(Debug, Clone)]
+pub struct RelinkedFile {
+    pub id: i64,
+    pub path: String,
+    pub dir: String,
+    pub name: String,
+    pub mtime: i64,
+}
+
 /// The file of a sample that is a copy of another or looks like one, as it was when Saga last read it.
 #[derive(Debug, Clone)]
 pub struct CopyFile {
@@ -880,6 +890,28 @@ impl Db {
                 params![f.source_id, f.path, f.dir, f.name, f.id],
             )?;
             refresh_fts(&tx, f.id)?;
+        }
+        tx.commit()?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Points a library folder and all its samples at another place, keeping each one's id and so everything about it. All of
+    /// it, or nothing.
+    pub fn relink_source(&self, id: i64, path: &str, files: &[RelinkedFile]) -> DbResult<()> {
+        let name = Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
+        let mut conn = self.write.lock();
+        let tx = conn.transaction()?;
+        tx.execute("UPDATE sources SET path = ?, name = ?, online = 1 WHERE id = ?", params![path, name, id])?;
+        // Unique and never real paths: the new place can be inside the old one, where a sample's new path is one another had.
+        tx.execute("UPDATE samples SET path = char(0) || 'moving:' || id WHERE source_id = ?", [id])?;
+        {
+            let mut store = tx.prepare("UPDATE samples SET path = ?, dir = ?, name = ?, mtime = ? WHERE id = ?")?;
+            for f in files {
+                store.execute(params![f.path, f.dir, f.name, f.mtime, f.id])?;
+                // The folder's name is searched too.
+                refresh_fts(&tx, f.id)?;
+            }
         }
         tx.commit()?;
         self.changed();
@@ -1270,6 +1302,18 @@ impl Db {
         ))?;
         let rows = stmt.query_map(params![source_id, analysis::VERSION, analysis::DECODE_VERSION, midi::VERSION], pending_of)?;
         rows.collect()
+    }
+
+    /// Whether anything in a library folder still waits for analysis.
+    pub fn has_pending(&self, source_id: i64) -> DbResult<bool> {
+        self.read.lock().query_row(
+            &format!(
+                "SELECT EXISTS(SELECT 1 FROM samples s JOIN sources src ON src.id = s.source_id \
+                 WHERE {WAITING} AND {INCLUDED} AND src.online = 1 AND s.source_id = ?1)"
+            ),
+            params![source_id, analysis::VERSION, analysis::DECODE_VERSION, midi::VERSION],
+            |r| r.get(0),
+        )
     }
 
     /// A sample as it is now, to analyze: its file may have moved since it was queued. None once

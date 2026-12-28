@@ -31,6 +31,7 @@ import type {
   PlannedMove,
   QueryRequest,
   SampleRow,
+  SlowDrive,
   SourceInfo,
   TempoChange
 } from '../lib/types'
@@ -107,6 +108,16 @@ const SOURCES: SourceInfo[] = [
   { id: 2, path: '/Users/me/Splice/sounds', name: 'Splice', online: true, count: 0, excluded: [], excludedSamples: 0 },
   { id: 3, path: '/Users/me/Music/Recordings', name: 'Recordings', online: true, count: 0, excluded: [], excludedSamples: 0 }
 ]
+
+/**
+ * Open the page with `?slow-drive` to see what a scan of a slow drive looks like, `?slow-drive=own` for the computer's own, or
+ * `?slow-drive=both`. Off by default, as the screenshots come from here.
+ */
+const slowDrive = new URLSearchParams(window.location.search).get('slow-drive')
+const SLOW_DRIVES: SlowDrive[] = [
+  { path: '/Volumes/Samples', name: 'Samples', sourceIds: [1] },
+  { path: '/', name: null, sourceIds: [2, 3] }
+].filter((d) => slowDrive === 'both' || (slowDrive !== null && (slowDrive === 'own') === (d.name === null)))
 
 const PACKS = [
   { source: 1, pack: 'Dusty Tape Drums Vol.2', prefix: 'DT2', cats: ['Kick', 'Snare', 'Hat', 'Perc', 'Drums'], tags: ['tape', 'dusty'] },
@@ -1046,7 +1057,9 @@ export function installMockBackend() {
           }))
         case 'plugin:dialog|open':
           // Stands in for the folder picker, so adding folders can be tried in a browser.
-          return (args.options as { directory?: boolean } | undefined)?.directory ? ['/Users/me/Music/Sample Stash'] : null
+          return ((o) => (!o?.directory ? null : o.multiple ? ['/Users/me/Music/Sample Stash'] : '/Users/me/Music/Sample Stash'))(
+            args.options as { directory?: boolean; multiple?: boolean } | undefined
+          )
         case 'folder_candidates':
           return [...new Set(args.paths as string[])]
             .filter((p) => !SOURCES.some((s) => p === s.path || p.startsWith(`${s.path}/`)))
@@ -1079,6 +1092,21 @@ export function installMockBackend() {
           )
           applyExclusions()
           return null
+        case 'change_source_location': {
+          // As if a few samples of the first folder weren't copied, to try the question about them.
+          const src = SOURCES.find((s) => s.id === args.id)!
+          const missing = src.id === 1 ? 46 : 0
+          const found = ROWS.filter((r) => r.sourceId === src.id).length - missing
+          if (SOURCES.some((s) => s.path === args.path)) throw new Error(`“${src.name}” is already set to that folder`)
+          const answer = () => {
+            if (missing && !args.acceptMissing) return { changed: false, found, missing }
+            for (const r of ROWS) if (r.sourceId === src.id) r.path = r.path.replace(src.path, args.path as string)
+            src.path = args.path as string
+            src.name = src.path.split('/').pop() ?? src.path
+            return { changed: true, found, missing }
+          }
+          return new Promise((done) => setTimeout(() => done(answer()), 900))
+        }
         case 'set_dir_excluded': {
           const src = SOURCES.find((s) => s.id === args.sourceId)!
           const dir = args.dir as string
@@ -1240,7 +1268,7 @@ export function installMockBackend() {
           return null
         }
         case 'index_progress':
-          return { scanning: false, found: 0, done: 812, total: 2400, watching: 3, refreshing: true }
+          return { scanning: false, found: 0, done: 812, total: 2400, watching: 3, refreshing: true, slowDrives: SLOW_DRIVES }
         case 'find_similar': {
           const target = ROWS.find((r) => r.id === args.id) ?? null
           if (!target) return { target: null, items: [], described: ROWS.length, pending: 0, message: 'Sample not found' }

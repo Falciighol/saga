@@ -17,7 +17,7 @@ use crate::sequence::{SeqNote, Sequence};
 use crate::slicer_takes::{self, NewTake};
 use crate::sounds::{Aspect, SoundIndex};
 use crate::synth::{NoteEvent, Preset};
-use crate::{analysis, copies, features, map, relocate, removal, rename, spectrum, takes, AppState};
+use crate::{analysis, copies, features, map, relink, relocate, removal, rename, spectrum, takes, AppState};
 use base64::Engine as _;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -132,6 +132,14 @@ pub async fn set_dir_excluded(state: State<'_, AppState>, source_id: i64, dir: S
 #[tauri::command]
 pub async fn remove_source(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     state.indexer.remove_source(id)
+}
+
+/// Points a library folder at where it is now, after the user copied or moved it themselves. Its samples keep their favorites, tags
+/// and everything else. When some aren't in the new place, nothing changes until it's called again with `accept_missing`.
+#[tauri::command]
+pub async fn change_source_location(state: State<'_, AppState>, id: i64, path: String, accept_missing: bool) -> CmdResult<NewLocation> {
+    let (db, indexer, saved_root) = (state.db.clone(), state.indexer.clone(), state.saved_root());
+    tauri::async_runtime::spawn_blocking(move || relink::run(&db, &indexer, &saved_root, id, &path, accept_missing)).await.map_err(err)?
 }
 
 #[tauri::command]

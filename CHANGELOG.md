@@ -17,7 +17,11 @@ Write for producers, not developers: say what changed for them, not which file c
 # Changelog
 
 ## Unreleased
-Turn the Slicer's knobs by scrolling.
+Saga tells you when a slow drive is holding it up, and lets you move a library folder without losing favorites or tags.
+
+### New
+- **Slow drives**: when a scan takes long because your samples are on a slow drive, Saga says which drive it is and explains how to move them to a faster one. It only suggests: your files stay where they are until you move them.
+- **Change location…**: moved or copied a library folder? Right-click it, or use Settings › Library folders, and choose where it is now. Favorites, tags, collections, and any tempo or key you set come along, and nothing is analyzed again. If some samples aren't in the new place, Saga asks first.
 
 ### Improved
 - **Scroll to turn a knob**: in the Slicer, scroll over a knob to turn it in even steps: 5% at a time, a semitone for Tune, 2 dB for Output, and one note value for Grains. Drag it for anything in between.
@@ -25,6 +29,7 @@ Turn the Slicer's knobs by scrolling.
 - **Saga says when it's busy**: Duplicates, the Sound Map, searches, waveforms and folders on a slow drive used to look empty or stuck while they loaded. Now each says what it's doing, and so do saving, exporting, removing copies and dragging several samples at once.
 
 ### Fixed
+- Moving a whole library folder away while Saga was open could take its samples out of the library, with their favorites and tags. They now stay, shown as not connected, until the folder is back or you choose its new place.
 - The marks around the Slicer's knobs came and went, and were unevenly spaced. They're now always there, and show where scrolling stops.
 - With a sample paused, `←` or a click on the waveform moved where it would play from, but the playhead and clock stayed put until you pressed play.
 - The playhead was half cut off at the very start of a sample, and hard to see.

@@ -63,6 +63,8 @@ export interface PrefValues {
   listColumns: ColumnPref[] | null
   /** The newest version whose What's new the user has seen or put off; null before Saga started recording it. */
   lastSeenVersion: string | null
+  /** The slow drives the user has been told about, by where they are (`SlowDrive.path`), so the card shows once for each. */
+  slowDrivesSeen: string[]
   /** What the Record panel records; null until the user picks something. */
   recordSource: RecordSource | null
   /** An armed take waits for the first sound instead of starting at once. */
@@ -110,6 +112,7 @@ export const DEFAULT_PREFS: PrefValues = {
   moveFolders: [],
   listColumns: null,
   lastSeenVersion: null,
+  slowDrivesSeen: [],
   recordSource: null,
   recordStartOnSound: true,
   recordStopAfter: 2,

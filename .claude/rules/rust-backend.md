@@ -48,7 +48,7 @@ where its tests are.
   tests against a real library (`SAGA_SCAN_DIR`, `--release`), and quote the before and after
   numbers in the commit.
 - Analysis threads run at lowered priority (`lower_thread_priority`). Keep any new background
-  thread there too, and name it through `std::thread::Builder` (`saga-scan`, `saga-write`, `saga-audio`, …).
+  thread there too (`saga-drive-check` is the one exception, and `drives::measure` says why), and name it through `std::thread::Builder` (`saga-scan`, `saga-write`, `saga-audio`, …).
 
 ## Audio engine (`audio.rs`, `synth.rs`, `sequence.rs`, `dsp.rs`)
 - The CPAL callback is real-time. No locks that other threads hold for long, no allocation, no

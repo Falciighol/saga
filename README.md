@@ -34,6 +34,9 @@ and Intel) or Windows.
 
 Add folders or whole drives with the button, or drop them on the window. Folders are watched, so
 new packs appear on their own. Unplug a drive and its favorites and tags wait until it's back.
+When a slow drive holds up a scan, Saga says which one and explains how to move your samples to a faster one.
+Saga never moves the folder itself: you copy it, then right-click it in Saga › **Change location…** and
+choose the new place. Favorites, tags, collections and everything Saga learned about your samples come along.
 Untick the folders inside you'd rather leave out when you add one, or right-click a folder later
 and choose **Exclude from library**, or pick folders to leave out from Settings; excluded folders
 come back from the library folder's right-click menu or Settings. To leave out a kind of folder

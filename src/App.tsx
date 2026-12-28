@@ -16,6 +16,7 @@ import { RecordPanel } from './components/record/RecordPanel'
 import { ExcludedSamplesHost } from './components/ExcludedSamples'
 import { RenameHost } from './components/Rename'
 import { SampleList } from './components/SampleList'
+import { SlowDriveHost, SlowDriveNotice } from './components/SlowDrive'
 import { SelectionBar } from './components/SelectionBar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
@@ -142,12 +143,14 @@ export default function App() {
       <MoveHost />
       <AddFoldersHost />
       <ExcludedSamplesHost />
+      <SlowDriveHost />
       {/* After the dialogs, so a name asked for inside one (Save as preset…) shows above it. */}
       <PromptHost />
       <ConfirmHost />
       <Toasts />
       <UpdateNotice />
       <WhatsNewNotice />
+      <SlowDriveNotice />
       <DropTarget />
     </>
   )

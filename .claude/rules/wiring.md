@@ -21,7 +21,7 @@ component / store
   ↳ faked by src/dev/mockBackend.ts for `npm run dev` in a browser
 ```
 
-- Today there are 117 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
+- Today there are 118 commands, and `api.ts` and `generate_handler!` match one to one. Keep it
   that way. Steps for adding a command are in [ipc-contract.md](ipc-contract.md).
 - Argument names: Tauri turns camelCase JS keys into snake_case Rust parameters
   (`sourceId` → `source_id`). Struct payloads use `#[serde(rename_all = "camelCase")]`.
@@ -38,7 +38,7 @@ component / store
 
 | Event | Emitted by | Payload | Handled in | Effect |
 | --- | --- | --- | --- | --- |
-| `index-progress` | `indexer.rs` via the `Emit` callback | `IndexProgress` | `App.tsx` → `useLibrary.setProgress` | sidebar "Listening to your samples" |
+| `index-progress` | `indexer.rs` via the `Emit` callback | `IndexProgress` | `App.tsx` → `useLibrary.setProgress` | sidebar "Listening to your samples"; `slowDrives` in it shows the slow drive card and a line for each under the progress (`SlowDrive.tsx`, `Sidebar.tsx`) |
 | `library-changed` | `indexer.rs` (also when it has found copies) | none | `App.tsx` | `useLibrary.refresh()` + `useBrowse.refresh()` + `useSimilar.refreshIfWaiting()`, and `useDuplicates.load()` while that view is open |
 | `playback` | `audio.rs` engine → `lib.rs` | `PlaybackEvent` | `usePlayer.handleEvent`, then `playNextAfter` (lib/actions) on `ended` | position anchor, ended, errors, Play next |
 | `record-level` | `commands.rs` (`start_recording`) | `RecordLevel` | `useSimilar.onLevel` | Find by recording meter |
@@ -180,6 +180,8 @@ settles and has really moved.
 | `excludeSamples(ids)` / `includeSamples(ids)` (actions) | `api.excludeSamples` sets `samples.excluded`, which `db::VISIBLE` leaves out everywhere; the row keeps its favorite, tags and collections. Then `showLibrary(gone)`: `useBrowse.settle`, `useSimilar.drop`, `useLibrary.refresh()`. Undo toast |
 | `askToTrash(ids)` (actions) | `api.removalInfo` → a confirmation → `api.holdForTrash` (hidden, still on disk) → Undo toast; after 10 s `api.trashSamples` (OS Trash). Ones that couldn't go come back with an error toast. An unsaved take goes to `useRecord.remove` instead |
 | `askToMove(ids, to?)` (actions) | opens the Move dialog (`useMove`, components/MoveFiles) → `api.moveTargets`, `api.planMove` as the choice changes → `moveFiles` (store/move): `api.moveSamples`, `prefs.moveFolders`, then rows, picks, takes, folders and the list are shown as they are now (`useBrowse.settle` with the list from before, since the folder watcher can refresh it first). Undo toast → `api.undoMove`. Dropping samples on a sidebar folder (`data-folder`, a `dirKey`) opens it with that folder chosen |
+| `changeLocation(source, show?)` (actions; the folder menu, Settings, the slow drive dialog) | folder picker → `api.changeSourceLocation`. With samples missing in the new place nothing has changed yet: a confirmation, then again with `acceptMissing`. Then `useLibrary.refresh()` and `useBrowse.refresh()`. The dialog passes `show` and has no toasts |
+| `useUi.openSlowDrive(drive)` | the dialog on moving samples off it. It keeps the `SlowDrive` it was opened with, since a drive leaves `progress.slowDrives` once nothing on it is waiting |
 | `setFoldCopies(on)` (actions) | `prefs.foldCopies`, which `backendFilters()` sends with every query, so it reaches the list, its counts and `matching_ids`; clears the picks, then `useBrowse.settle`. Similar sounds always fold, and the map never does (`map_matches` turns it off) |
 | `showCopies(row, …)` (actions) | `api.sampleCopies` → a menu that shows each copy in its folder. `copiesNote` words what `api.copiesLeft` says for the Move and Trash dialogs and the Exclude toast |
 | `useDuplicates.load()` | on opening the view, and through `showLibrary`, `showMoved` (store/move) and `library-changed` while it's open. Choices stay, except where a copy has turned up that wasn't part of one, or the kept one's drive has gone |
@@ -227,6 +229,7 @@ whether an action in the list applies to the picked set or the selected row. A k
 | `browse.ts` `backendFilters()` | `lib.rs` `ipc_tests::ui_filters` | the filters JSON shape |
 | `types.ts` `SampleRow.copies`, `CopiesLeft`; `mockBackend.ts` `copyOrder`, `fold` | `model.rs`, `db.rs` `COPY_ORDER`, `fold_copies`, `shared_rows` | how many *other* samples have the same audio (the UI shows one more), and which copy a row stands for |
 | `types.ts` `CopySet`, `CopyFolder`, `KeepCopy`, `KeptCopies`, `Given`…; `mockBackend.ts` `copySets`, `handOver` | `model.rs`; `copies.rs` `by_folder`, `keep`; `db.rs` `keep_copies`, `undo_keep_copies` | the Duplicates view: copies by the folders they're in, and what a kept copy takes over |
+| `types.ts` `SlowDrive`, `NewLocation` | `model.rs`; `drives.rs`, `indexer.rs` `note_speed`; `relink.rs` | a drive that holds up a scan, and what changing a folder's location did |
 | `progressions.ts` | `sequence.rs`, `midi.rs` | a progression as played and as a MIDI clip |
 | `changelog.ts` `parseChangelog`, `isKeys` | `scripts/changelog.mjs` `section`, `isKeys` | CHANGELOG.md headings and key spelling (Node, not Rust) |
 | `types.ts` `RecordSource`, `TakeOptions`, `TakeStatus`, `RecordSources`… | `capture.rs`, `takes.rs`, `commands.rs` `RecordSettings` | the Record panel's sources, options, live status and settings |
@@ -243,7 +246,7 @@ Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it 
 
 | Store | Where | Notes |
 | --- | --- | --- |
-| `saga-prefs` | localStorage (`store/prefs.ts`) | `DEFAULT_PREFS`. New fields fall back to defaults through the shallow merge. `lastSeenVersion` (What's new) isn't in Settings' reset list |
+| `saga-prefs` | localStorage (`store/prefs.ts`) | `DEFAULT_PREFS`. New fields fall back to defaults through the shallow merge. `lastSeenVersion` (What's new) and `slowDrivesSeen` (`SlowDrive.path`s) aren't in Settings' reset list |
 | `CHANGELOG.md` | repo root, bundled with `?raw` (`lib/changelog.ts`) | What's new in the app and the GitHub release (`release-notes.mjs`); `set-version` dates it, `version.mjs --check` requires the version's notes |
 | `saga-project` | localStorage (`store/project.ts`) | project tempo/key/sync |
 | `saga-lab` | localStorage (`store/lab.ts`, `partialize` whitelist) | Lab tool, scale, sketch, ideas |
@@ -308,4 +311,12 @@ depend on `analysis::VERSION`: change what `copies::audio_id` hashes and every s
 `rename_samples` holds `Indexer::hold_rescans()` while it moves files (old name → temporary name →
 new name, then one DB transaction). The scan thread waits on it, so the folder watcher never rescans
 a file halfway and drops its row. Anything else that moves a user's files must do the same, and
-`relocate::run` and `takes::save` do.
+`relocate::run` and `takes::save` do. So does `relink::run`, which moves no files but changes the paths of a whole library folder.
+
+A library folder that isn't there any more is only ever marked not connected (`Indexer::disconnect`), whichever scan finds out. Never
+delete its samples for that.
+
+A drive's speed is checked on a `saga-drive-check` thread, once for each drive while Saga runs, when a scan leaves at least
+`drives::FEWEST_WAITING` files to analyze. It's the one background thread that isn't lowered: macOS holds back the reads of lowered
+threads while other apps use the drive, so a fast one would look slow. `Indexer::slow_drives` holds the ones worth mentioning. The
+`saga-ticker` thread takes one off once nothing on it is waiting, and the end of the scan clears the rest.

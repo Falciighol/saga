@@ -6,6 +6,7 @@ import {
   Files,
   Folder,
   FolderMinus,
+  FolderPen,
   FolderPlus,
   HardDrive,
   ListPlus,
@@ -15,9 +16,9 @@ import {
   Star,
   Trash2
 } from 'lucide-react'
-import { newCollection, reveal } from '../lib/actions'
+import { changeLocation, newCollection, reveal } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
-import { fmtCount } from '../lib/format'
+import { fmtCount, slowDriveTitle } from '../lib/format'
 import { altKey, revealLabel } from '../lib/platform'
 import { COLLECTION_COLORS } from '../lib/theme'
 import type { DirNode, SourceInfo } from '../lib/types'
@@ -29,7 +30,7 @@ import { useUi } from '../store/ui'
 import { reviewFolders } from './AddFolders'
 import { openContextMenu } from './Menu'
 import { useConfirm, usePrompt } from './Prompt'
-import { Bar, ExpandArrow, IconButton, Loading, NavItem, SectionLabel } from './ui'
+import { Bar, Button, ExpandArrow, IconButton, Loading, NavItem, SectionLabel } from './ui'
 
 function sameView(a: View | null, b: View): boolean {
   if (a?.type !== b.type) return false
@@ -182,6 +183,7 @@ function IndexStatus() {
   const sources = useLibrary((s) => s.sources)
   const offline = sources.filter((s) => !s.online).length
   const analyzing = progress.total > 0 && progress.done < progress.total
+  const slow = analyzing ? progress.slowDrives : []
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t border-line px-5 pt-3 pb-3.5">
@@ -212,13 +214,28 @@ function IndexStatus() {
       ) : (
         <span className="text-small text-text2">{fmtCount(stats?.total)} samples</span>
       )}
-      <span className="text-micro text-text4">
-        {offline > 0
-          ? `${offline} ${offline === 1 ? 'drive' : 'drives'} not connected`
-          : progress.watching > 0
-            ? `Watching ${progress.watching} ${progress.watching === 1 ? 'folder' : 'folders'} for changes`
-            : 'Not watching any folders'}
-      </span>
+      {slow.length > 0 ? (
+        // Why this takes long, for as long as it does, with a line for each drive. The card says it only once.
+        slow.map((drive) => (
+          <Button
+            key={drive.path}
+            variant="link"
+            size="sm"
+            className="max-w-full self-start"
+            onClick={() => useUi.getState().openSlowDrive(drive)}
+          >
+            <span className="truncate">{slowDriveTitle(drive)}</span>
+          </Button>
+        ))
+      ) : (
+        <span className="text-micro text-text4">
+          {offline > 0
+            ? `${offline} ${offline === 1 ? 'drive' : 'drives'} not connected`
+            : progress.watching > 0
+              ? `Watching ${progress.watching} ${progress.watching === 1 ? 'folder' : 'folders'} for changes`
+              : 'Not watching any folders'}
+        </span>
+      )}
     </div>
   )
 }
@@ -349,6 +366,7 @@ export function Sidebar() {
     openContextMenu(e, [
       { label: 'Rescan', icon: <RefreshCw size={14} />, onSelect: () => void useLibrary.getState().rescan(s.id) },
       { label: revealLabel(), onSelect: () => void reveal(s.path) },
+      { label: 'Change location…', icon: <FolderPen size={14} />, onSelect: () => void changeLocation(s) },
       ...(hasChildren ? [collapseItem(s.id, '')] : []),
       ...(s.excluded.length
         ? [

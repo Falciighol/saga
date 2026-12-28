@@ -458,6 +458,28 @@ export interface IndexProgress {
   watching: number
   /** Everything left is already-indexed files being described for Find similar. */
   refreshing: boolean
+  /** Slow drives this scan spends a while waiting for. */
+  slowDrives: SlowDrive[]
+}
+
+/** A drive that holds up a scan. */
+export interface SlowDrive {
+  /** Where the drive is, the same each time it's connected: `/Volumes/Backup`, `E:`, or `/` for the drive macOS runs from. */
+  path: string
+  /** null for the drive macOS runs from. */
+  name: string | null
+  /** The library folders on it. */
+  sourceIds: number[]
+}
+
+/** What pointing a library folder at another place did, or would do. */
+export interface NewLocation {
+  /** False when some samples aren't in the new place, and leaving them behind wasn't agreed to. Nothing has changed then. */
+  changed: boolean
+  /** The folder's samples that are in the new place. */
+  found: number
+  /** The ones that aren't, which leave the library. */
+  missing: number
 }
 
 export interface PlaybackEvent {

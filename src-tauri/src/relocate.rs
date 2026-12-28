@@ -7,6 +7,7 @@
 //! knows about it.
 
 use crate::db::{Db, MovedFile};
+use crate::drives::drive_of;
 use crate::indexer::{readable_dir, readable_dirs, Indexer};
 use crate::model::{MoveOutcome, MoveRequest, MoveResult, MoveTarget, Place, PlannedMove, SampleRow, SourceInfo};
 use crate::rename::{file_name, move_file, sidecar, valid_name};
@@ -17,22 +18,9 @@ use std::path::{Path, PathBuf};
 /// Files that move before the library is told. Small, so losing power half-way leaves few files for a scan to find again.
 const BATCH: usize = 50;
 
+/// A move within one drive is instant; between two it would be a copy.
 const OTHER_DRIVE: &str = "It's on another drive";
 const TAKEN: &str = "That folder already has a file with this name";
-
-/// Which drive a file or folder is on. A move within one is instant; between two it would be a copy.
-#[cfg(unix)]
-fn drive_of(p: &Path) -> Option<u64> {
-    std::os::unix::fs::MetadataExt::dev(&std::fs::metadata(p).ok()?).into()
-}
-
-#[cfg(not(unix))]
-fn drive_of(p: &Path) -> Option<String> {
-    match p.components().next() {
-        Some(std::path::Component::Prefix(prefix)) => Some(prefix.as_os_str().to_string_lossy().to_lowercase()),
-        _ => None,
-    }
-}
 
 /// Every library folder with the folders inside it, for picking where these samples go. The folders come from the drive, so
 /// an empty one is there too. A library folder none of the samples can move to says why instead.

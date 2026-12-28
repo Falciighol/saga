@@ -28,6 +28,7 @@ import type {
   MidiPorts,
   MapLayout,
   MapMatches,
+  NewLocation,
   PitchProfile,
   PlaybackEvent,
   QueryRequest,
@@ -134,6 +135,9 @@ export const api = {
   listSubfolders: (path: string) => invoke<Subfolder[]>('list_subfolders', { path }),
   setDirExcluded: (sourceId: number, dir: string, excluded: boolean) => invoke<void>('set_dir_excluded', { sourceId, dir, excluded }),
   removeSource: (id: number) => invoke<void>('remove_source', { id }),
+  /** Points a library folder at where the user has put it. With samples missing there, nothing changes until `acceptMissing`. */
+  changeSourceLocation: (id: number, path: string, acceptMissing: boolean) =>
+    invoke<NewLocation>('change_source_location', { id, path, acceptMissing }),
   rescanSource: (id: number) => invoke<void>('rescan_source', { id }),
   listDirs: (sourceId: number, dir: string) => invoke<DirNode[]>('list_dirs', { sourceId, dir }),
 

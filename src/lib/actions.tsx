@@ -1,4 +1,5 @@
 import { startDrag } from '@crabnebula/tauri-plugin-drag'
+import { open } from '@tauri-apps/plugin-dialog'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import {
   AudioLines,
@@ -40,7 +41,7 @@ import { isTake, useRecord } from '../store/record'
 import { useSimilar } from '../store/similar'
 import { useSoundMap } from '../store/soundmap'
 import { duplicatesOnScreen, listOnScreen, useUi } from '../store/ui'
-import { toast, UNDO_FOR } from '../store/toasts'
+import { toast, UNDO_FOR, useToasts } from '../store/toasts'
 import { api, errorMessage, type SynthPreset } from './api'
 import { fmtBytes } from './format'
 import { placePath, samePlace } from './folders'
@@ -64,6 +65,7 @@ import type {
   Place,
   RemovalInfo,
   SampleRow,
+  SourceInfo,
   TempoChange
 } from './types'
 import { whenSlow } from './wait'
@@ -161,6 +163,47 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 /** "1 sample", "1,204 samples". */
 export function count(n: number, one: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : `${one}s`}`
+}
+
+/** Asks where a library folder is now, after the user copied or moved it themselves, and points Saga at it. Saga moves nothing.
+ *  A place that shows the wait and the outcome itself passes `show`; elsewhere, toasts do. */
+export async function changeLocation(source: SourceInfo, show?: (busy: boolean) => void) {
+  const picked = await open({ directory: true, title: `Where is “${source.name}” now?` })
+  if (typeof picked === 'string') await pointAt(source, picked, false, show)
+}
+
+async function pointAt(source: SourceInfo, path: string, acceptMissing: boolean, show?: (busy: boolean) => void) {
+  const looking = `Looking for the samples of “${source.name}” in the new place. Saga says when it's done.`
+  const showLooking = (waiting: boolean) => {
+    if (waiting) return toast(looking, 'info')
+    const { toasts, dismiss } = useToasts.getState()
+    toasts.filter((t) => t.message === looking).forEach((t) => dismiss(t.id))
+  }
+  show?.(true)
+  try {
+    // A scan that's under way goes first, which can take a while on the slow drive someone is moving away from.
+    const { changed, found, missing } = await whenSlow(
+      api.changeSourceLocation(source.id, path, acceptMissing),
+      show ? () => {} : showLooking
+    )
+    if (!changed) {
+      useConfirm.getState().ask({
+        title: `${missing.toLocaleString('en-US')} of ${count(found + missing, 'sample')} ${missing === 1 ? "isn't" : "aren't"} in that folder`,
+        body: `If you go on, ${missing === 1 ? 'it leaves' : 'they leave'} your library, along with any favorites, tags and places in collections. If the folder is still being copied, wait until that's done and try again.`,
+        confirm: 'Change location',
+        danger: true,
+        onConfirm: () => void pointAt(source, path, true, show)
+      })
+      return
+    }
+    await useLibrary.getState().refresh()
+    useBrowse.getState().refresh()
+    if (!show) toast(`Saga now finds “${source.name}” in ${path}`, 'info')
+  } catch (e) {
+    toast(errorMessage(e))
+  } finally {
+    show?.(false)
+  }
 }
 
 /** "1 copy", "9 copies". */

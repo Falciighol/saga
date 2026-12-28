@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, errorMessage } from '../lib/api'
+import type { SlowDrive } from '../lib/types'
 import { useBrowse } from './browse'
 import { useEditor } from './editor'
 import { stopNotes, stopProgression } from './lab'
@@ -20,6 +21,9 @@ interface UiState {
   /** The library folder whose excluded samples a dialog offers to bring back, or null. */
   excludedOf: number | null
   openExcluded: (sourceId: number | null) => void
+  /** The slow drive a dialog says how to move samples off, or null. */
+  slowDrive: SlowDrive | null
+  openSlowDrive: (drive: SlowDrive | null) => void
   setView: (view: MainView) => void
   toggleView: () => void
   toggleLab: () => void
@@ -64,6 +68,8 @@ export const useUi = create<UiState>((set, get) => ({
   mini: false,
   excludedOf: null,
   openExcluded: (excludedOf) => set({ excludedOf }),
+  slowDrive: null,
+  openSlowDrive: (slowDrive) => set({ slowDrive }),
   setView: (view) => {
     if (view !== get().view) leaveView(get().view)
     useEditor.getState().close()

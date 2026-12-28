@@ -326,6 +326,10 @@ spinner turning after a failure: say what went wrong in an `EmptyState`, with Tr
   and a `text-3` hint, with the control at the right. Shortcuts are listed with `Kbd`.
 - **What's new:** a `Notice` (a floating card at the top right) with a sparkle icon in accent, a Small summary, and
   "Later" (subtle) next to "See what's new" (primary). The dialog lists releases that open with a turning chevron.
+- **Slow drive:** a `Notice` with a drive icon, once for each drive, after the restart and What's new cards (they share the spot).
+  It names the drive and the library folders on it. From then on each slow drive is a `link` button under the scan's progress in the
+  sidebar, until nothing on it is waiting. Its dialog is three numbered steps; the second one holds the folders, each with
+  "Change location…", which turns into a check and "New place set".
 
 ## 7. Motion
 

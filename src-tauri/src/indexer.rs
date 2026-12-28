@@ -7,9 +7,10 @@ use crate::copies;
 use crate::db::{fts_text, natural_cmp, AnalysisOutcome, Db, PendingFile, ScannedFile};
 use crate::decode::is_audio_path;
 use crate::detect;
+use crate::drives::{self, Drive, DriveId, Speed};
 use crate::meta;
 use crate::midi;
-use crate::model::{IndexProgress, SourceInfo};
+use crate::model::{IndexProgress, SlowDrive, SourceInfo};
 use crossbeam_channel::{unbounded, RecvTimeoutError, Sender};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
@@ -59,6 +60,10 @@ pub struct Indexer {
     watchers: Mutex<HashMap<i64, Debouncer<RecommendedWatcher>>>,
     /// Held while Saga renames files itself; scans wait for it (see `hold_rescans`).
     renaming: Mutex<()>,
+    /// How fast the connected drives are, for the ones that had a lot to read. None while one is being checked.
+    drives: Mutex<HashMap<DriveId, Option<Speed>>>,
+    /// The slow ones that hold up the scan under way.
+    slow_drives: Mutex<Vec<SlowDrive>>,
 }
 
 /// A file waiting for analysis, until its result is stored.
@@ -112,6 +117,12 @@ fn set_thread_qos(qos_class: u32) {
 pub(crate) fn lower_thread_priority() {
     #[cfg(target_os = "macos")]
     set_thread_qos(0x11); // QOS_CLASS_UTILITY
+}
+
+/// Says out loud that a background thread runs at the usual priority. Only `drives::measure` needs to, and it says why.
+pub(crate) fn normal_thread_priority() {
+    #[cfg(target_os = "macos")]
+    set_thread_qos(0x15); // QOS_CLASS_DEFAULT
 }
 
 /// Analysis someone is waiting for (the sample they just played): on macOS, "user initiated"
@@ -188,7 +199,7 @@ fn skip_entry(e: &walkdir::DirEntry, root: &Path, excluded: &[String], names: &[
 }
 
 /// `path` relative to `root`, `/`-separated; None when it isn't inside it.
-fn rel_path(root: &Path, path: &Path) -> Option<String> {
+pub(crate) fn rel_path(root: &Path, path: &Path) -> Option<String> {
     path.strip_prefix(root).ok().map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/"))
 }
 
@@ -235,6 +246,17 @@ pub(crate) fn readable_dir(dir: &str, excluded: &[String], names: &[String]) -> 
         return Err("Saga leaves that folder out of the library, so the samples would go missing from it".into());
     }
     Ok(dir)
+}
+
+/// The files a scan of `root` finds, each with its details. What can't be read is passed over.
+pub(crate) fn library_files<'a>(root: &'a Path, excluded: &'a [String], names: &'a [String]) -> impl Iterator<Item = (PathBuf, std::fs::Metadata)> + 'a {
+    WalkDir::new(root)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(move |e| !skip_entry(e, root, excluded, names))
+        .flatten()
+        .filter(|e| e.file_type().is_file() && is_library_path(e.path()))
+        .filter_map(|e| Some((e.path().to_path_buf(), e.metadata().ok()?)))
 }
 
 /// When the file was created, or last changed where the drive doesn't keep a created time.
@@ -302,6 +324,8 @@ impl Indexer {
             counters: Counters::default(),
             watchers: Mutex::new(HashMap::new()),
             renaming: Mutex::new(()),
+            drives: Mutex::new(HashMap::new()),
+            slow_drives: Mutex::new(Vec::new()),
         });
 
         let me = indexer.clone();
@@ -326,7 +350,10 @@ impl Indexer {
                         }
                     };
                     drop(held);
-                    me.enqueue_pending(Some(source));
+                    let waiting = me.enqueue_pending(Some(source));
+                    if waiting >= drives::FEWEST_WAITING {
+                        me.check_drive(source);
+                    }
                     me.jobs.fetch_sub(1, Ordering::Relaxed);
                 }
             })
@@ -460,6 +487,9 @@ impl Indexer {
                     std::thread::sleep(Duration::from_millis(250));
                     tick += 1;
                     me.reset_if_idle();
+                    if tick.is_multiple_of(8) {
+                        me.drop_finished_drives();
+                    }
                     if me.counters.progress_dirty.swap(false, Ordering::Relaxed) {
                         emit("index-progress", serde_json::to_value(me.progress()).unwrap_or_default());
                     }
@@ -489,6 +519,7 @@ impl Indexer {
             total,
             watching: self.watchers.lock().len(),
             refreshing: refresh_left > 0 && refresh_left >= total.saturating_sub(done),
+            slow_drives: self.slow_drives.lock().clone(),
         }
     }
 
@@ -507,6 +538,7 @@ impl Indexer {
             c.total.store(0, Ordering::Relaxed);
             c.done.store(0, Ordering::Relaxed);
             c.found.store(0, Ordering::Relaxed);
+            self.slow_drives.lock().clear();
             c.progress_dirty.store(true, Ordering::Relaxed);
         }
     }
@@ -585,6 +617,7 @@ impl Indexer {
     pub fn remove_source(&self, id: i64) -> Result<(), String> {
         self.watchers.lock().remove(&id);
         self.db.remove_source(id).map_err(|e| e.to_string())?;
+        self.left_drive(id);
         self.counters.library_dirty.store(true, Ordering::Relaxed);
         self.counters.progress_dirty.store(true, Ordering::Relaxed);
         Ok(())
@@ -608,23 +641,110 @@ impl Indexer {
         for s in sources {
             let exists = Path::new(&s.path).is_dir();
             if s.online && !exists {
-                // Drive unplugged: keep the samples, favorites and tags, just mark them unavailable.
-                let _ = self.db.set_source_online(s.id, false);
-                self.watchers.lock().remove(&s.id);
-                self.counters.library_dirty.store(true, Ordering::Relaxed);
+                self.disconnect(s.id);
             } else if !s.online && exists {
                 self.send(ScanJob::Source(s.id));
             }
         }
     }
 
+    /// A library folder that isn't there: its drive was unplugged, or the whole folder was moved. The samples stay with their
+    /// favorites and tags, and are just marked unavailable.
+    fn disconnect(&self, id: i64) {
+        let _ = self.db.set_source_online(id, false);
+        self.watchers.lock().remove(&id);
+        self.left_drive(id);
+        // Another drive can get the same number once this one is gone, so all of them are checked again when it matters.
+        self.drives.lock().clear();
+        self.counters.library_dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// The library folder isn't on the drive it was on any more, so it isn't held up by that one.
+    fn left_drive(&self, id: i64) {
+        self.slow_drives.lock().retain_mut(|d| {
+            d.source_ids.retain(|s| *s != id);
+            !d.source_ids.is_empty()
+        });
+        self.counters.progress_dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// Takes the slow drives off show that nothing is waiting on any more, while the scan goes on with another one.
+    fn drop_finished_drives(&self) {
+        let mut on_show = self.slow_drives.lock();
+        let before = on_show.len();
+        on_show.retain(|d| d.source_ids.iter().any(|&id| self.db.has_pending(id).unwrap_or(true)));
+        if on_show.len() != before {
+            self.counters.progress_dirty.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// The library folder's path has changed (see `relink`): scans and watches the new place instead of the old one.
+    pub fn source_moved(&self, id: i64) {
+        self.watchers.lock().remove(&id);
+        self.left_drive(id);
+        self.counters.library_dirty.store(true, Ordering::Relaxed);
+        self.send(ScanJob::Source(id));
+    }
+
+    /// Finds out whether a library folder with a lot of files waiting is on a slow drive, to say so while it's being scanned.
+    /// Returns at once: a drive that hasn't been checked yet is read on a thread of its own.
+    fn check_drive(self: &Arc<Self>, source_id: i64) {
+        // Not for Saga's own hidden folder of takes, which `source` leaves out.
+        let Ok(Some(src)) = self.db.source(source_id) else { return };
+        let Some(drive) = drives::drive_at(Path::new(&src.path)) else { return };
+        let known = self.drives.lock().get(&drive.id).copied();
+        match known {
+            Some(Some(speed)) => self.note_speed(&drive, speed),
+            // Being checked for another folder on it; what's waiting here is counted once that's done.
+            Some(None) => {}
+            None => {
+                self.drives.lock().insert(drive.id.clone(), None);
+                let me = self.clone();
+                let spawned = std::thread::Builder::new().name("saga-drive-check".into()).spawn(move || {
+                    let files: Vec<String> = me.db.pending(Some(source_id)).unwrap_or_default().into_iter().map(|p| p.path).collect();
+                    match drives::measure(&files) {
+                        Some(speed) => {
+                            me.drives.lock().insert(drive.id.clone(), Some(speed));
+                            me.note_speed(&drive, speed);
+                        }
+                        // Nothing to go by this time.
+                        None => {
+                            me.drives.lock().remove(&drive.id);
+                        }
+                    }
+                });
+                if let Err(e) = spawned {
+                    eprintln!("saga: couldn't check a drive's speed: {e}");
+                }
+            }
+        }
+    }
+
+    /// Adds a drive to the slow ones on show, when everything waiting on it will keep the scan busy for a while.
+    fn note_speed(&self, drive: &Drive, speed: Speed) {
+        if !speed.slow {
+            return;
+        }
+        let sources = self.db.sources().unwrap_or_default();
+        let on_it = |s: &&SourceInfo| s.online && drives::drive_of(Path::new(&s.path)).as_ref() == Some(&drive.id);
+        let source_ids: Vec<i64> = sources.iter().filter(on_it).map(|s| s.id).collect();
+        let waiting: usize = source_ids.iter().map(|&id| self.db.pending(Some(id)).map_or(0, |p| p.len())).sum();
+        if !speed.holds_up(waiting) {
+            return;
+        }
+        let slow = SlowDrive { path: drive.path.clone(), name: drive.name.clone(), source_ids };
+        let mut on_show = self.slow_drives.lock();
+        on_show.retain(|d| d.path != slow.path);
+        on_show.push(slow);
+        drop(on_show);
+        self.counters.progress_dirty.store(true, Ordering::Relaxed);
+    }
+
     fn scan_source(&self, id: i64) {
         let Ok(Some(src)) = self.db.source(id) else { return };
         let root = PathBuf::from(&src.path);
         if !root.is_dir() {
-            let _ = self.db.set_source_online(id, false);
-            self.watchers.lock().remove(&id);
-            self.counters.library_dirty.store(true, Ordering::Relaxed);
+            self.disconnect(id);
             return;
         }
         if !src.online {
@@ -659,6 +779,12 @@ impl Indexer {
     fn scan_paths(&self, id: i64, mut paths: Vec<PathBuf>) {
         let Ok(Some(src)) = self.db.source(id) else { return };
         let root = PathBuf::from(&src.path);
+        // The whole folder is gone, not just what's in it. Taking its samples out here would lose their favorites and tags, when
+        // the drive may come back or the user may be about to say where the folder is now.
+        if !root.is_dir() {
+            self.disconnect(id);
+            return;
+        }
         paths.sort();
         paths.dedup();
         // A changed folder covers everything inside it.
@@ -772,9 +898,12 @@ impl Indexer {
         self.enqueue_pending(None);
     }
 
-    fn enqueue_pending(&self, source_id: Option<i64>) {
-        let Ok(pending) = self.db.pending(source_id) else { return };
+    /// Returns how many files are waiting, queued just now or before.
+    fn enqueue_pending(&self, source_id: Option<i64>) -> usize {
+        let pending = self.db.pending(source_id).unwrap_or_default();
+        let waiting = pending.len();
         self.queue(pending);
+        waiting
     }
 
     /// Hands files to the analysis workers, skipping any that are queued already.
@@ -1105,6 +1234,78 @@ mod tests {
         wait_idle(&ix);
         assert_eq!(names(&db), vec!["Bass", "Vocals", "Vox_Hey", "Vox_New"]);
         assert_eq!(ix.excluded_names(), vec!["dr*"]);
+    }
+
+    #[test]
+    fn samples_stay_when_their_whole_library_folder_vanishes() {
+        let lib = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let (packs, away) = (lib.path().join("Packs"), lib.path().join("Away"));
+        write_wav(&packs.join("Drums/Kick.wav"), 0.3);
+        write_wav(&packs.join("Drums/Snare.wav"), 0.2);
+        let db = Arc::new(Db::open(&data.path().join("t.db")).unwrap());
+        let ix = Indexer::start(db.clone(), Arc::new(|_, _| {}));
+        let src = ix.add_source(&packs.to_string_lossy(), &[]).unwrap();
+        wait_idle(&ix);
+        let kick = all(&db)[0].id;
+        db.set_favorite(&[kick], true).unwrap();
+
+        // Moved away with Saga open: the watcher reports the files, and the folder itself, as gone.
+        std::fs::rename(&packs, &away).unwrap();
+        for gone in [vec![packs.join("Drums/Kick.wav"), packs.join("Drums")], vec![packs.clone()]] {
+            ix.send(ScanJob::Paths(src, gone));
+        }
+        wait_idle(&ix);
+        let rows = all(&db);
+        assert!(rows.len() == 2 && rows[0].id == kick && rows[0].favorite, "{rows:?}");
+        assert!(!db.source(src).unwrap().unwrap().online);
+
+        // Back again, one file short: only that one goes.
+        std::fs::rename(&away, &packs).unwrap();
+        std::fs::remove_file(packs.join("Drums/Snare.wav")).unwrap();
+        ix.rescan(src);
+        wait_idle(&ix);
+        assert_eq!(all(&db).iter().map(|r| (r.id, r.favorite, r.online)).collect::<Vec<_>>(), [(kick, true, true)]);
+    }
+
+    #[test]
+    fn slow_drives_show_while_they_hold_up_a_scan() {
+        let (lib, _data, db, ix, id) = one_waiting_sample();
+        let src = all(&db)[0].source_id;
+        let drive = drives::drive_at(lib.path()).unwrap();
+        let shown = || ix.progress().slow_drives;
+        // One file waits, so it takes a drive this slow to matter.
+        let speed = |slow, secs| Speed { slow, per_file: Duration::from_secs(secs) };
+        ix.note_speed(&drive, speed(true, 59));
+        ix.note_speed(&drive, speed(false, 90));
+        assert_eq!(shown(), []);
+        ix.note_speed(&drive, speed(true, 90));
+        ix.note_speed(&drive, speed(true, 90));
+        let slow = SlowDrive { path: drive.path.clone(), name: drive.name.clone(), source_ids: vec![src] };
+        assert_eq!(shown(), [slow.clone()]);
+
+        // Of two, the one that's done goes while the other still holds up the scan.
+        ix.slow_drives.lock().insert(0, SlowDrive { path: "/Volumes/Done".into(), name: Some("Done".into()), source_ids: vec![src + 1] });
+        ix.drop_finished_drives();
+        assert_eq!(shown(), [slow]);
+        db.exclude_samples(&[id], true).unwrap();
+        ix.drop_finished_drives();
+        assert_eq!(shown(), [], "nothing on it is waiting");
+        db.exclude_samples(&[id], false).unwrap();
+        ix.note_speed(&drive, speed(true, 90));
+
+        // It goes with the scan, and with the folder.
+        ix.counters.total.store(1, Ordering::Relaxed);
+        ix.reset_if_idle();
+        assert_eq!(shown().len(), 1, "still scanning");
+        ix.left_drive(src + 1);
+        assert_eq!(shown().len(), 1, "another folder left");
+        ix.left_drive(src);
+        assert_eq!(shown(), []);
+        ix.note_speed(&drive, speed(true, 90));
+        ix.queued.lock().remove(&id);
+        ix.reset_if_idle();
+        assert_eq!(shown(), []);
     }
 
     /// A library with one analyzed sample, set back to "waiting for analysis" and queued without

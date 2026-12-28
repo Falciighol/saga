@@ -93,6 +93,13 @@ cd src-tauri && SAGA_SCAN_DIR="/path/to/samples" cargo test --release --lib dete
 cd src-tauri && SAGA_SCAN_DIR="/path/to/samples" cargo test --release --lib sounds::report -- --ignored --nocapture
 ```
 
+How fast a drive reads samples, and whether Saga would call it slow. Files read lately come from memory and look
+fast, so run it right after connecting the drive:
+
+```bash
+cd src-tauri && SAGA_SCAN_DIR="/Volumes/Backup/Samples" cargo test --release --lib drives::tests::report -- --ignored --nocapture
+```
+
 On a Mac, these make Saga's real MIDI ports: the first listens to MIDI out the way a DAW does, the
 second sends a clock to the port Saga follows the DAW's tempo on, the way a DAW does (they need the
 Mac's MIDI server, so they're left out of the usual run):
@@ -152,6 +159,8 @@ src-tauri/src
                (the list's folding is in db.rs), and the Duplicates view: copies grouped by the folders
                they're in, and keeping one while the others go
   relocate.rs  moving sample files to another folder of the library on request, and back
+  relink.rs    pointing a library folder at where the user has put it (Change location…), keeping everything about its samples
+  drives.rs    which drive a folder is on, and timing a few files to tell whether it's slow
   removal.rs   moving sample files to the Trash on request, once the time to undo it is up
   commands.rs  Tauri commands
   lib.rs       app state, startup, command registration, IPC tests

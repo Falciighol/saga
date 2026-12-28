@@ -1,7 +1,7 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { count, openLink, reveal, setFoldCopies, setMidiVoice, setPlayNext } from '../lib/actions'
+import { changeLocation, count, openLink, reveal, setFoldCopies, setMidiVoice, setPlayNext } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from '../lib/fonts'
 import { fmtBytes, fmtCount } from '../lib/format'
@@ -684,6 +684,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                     >
                       <FolderMinus />
                     </IconButton>
+                    <IconButton label={`Change location of ${s.name}…`} size="sm" onClick={() => void changeLocation(s)}>
+                      <FolderPen />
+                    </IconButton>
                     <IconButton label={`Rescan ${s.name}`} size="sm" onClick={() => void useLibrary.getState().rescan(s.id)}>
                       <RefreshCw />
                     </IconButton>
@@ -721,7 +724,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             </div>
             <p className="mt-2 text-small text-text3">
               Removing a folder only removes it from Saga; the files stay where they are. To leave out folders inside one of these, use its
-              exclude button, or right-click the folder in the sidebar.
+              exclude button, or right-click the folder in the sidebar. If you've moved one, choose its new place with the button next to
+              that, so its favorites and tags come along.
             </p>
             <ExcludedNames />
             <div className="mt-1.5">

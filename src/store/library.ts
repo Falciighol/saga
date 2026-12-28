@@ -40,7 +40,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   sources: [],
   collections: [],
   stats: null,
-  progress: { scanning: false, found: 0, done: 0, total: 0, watching: 0, refreshing: false },
+  progress: { scanning: false, found: 0, done: 0, total: 0, watching: 0, refreshing: false, slowDrives: [] },
   dirs: {},
   expanded: {},
 

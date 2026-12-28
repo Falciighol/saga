@@ -500,6 +500,32 @@ pub struct IndexProgress {
     /// Everything left in the batch was analyzed before and is being described again
     /// for Find similar and the sound map.
     pub refreshing: bool,
+    /// Slow drives this scan spends a while waiting for.
+    pub slow_drives: Vec<SlowDrive>,
+}
+
+/// A drive that holds up a scan (see `drives.rs`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SlowDrive {
+    /// Where the drive is, the same each time it's connected: `/Volumes/Backup`, `E:`, or `/` for the drive macOS runs from.
+    pub path: String,
+    /// None for the drive macOS runs from.
+    pub name: Option<String>,
+    /// The library folders on it.
+    pub source_ids: Vec<i64>,
+}
+
+/// What pointing a library folder at another place did, or would do (see `relink.rs`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NewLocation {
+    /// False when some samples aren't in the new place, and leaving them behind wasn't agreed to. Nothing has changed then.
+    pub changed: bool,
+    /// The folder's samples that are in the new place.
+    pub found: usize,
+    /// The ones that aren't, which leave the library.
+    pub missing: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]

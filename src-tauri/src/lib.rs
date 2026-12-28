@@ -13,6 +13,7 @@ mod copies;
 mod db;
 mod decode;
 mod detect;
+mod drives;
 mod dsp;
 mod features;
 mod fonts;
@@ -29,6 +30,7 @@ mod midi_out;
 mod model;
 mod query;
 mod record;
+mod relink;
 mod relocate;
 mod removal;
 mod render;
@@ -155,6 +157,7 @@ pub fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Bu
             commands::list_sources,
             commands::add_sources,
             commands::remove_source,
+            commands::change_source_location,
             commands::rescan_source,
             commands::list_dirs,
             commands::folder_candidates,
@@ -620,6 +623,17 @@ mod ipc_tests {
         call(&w, "set_dir_excluded", json!({ "sourceId": extra_id, "dir": "Skip", "excluded": false })).unwrap();
         settle();
         assert_eq!((extra_source(&w)["count"].clone(), extra_source(&w)["excluded"].clone()), (json!(2), json!(["Keep/Deep"])));
+        // The folder was copied somewhere else by hand, without one of its samples.
+        let faster = tempfile::tempdir().unwrap();
+        write_wav(&faster.path().join("Keep/Snare_Crack.wav"), 0.3);
+        let move_to = |path: &str, accept: bool| call(&w, "change_source_location", json!({ "id": extra_id, "path": path, "acceptMissing": accept }));
+        let faster_path = faster.path().to_string_lossy().to_string();
+        assert_eq!(move_to(&faster_path, false), Ok(json!({ "changed": false, "found": 1, "missing": 1 })));
+        assert_eq!(extra_source(&w)["path"], extra_path);
+        assert_eq!(move_to(&format!("{faster_path}/"), true), Ok(json!({ "changed": true, "found": 1, "missing": 1 })));
+        settle();
+        assert_eq!((extra_source(&w)["path"].clone(), extra_source(&w)["count"].clone()), (json!(faster_path), json!(1)));
+        assert!(move_to(&lib_path, true).unwrap_err().as_str().unwrap().contains("Remove it from the library first"));
         call(&w, "remove_source", json!({ "id": extra_id })).unwrap();
 
         let request = |filters: Value| {
@@ -940,7 +954,9 @@ mod ipc_tests {
         assert!(path.ends_with("Night drive (124 BPM, A min).mid"), "{path}");
         assert_eq!(&std::fs::read(path).unwrap()[..4], b"MThd");
         assert_eq!(call(&w, "save_midi", midi).unwrap(), json!(path));
-        assert!(call(&w, "index_progress", json!({})).unwrap()["refreshing"].is_boolean());
+        let progress = call(&w, "index_progress", json!({})).unwrap();
+        assert!(progress["refreshing"].is_boolean());
+        assert_eq!(progress["slowDrives"], json!([]));
         for (cmd, body) in [
             ("seek", json!({ "position": 1.5 })),
             ("set_loop", json!({ "looping": false })),
