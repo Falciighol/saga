@@ -291,6 +291,12 @@ with a small drag tile. It uses the same components with no extra chrome.
 **Empty states** (`EmptyState`): a 32px faint icon, a Title, one `text-3` line, and keyboard hints in `Kbd`. A dashed
 well is only for a drop target (Welcome, the Lab's sample slot).
 
+**Loading** (`Loading`): a 14px spinner in accent ink beside what's being waited for ("Loading samples…"). It fades in after 250ms,
+so quick loads don't flash. `panel` fills an empty list, `line` sits where a short list or a dialog starts, and `floating` goes over
+old results that stay until the new ones are in (the Sound map, Similar sounds). A button names its work instead ("Saving…") and is
+disabled meanwhile; `Spinner` takes the place of its icon if it has one. Never leave a view blank while it waits, and never leave a
+spinner turning after a failure: say what went wrong in an `EmptyState`, with Try again.
+
 ## 6. Other Saga screens
 
 - **Filters panel:** a floating card. Histogram bars are neutral, with the selected range in accent. Slider thumbs are
@@ -327,7 +333,7 @@ well is only for a drop target (Welcome, the Lab's sample slot).
 - Content in: fade and rise 8px over 200ms, with lists staggering by 40ms. Dialogs scale in from 0.95 on a gentle
   spring (300/25), and controls use a snap spring (500/30).
 - A status change pops (scale 0.8 to 1).
-- **Things that move while nothing is happening:** only the analyzing spinner, the playhead, and the recording pulse.
+- **Things that move while nothing is happening:** only a spinner while Saga works, the playhead, and the recording pulse.
 - `prefers-reduced-motion` turns it all off.
 
 ## 8. Icons

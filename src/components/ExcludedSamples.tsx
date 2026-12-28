@@ -6,7 +6,7 @@ import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { toast } from '../store/toasts'
 import { useUi } from '../store/ui'
-import { Button, Modal, ModalFooter, ModalHeader, PlayButton } from './ui'
+import { Button, Loading, Modal, ModalFooter, ModalHeader, PlayButton } from './ui'
 
 /** Rows shown at a time. There can be thousands, and Include all takes care of those. */
 const PAGE = 200
@@ -24,7 +24,8 @@ function ExcludedSamples({ sourceId, name }: { sourceId: number; name: string })
   const close = () => openExcluded(null)
   const [rows, setRows] = useState<SampleRow[] | null>(null)
   const [shown, setShown] = useState(PAGE)
-  const [busy, setBusy] = useState(false)
+  /** What's being brought back: one sample, by its id, or all of them. */
+  const [busy, setBusy] = useState<number | 'all' | null>(null)
   const panel = useRef<HTMLElement>(null)
   const playingId = usePlayer((s) => (s.status === 'playing' || s.status === 'loading' ? s.id : null))
 
@@ -44,11 +45,12 @@ function ExcludedSamples({ sourceId, name }: { sourceId: number; name: string })
     }
   }, [sourceId, openExcluded])
 
-  const include = async (ids: number[]) => {
-    if (busy || !rows) return
-    setBusy(true)
+  const include = async (which: number | 'all') => {
+    if (busy != null || !rows) return
+    const ids = which === 'all' ? rows.map((r) => r.id) : [which]
+    setBusy(which)
     const done = await includeSamples(ids)
-    setBusy(false)
+    setBusy(null)
     if (!done) return
     const left = rows.filter((r) => !ids.includes(r.id))
     if (left.length) {
@@ -68,6 +70,13 @@ function ExcludedSamples({ sourceId, name }: { sourceId: number; name: string })
         them.
       </ModalHeader>
       <ul className="mt-4 -mx-2 max-h-[352px] min-h-11 overflow-y-auto">
+        {rows == null && (
+          <li>
+            <Loading variant="line" className="h-11 px-2">
+              Loading samples…
+            </Loading>
+          </li>
+        )}
         {rows?.slice(0, shown).map((row) => (
           <li key={row.id} className="flex h-11 items-center gap-2.5 rounded-lg px-2 hover:bg-raised">
             <PlayButton
@@ -81,8 +90,14 @@ function ExcludedSamples({ sourceId, name }: { sourceId: number; name: string })
               <span className="truncate text-body">{row.name}</span>
               <span className="truncate text-small text-text3">{row.dir || name}</span>
             </div>
-            <Button variant="subtle" size="sm" disabled={busy} aria-label={`Include ${row.name}`} onClick={() => void include([row.id])}>
-              Include
+            <Button
+              variant="subtle"
+              size="sm"
+              disabled={busy != null}
+              aria-label={`Include ${row.name}`}
+              onClick={() => void include(row.id)}
+            >
+              {busy === row.id ? 'Including…' : 'Include'}
             </Button>
           </li>
         ))}
@@ -98,8 +113,8 @@ function ExcludedSamples({ sourceId, name }: { sourceId: number; name: string })
         <Button variant="subtle" onClick={close}>
           Close
         </Button>
-        <Button variant="primary" disabled={busy || !rows?.length} onClick={() => rows && void include(rows.map((r) => r.id))}>
-          Include all
+        <Button variant="primary" disabled={busy != null || !rows?.length} onClick={() => void include('all')}>
+          {busy === 'all' ? 'Including…' : 'Include all'}
         </Button>
       </ModalFooter>
     </Modal>

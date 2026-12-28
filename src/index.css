@@ -237,6 +237,21 @@ input[type='checkbox'] {
   animation: saga-pulse 1.4s ease-in-out infinite;
 }
 
+/* A loading sign: it waits until the load is slow enough to notice, so quick ones don't flash. `NOTICEABLE` in lib/wait.ts is the
+   same delay. */
+@keyframes saga-late {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-late {
+  animation: saga-late 160ms ease-out 250ms backwards;
+}
+
 /* A ring spreading from the sound that's playing on the map. */
 @keyframes saga-map-ping {
   from {
@@ -314,8 +329,14 @@ input[type='checkbox'] {
   .animate-map-ping,
   .animate-take-land,
   .animate-rec-breathe,
-  .animate-rec-blink {
+  .animate-rec-blink,
+  .animate-spin {
     animation: none;
+  }
+
+  /* Still late, but it doesn't fade. */
+  .animate-late {
+    animation-duration: 1ms;
   }
 }
 

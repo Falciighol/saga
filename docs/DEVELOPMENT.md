@@ -178,7 +178,7 @@ src
   components/settings/  Settings sections in files of their own (Recording, MIDI out with following
                the DAW's tempo) and the Row they share
   components/ui/  the shared components every screen is built from (buttons, fields, toggles, tabs,
-               modals, nav rows, tags, empty states, icons) and the shared class strings in cx.ts
+               modals, nav rows, tags, empty states, loading signs, icons) and the shared class strings in cx.ts
                (card, floating, fieldClass, segmentClass); design/saga-design-system/DESIGN.md
                says when to use which
   components/  UI; menus in Menu.tsx; the transport pieces the preview and the mini player share
@@ -196,7 +196,7 @@ src
                pattern, its tokens and presets), folders (finding a folder by typing), listColumns (the list's columns, their
                order and which show), renders, soundmap, theme (the palette for each theme and accent) and
                color (the OKLCH ramps it's built from),
-               fonts, interface size (scale), where toasts sit (toastPlace), platform (⌘ or Ctrl), autoTitle (tooltips for
+               fonts, interface size (scale), where toasts sit (toastPlace), when a wait is worth a sign (wait), platform (⌘ or Ctrl), autoTitle (tooltips for
                cut-off text), changelog (reads the bundled CHANGELOG.md for What's new),
                waveform drawing, midi and noteRoll (MIDI files' roll, drums and facts, and drawing
                their notes), formatting

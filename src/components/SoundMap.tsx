@@ -16,7 +16,7 @@ import { useSimilar } from '../store/similar'
 import { useSoundMap } from '../store/soundmap'
 import { openMenuBelow } from './Menu'
 import { SimilarPanel } from './SimilarPanel'
-import { Button, cx, Divider, EmptyState, floating, IconButton, Segmented, Tabs } from './ui'
+import { Button, cx, Divider, EmptyState, floating, IconButton, Loading, Segmented, Tabs } from './ui'
 import { ViewToggle } from './ViewToggle'
 import { useElementWidth } from '../hooks/useElementSize'
 
@@ -218,6 +218,7 @@ function MapCanvas() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const data = useSoundMap((s) => s.data)
   const loading = useSoundMap((s) => s.loading)
+  const stale = useSoundMap((s) => s.stale)
   const error = useSoundMap((s) => s.error)
   const matches = useSoundMap((s) => s.matches)
   const matched = useSoundMap((s) => s.matched)
@@ -710,6 +711,16 @@ function MapCanvas() {
       {tip && hoverRow && <MapLabel name={hoverRow.name} x={tip[0]} y={tip[1]} bounds={size} />}
 
       <div className="absolute top-3 left-4 flex max-w-[calc(100%-32px)] flex-col items-start gap-2">
+        {/* The old map stays until the new one is in, so it has to say that it's on its way, or that it isn't coming. */}
+        {data && !empty && stale && loading && <Loading variant="floating">Arranging your sounds…</Loading>}
+        {data && !empty && stale && error && (
+          <div role="alert" className={cx(floating, 'flex max-w-full items-center gap-2.5 py-1 pr-1 pl-3 text-small text-text2')}>
+            <span className="min-w-0 truncate">Couldn't arrange the map: {error}</span>
+            <Button variant="subtle" size="sm" onClick={() => void useSoundMap.getState().load()}>
+              Try again
+            </Button>
+          </div>
+        )}
         {data && narrowed && (
           <div className={cx(floating, 'flex items-center gap-2.5 py-1 pr-1 pl-3 text-small text-text2')}>
             <span>
@@ -851,8 +862,8 @@ function MapCanvas() {
             >
               {error}
             </EmptyState>
-          ) : loading || !data ? (
-            <span className="animate-soft-pulse text-body text-text2">Arranging your sounds…</span>
+          ) : !data || (loading && stale) ? (
+            <Loading>Arranging your sounds…</Loading>
           ) : data.pending > 0 ? (
             <EmptyState title="Saga is listening to your samples">
               The map fills in as each one is analyzed. {fmtCount(data.pending)} to go.

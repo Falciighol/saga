@@ -13,7 +13,7 @@ import { useLibrary } from '../store/library'
 import { playAsFiles, usePlayer } from '../store/player'
 import { useUi } from '../store/ui'
 import { openContextMenu } from './Menu'
-import { Button, card, Choice, cx, DisclosureIcon, Divider, EmptyState, floating, IconButton, PlayButton } from './ui'
+import { Button, card, Choice, cx, DisclosureIcon, Divider, EmptyState, floating, IconButton, Loading, PlayButton, Spinner } from './ui'
 import { ViewToggle } from './ViewToggle'
 
 /** What the action bar covers at the foot of the list, and a little air above it. */
@@ -289,6 +289,7 @@ function SoundLine({ item }: { item: DuplicateItem }) {
 
 function DuplicatesBar() {
   const going = useDuplicates((s) => goingCount(s.choices))
+  const removing = useDuplicates((s) => s.removing)
   if (!going) return null
   return (
     <div ref={toastFloor} className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
@@ -297,21 +298,25 @@ function DuplicatesBar() {
         aria-label={`${countCopies(going)} to remove`}
         className={cx(floating, 'animate-pop pointer-events-auto flex items-center gap-1 p-1 pl-3.5')}
       >
-        <span className="pr-1.5 text-body font-semibold whitespace-nowrap tabular">{countCopies(going)} to remove</span>
+        <span role="status" className="flex items-center gap-2 pr-1.5 text-body font-semibold whitespace-nowrap tabular">
+          {removing && <Spinner className="size-3.5 text-accent-ink" />}
+          {removing ? `Removing ${countCopies(going)}…` : `${countCopies(going)} to remove`}
+        </span>
         <Divider />
         <Button
           variant="subtle"
+          disabled={removing}
           title="Leave them out of your library. The files stay where they are"
           onClick={() => void removeCopies(false)}
         >
           <FolderMinus />
           Exclude
         </Button>
-        <Button variant="subtle" title="Move the files to the Trash" onClick={() => void askToTrashCopies()}>
+        <Button variant="subtle" disabled={removing} title="Move the files to the Trash" onClick={() => void askToTrashCopies()}>
           <Trash2 />
           Move to Trash…
         </Button>
-        <IconButton label="Keep every copy again" onClick={() => useDuplicates.getState().clear()}>
+        <IconButton label="Keep every copy again" disabled={removing} onClick={() => useDuplicates.getState().clear()}>
           <X />
         </IconButton>
       </div>
@@ -346,6 +351,7 @@ function NoDuplicates() {
  *  others out of the library or move them to the Trash. */
 export function DuplicatesView() {
   const sets = useDuplicates((s) => s.sets)
+  const error = useDuplicates((s) => s.error)
   const open = useDuplicates((s) => s.open)
   const goTo = useDuplicates((s) => s.goTo)
   const choosing = useDuplicates((s) => s.choices.size > 0)
@@ -411,7 +417,18 @@ export function DuplicatesView() {
           aria-label="Duplicates"
           className={cx(card, 'mx-4 mb-3 min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]')}
         >
-          {sets?.length === 0 ? (
+          {sets == null ? (
+            error ? (
+              <EmptyState
+                title="Couldn't load your duplicates"
+                action={<Button onClick={() => void useDuplicates.getState().load()}>Try again</Button>}
+              >
+                {error}
+              </EmptyState>
+            ) : (
+              <Loading>Looking for duplicates…</Loading>
+            )
+          ) : sets.length === 0 ? (
             <NoDuplicates />
           ) : (
             <div className="relative" style={{ height: virtualizer.getTotalSize() }}>

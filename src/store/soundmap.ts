@@ -9,6 +9,8 @@ interface SoundMapState {
   data: MapData | null
   /** Arranging (the first time can take a second or two). */
   loading: boolean
+  /** The map on show isn't the one asked for: other sounds or another arrangement are on their way, or couldn't be arranged. */
+  stale: boolean
   error: string | null
   /** 1 per point that matches the search and filters, or null when all do. */
   matches: Uint8Array | null
@@ -29,10 +31,13 @@ interface SoundMapState {
 let loadSeq = 0
 let matchSeq = 0
 let lastRetry = 0
+/** The sounds and arrangement of the map on show. */
+let shown: string | null = null
 
 export const useSoundMap = create<SoundMapState>((set, get) => ({
   data: null,
   loading: false,
+  stale: false,
   error: null,
   matches: null,
   matched: 0,
@@ -43,13 +48,17 @@ export const useSoundMap = create<SoundMapState>((set, get) => ({
   load: async () => {
     const mine = ++loadSeq
     const kind = useBrowse.getState().kind
-    set({ loading: true, error: null })
+    const arrange = usePrefs.getState().mapArrange
+    const asked = `${kind} ${arrange}`
+    // While indexing, the same map is arranged again every few seconds. That isn't worth a sign.
+    set({ loading: true, stale: asked !== shown, error: null })
     try {
-      const layout = await api.soundMap(kind === 'all' ? null : kind, usePrefs.getState().mapArrange)
+      const layout = await api.soundMap(kind === 'all' ? null : kind, arrange)
       if (mine !== loadSeq) return
       const data = decodeLayout(layout)
       const keep = new Set(get().selection.filter((id) => data.index.has(id)))
-      set({ data, loading: false, selection: [...keep] })
+      shown = asked
+      set({ data, loading: false, stale: false, selection: [...keep] })
       await get().refreshMatches()
     } catch (e) {
       if (mine === loadSeq) set({ loading: false, error: errorMessage(e) })

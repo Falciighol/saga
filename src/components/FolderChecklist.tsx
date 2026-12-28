@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { api } from '../lib/api'
 import type { Subfolder } from '../lib/types'
-import { cx, ExpandArrow } from './ui'
+import { cx, ExpandArrow, Loading } from './ui'
 
 export interface ChecklistRoot {
   name: string
@@ -125,7 +125,15 @@ export function FolderChecklist({
             {root && <span className="min-w-0 flex-1 truncate font-mono text-micro text-text3">{roots[index].path}</span>}
           </label>
         </div>
-        {open && children[key]?.map((c) => row(index, rel === '' ? c.name : `${rel}/${c.name}`, c.name, c.hasChildren, depth + 1))}
+        {open &&
+          (children[key]?.map((c) => row(index, rel === '' ? c.name : `${rel}/${c.name}`, c.name, c.hasChildren, depth + 1)) ?? (
+            // Where the first folder inside will be, past the arrow it may have.
+            <div style={{ paddingLeft: 48 + depth * 18 }}>
+              <Loading variant="line" className="h-8">
+                Reading folders…
+              </Loading>
+            </div>
+          ))}
       </div>
     )
   }

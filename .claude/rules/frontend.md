@@ -13,7 +13,7 @@ paths:
   same file. Lab UI lives in `components/lab/`. Every screen is built from the shared components in
   `components/ui/` (import from `./ui`): `Button`, `IconButton`, `PlayButton`, `FavoriteButton`, `ValueButton`,
   `TextInput`, `SearchField`, `Select`, `Switch`, `Segmented`, `Chip`, `Choice`, `Tabs`, `NavItem`, `Modal`, `Notice`,
-  `EmptyState`, `Bar`, `Badge`, `Pill`, `Tag`, `Kbd`, `Knob` (the Slicer's only, see DESIGN.md), `SectionLabel`, `ExpandArrow`, and the class strings `card`,
+  `EmptyState`, `Loading`, `Spinner`, `Bar`, `Badge`, `Pill`, `Tag`, `Kbd`, `Knob` (the Slicer's only, see DESIGN.md), `SectionLabel`, `ExpandArrow`, and the class strings `card`,
   `floating`, `fieldClass` and `segmentClass` for the few controls that can't be one of those. `Popover.tsx`,
   `Menu.tsx` (`openContextMenu`, `openMenuBelow`) and `Prompt.tsx` (`usePrompt`, confirm) cover overlays, and
   `PlayerControls.tsx` the transport pieces the preview and the mini player share. Never build a button, field,
@@ -59,6 +59,9 @@ paths:
 ## Async and errors
 - Show failures with `toast(errorMessage(e))` (`store/toasts.ts`). Use `toast(msg, "info")` for
   confirmations, and add an `action` (such as Undo) when the user can reverse it.
+- Anything that waits on the backend says so. A view uses `Loading` (it shows only once the wait is noticeable), and a button names
+  its work and is disabled ("Saving…"). `whenSlow` (`lib/wait.ts`) is for a wait with no view of its own. A load that can fail while
+  there's nothing to show keeps its `error` in the store, for an `EmptyState` with Try again. Background reloads show nothing.
 - Drop stale responses. `useBrowse` does this with `queryKey`/`version`, so follow that pattern for
   any query the user can re-trigger quickly.
 - Debounce engine updates the way `startParamsSync` does (25 ms). Never call `api.setParams` on

@@ -19,7 +19,7 @@ import {
   zoomView,
   type SlicedSound
 } from '../../store/slicer'
-import { cx, floating } from '../ui'
+import { cx, floating, Loading } from '../ui'
 import { barsIn, drawPeaks, useDetail, type Peaks } from './peaks'
 import { placeLine, playheadClass, usePlayhead, type Heard } from './playhead'
 
@@ -255,6 +255,11 @@ export function CellWave({
         >
           Step {pointing.step + 1} plays cell {pointing.cell + 1}
         </span>
+      )}
+      {!overview && !error && sound.row.online && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <Loading variant="floating">Reading the waveform…</Loading>
+        </div>
       )}
       {error && <span className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-small text-text2">{error}</span>}
     </div>

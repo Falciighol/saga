@@ -18,7 +18,7 @@ import { usePrefs } from '../store/prefs'
 import { openMenuBelow, type MenuItem } from './Menu'
 import { Popover } from './Popover'
 import { useSeekOrDrag } from './PlayerControls'
-import { Button, Chip, cx, NavItem, Segmented, SectionLabel } from './ui'
+import { Button, Chip, cx, Loading, NavItem, Segmented, SectionLabel } from './ui'
 
 // The preview of a MIDI file: its notes where a sample shows its waveform, the voice they play on, and the drum kit.
 
@@ -349,7 +349,7 @@ export function KitButton({ row }: { row: SampleRow }) {
             </p>
           )}
           {slots == null ? (
-            <p className="m-0 text-small text-text3">Loading…</p>
+            <Loading variant="line">Loading the kit…</Loading>
           ) : (
             <div className="flex flex-col gap-0.5">
               {used.map((r) => {

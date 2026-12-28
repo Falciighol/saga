@@ -12,7 +12,7 @@ import { usePrefs } from '../store/prefs'
 import { toast } from '../store/toasts'
 import { openMenuBelow } from './Menu'
 import { RenameStyles } from './RenameStyles'
-import { Button, Chip, cx, IconButton, Modal, SectionLabel, TextInput } from './ui'
+import { Button, Chip, cx, IconButton, Loading, Modal, SectionLabel, TextInput } from './ui'
 
 interface RenameState {
   /** The samples to rename, in the order the list shows them ({n} counts in it). */
@@ -250,7 +250,9 @@ function RenameDialog({ rows, collection }: { rows: SampleRow[]; collection: str
           </div>
           <div className="flex max-h-[240px] min-h-[64px] flex-col overflow-y-auto rounded-xl border border-line">
             {dates == null ? (
-              <span className="animate-soft-pulse px-3 py-2.5 text-body text-text3">Reading the files…</span>
+              <Loading variant="line" className="px-3 py-2.5">
+                Reading the files…
+              </Loading>
             ) : (
               plans.slice(0, SHOWN).map((x) => (
                 <div

@@ -29,7 +29,7 @@ import { useUi } from '../store/ui'
 import { reviewFolders } from './AddFolders'
 import { openContextMenu } from './Menu'
 import { useConfirm, usePrompt } from './Prompt'
-import { Bar, ExpandArrow, IconButton, NavItem, SectionLabel } from './ui'
+import { Bar, ExpandArrow, IconButton, Loading, NavItem, SectionLabel } from './ui'
 
 function sameView(a: View | null, b: View): boolean {
   if (a?.type !== b.type) return false
@@ -115,7 +115,14 @@ function FolderTree({ source, dir, depth }: { source: SourceInfo; dir: string; d
   const expanded = useLibrary((s) => s.expanded)
   const toggle = useLibrary((s) => s.toggleExpanded)
   const view = useShown()
-  if (!nodes) return null
+  if (!nodes)
+    return (
+      <div style={{ paddingLeft: 24 + depth * 14 }}>
+        <Loading variant="line" className="h-8">
+          Loading folders…
+        </Loading>
+      </div>
+    )
   return (
     <div className="flex flex-col gap-px">
       {nodes.map((n) => {

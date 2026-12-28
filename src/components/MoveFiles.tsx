@@ -9,7 +9,7 @@ import { useLibrary } from '../store/library'
 import { moveFiles, useMove } from '../store/move'
 import { usePrefs } from '../store/prefs'
 import { toast } from '../store/toasts'
-import { Button, cx, IconButton, Modal, ModalFooter, ModalHeader, NavItem, SearchField, SectionLabel, TextInput } from './ui'
+import { Button, cx, IconButton, Loading, Modal, ModalFooter, ModalHeader, NavItem, SearchField, SectionLabel, TextInput } from './ui'
 
 /** Most files listed that don't simply move; the rest are counted. */
 const SHOWN = 200
@@ -238,7 +238,9 @@ function MoveDialog({ ids, name, start }: { ids: number[]; name: string | null; 
           className="h-[272px] min-h-[104px] shrink overflow-y-auto rounded-xl border border-line px-1"
         >
           {targets == null ? (
-            <p className="animate-soft-pulse px-2.5 py-3 text-body text-text3">Reading folders…</p>
+            <Loading variant="line" className="px-2.5 py-3">
+              Reading folders…
+            </Loading>
           ) : lines.length === 0 ? (
             <p className="px-2.5 py-3 text-body text-text3">No folder in your library matches “{text.trim()}”.</p>
           ) : (

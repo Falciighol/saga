@@ -10,7 +10,7 @@ import { useSimilar } from '../store/similar'
 import { useSoundMap } from '../store/soundmap'
 import { CopiesMark } from './CopiesMark'
 import { openContextMenu, openMenuBelow } from './Menu'
-import { Bar, Button, cx, floating, GripIcon, IconButton, PlayButton, SectionLabel, Segmented, SimilarIcon } from './ui'
+import { Bar, Button, cx, floating, GripIcon, IconButton, Loading, PlayButton, SectionLabel, Segmented, SimilarIcon } from './ui'
 import { MiniWave } from './Waveforms'
 
 /** Room for a waveform inside the panel's padding. */
@@ -255,6 +255,11 @@ export function SimilarPanel() {
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <Hovered />
+        {loading && items.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center">
+            <Loading variant="floating">Finding similar sounds…</Loading>
+          </div>
+        )}
         <div
           role="listbox"
           aria-label="Similar sounds"
@@ -263,14 +268,9 @@ export function SimilarPanel() {
           {items.map((item, i) => (
             <Result key={item.row.id} item={item} index={i} active={i === index} />
           ))}
-          {!items.length && target && (
-            <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
-              {loading ? (
-                <span className="animate-soft-pulse text-body text-text3">Finding similar sounds…</span>
-              ) : (
-                <span className="text-body text-text3">{message ?? 'Nothing sounds much like this yet.'}</span>
-              )}
-            </div>
+          {!items.length && target && loading && <Loading>Finding similar sounds…</Loading>}
+          {!items.length && target && !loading && (
+            <p className="m-0 px-6 py-10 text-center text-body text-text3">{message ?? 'Nothing sounds much like this yet.'}</p>
           )}
           {!target && (
             <div className="flex flex-col items-center gap-1 px-6 py-10 text-center text-body text-text3">

@@ -7,7 +7,8 @@ import {
   keySubmenu,
   moreMenu,
   renameTargets,
-  tempoSubmenu
+  tempoSubmenu,
+  useDragState
 } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { modKey } from '../lib/platform'
@@ -16,12 +17,13 @@ import { targetIds, useBrowse } from '../store/browse'
 import { useLibrary } from '../store/library'
 import { toast } from '../store/toasts'
 import { openMenuBelow, type MenuItem } from './Menu'
-import { Button, cx, Divider, floating, GripIcon, IconButton } from './ui'
+import { Button, cx, Divider, floating, GripIcon, IconButton, Spinner } from './ui'
 
 /** Shown while samples are picked: what can be done to all of them at once. The list keeps `BAR_ROOM` clear for it. */
 export function SelectionBar() {
   const count = useBrowse((s) => s.picked.size)
   const copies = useBrowse((s) => (s.picked.size && s.pickedCopies.size ? targetIds(s).length - s.picked.size : 0))
+  const rendering = useDragState((s) => s.rendering)
   if (count === 0) return null
 
   const menu = (items: () => MenuItem[]) => (e: React.MouseEvent<HTMLButtonElement>) => openMenuBelow(e.currentTarget, items())
@@ -95,8 +97,9 @@ export function SelectionBar() {
           }}
           className="ml-1 flex h-8 shrink-0 cursor-grab items-center gap-2 rounded-lg border border-line2 pr-3 pl-2 text-body font-semibold transition-colors hover:border-line3 active:cursor-grabbing"
         >
-          <GripIcon className="fill-text4" />
-          Drag {count.toLocaleString('en-US')}
+          {/* The drag starts once they're all rendered, while the mouse is held. */}
+          {rendering ? <Spinner className="size-4 text-accent-ink" /> : <GripIcon className="fill-text4" />}
+          {rendering ? 'Rendering…' : `Drag ${count.toLocaleString('en-US')}`}
         </div>
         <IconButton label="Clear picks (Esc)" onClick={() => useBrowse.getState().clearPicked()}>
           <X />

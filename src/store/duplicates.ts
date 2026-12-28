@@ -24,6 +24,10 @@ export interface DuplicateItem {
 interface DuplicatesState {
   /** Null until they've loaded. */
   sets: CopySet[] | null
+  /** Why they couldn't be loaded, while there are none to show. */
+  error: string | null
+  /** The copies that weren't chosen are on their way out. */
+  removing: boolean
   /** The full rows of copies that have been on screen. */
   rows: ReadonlyMap<number, SampleRow>
   choices: Choices
@@ -134,6 +138,8 @@ const fetching = new Map<number, Promise<void>>()
 
 export const useDuplicates = create<DuplicatesState>((set, get) => ({
   sets: null,
+  error: null,
+  removing: false,
   rows: new Map(),
   choices: new Map(),
   open: new Set(),
@@ -141,6 +147,7 @@ export const useDuplicates = create<DuplicatesState>((set, get) => ({
 
   load: async () => {
     const turn = ++loading
+    set({ error: null })
     try {
       const sets = await api.listCopies()
       const ids = new Set(sets.flatMap((s) => s.sounds.flatMap((sound) => sound.copies.map((c) => c.id))))
@@ -155,7 +162,10 @@ export const useDuplicates = create<DuplicatesState>((set, get) => ({
         goTo: s.goTo != null && ids.has(s.goTo) ? s.goTo : null
       }))
     } catch (e) {
-      toast(errorMessage(e))
+      if (turn !== loading) return
+      // The view says so itself when it has nothing else to show.
+      if (get().sets) toast(errorMessage(e))
+      else set({ error: errorMessage(e) })
     }
   },
 

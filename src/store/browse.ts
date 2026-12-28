@@ -69,6 +69,8 @@ interface BrowseState {
   /** Changes when the underlying data changed; loaded pages get refetched. */
   version: number
   total: number | null
+  /** Why the results couldn't be loaded, while there are none to show. */
+  error: string | null
   /** Copies the list leaves out because they share a row with one it shows. */
   folded: number
   pages: Record<number, Page>
@@ -261,10 +263,13 @@ export const useBrowse = create<BrowseState>((set, get) => {
       if (get().queryKey !== queryKey) return
       set((cur) => {
         const selected = cur.selected ? (res.rows.find((r) => r.id === cur.selected!.id) ?? cur.selected) : null
-        return { pages: { ...cur.pages, [page]: { version, rows: res.rows } }, total: res.total, folded: res.folded, selected }
+        return { pages: { ...cur.pages, [page]: { version, rows: res.rows } }, total: res.total, error: null, folded: res.folded, selected }
       })
     } catch (e) {
-      toast(errorMessage(e))
+      if (get().queryKey !== queryKey) return
+      // The list says so itself when it has nothing else to show.
+      if (get().total == null) set({ error: errorMessage(e) })
+      else toast(errorMessage(e))
     }
   }
 
@@ -286,6 +291,7 @@ export const useBrowse = create<BrowseState>((set, get) => {
     set((s) => ({
       queryKey: s.queryKey + 1,
       total: null,
+      error: null,
       pages: {},
       selectedIndex: -1,
       picked: new Set<number>(),
@@ -309,6 +315,7 @@ export const useBrowse = create<BrowseState>((set, get) => {
     queryKey: 0,
     version: 0,
     total: null,
+    error: null,
     folded: 0,
     pages: {},
     facets: null,
@@ -380,7 +387,7 @@ export const useBrowse = create<BrowseState>((set, get) => {
     },
 
     refresh: () => {
-      set((s) => ({ version: s.version + 1 }))
+      set((s) => ({ version: s.version + 1, error: null }))
       void fetchPage(0)
       scheduleFacets()
       const sel = get().selected

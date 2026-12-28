@@ -29,7 +29,7 @@ import { TakeList } from './record/Takes'
 import { VolumeControl } from './VolumeControl'
 import { WindowControls } from './WindowControls'
 import { useElementWidth } from '../hooks/useElementSize'
-import { Button, cx, EmptyState, FavoriteButton, IconButton, Kbd, PlayButton, ReverseIcon, SearchField, Segmented } from './ui'
+import { Button, cx, EmptyState, FavoriteButton, IconButton, Kbd, Loading, PlayButton, ReverseIcon, SearchField, Segmented } from './ui'
 
 const ROW_H = 56
 
@@ -156,6 +156,7 @@ const MiniRow = memo(function MiniRow({
 
 function MiniList() {
   const total = useBrowse((s) => s.total)
+  const error = useBrowse((s) => s.error)
   const queryKey = useBrowse((s) => s.queryKey)
   const version = useBrowse((s) => s.version)
   const pages = useBrowse((s) => s.pages)
@@ -188,7 +189,15 @@ function MiniList() {
   return (
     <div ref={parent} className="mt-2 min-h-0 flex-1 overflow-y-auto border-t border-line" aria-label="Samples">
       <div ref={measure} className="w-full" />
-      {total === 0 ? (
+      {total == null ? (
+        error ? (
+          <EmptyState title="Couldn't load your samples" action={<Button onClick={() => useBrowse.getState().refresh()}>Try again</Button>}>
+            {error}
+          </EmptyState>
+        ) : (
+          <Loading>Loading samples…</Loading>
+        )
+      ) : total === 0 ? (
         <p className="m-0 px-6 py-10 text-center text-body text-text3">Nothing matches. Try fewer words.</p>
       ) : (
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>

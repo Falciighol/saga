@@ -3,7 +3,7 @@ import { Check, ChevronDown, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { cssFamily } from '../lib/fonts'
 import type { InstalledFont } from '../lib/types'
-import { cx, Switch } from './ui'
+import { cx, Loading, Switch } from './ui'
 
 const ROW_H = 34
 
@@ -141,7 +141,9 @@ export function InstalledFontPicker({
             className="h-[204px] overflow-y-auto"
           >
             {fonts === null ? (
-              <p className="animate-soft-pulse px-3 py-3 text-body text-text3">Reading installed fonts…</p>
+              <Loading variant="line" className="px-3 py-3">
+                Reading installed fonts…
+              </Loading>
             ) : fonts === 'error' ? (
               <p className="px-3 py-3 text-body text-text3">Couldn't read the fonts installed on this computer.</p>
             ) : shown.length === 0 ? (

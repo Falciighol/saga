@@ -12,7 +12,7 @@ import { fromSlicer, savedIn, useRecord } from '../../store/record'
 import { useUi } from '../../store/ui'
 import { openContextMenu, openMenuBelow, type MenuItem } from '../Menu'
 import { useConfirm } from '../Prompt'
-import { Button, cx, fieldClass, IconButton, PlayButton } from '../ui'
+import { Button, cx, fieldClass, IconButton, Loading, PlayButton, Spinner } from '../ui'
 import { MiniWave } from '../Waveforms'
 import { useElementWidth } from '../../hooks/useElementSize'
 
@@ -65,6 +65,7 @@ export function TakesHeader({ compact }: { compact?: boolean }) {
   const takes = useVisibleTakes()
   const bytes = useRecord((s) => s.bytes)
   const takesSourceId = useRecord((s) => s.takesSourceId)
+  const saving = useRecord((s) => s.saving.length > 0)
   const unsaved = takes.filter((t) => t.sourceId === takesSourceId).length
   return (
     <div className={cx('flex shrink-0 items-center gap-2', compact ? 'h-9 px-3' : 'h-10 pr-2 pl-4')}>
@@ -76,11 +77,12 @@ export function TakesHeader({ compact }: { compact?: boolean }) {
         <Button
           variant="subtle"
           size="sm"
+          disabled={saving}
           title={unsaved === 1 ? 'Save the take to your library' : `Save all ${unsaved} unsaved takes to your library`}
           onClick={() => void useRecord.getState().saveAll()}
         >
-          <Download strokeWidth={1.75} />
-          Save all
+          {saving ? <Spinner /> : <Download strokeWidth={1.75} />}
+          {saving ? 'Saving…' : 'Save all'}
         </Button>
       )}
       <IconButton label="Takes options" size="sm" onClick={(e) => openMenuBelow(e.currentTarget, takesMenu, 'right')}>
@@ -127,6 +129,7 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
   const saved = row.sourceId !== useRecord((s) => s.takesSourceId)
   const landed = useRecord((s) => s.landed === row.id)
   const renaming = useRecord((s) => s.renaming === row.id)
+  const saving = useRecord((s) => s.saving.includes(row.id))
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
   const bpmFixed = usePrefs((s) => s.bpmFixed)
   const playing = status === 'playing' || status === 'loading'
@@ -217,12 +220,13 @@ const TakeRow = memo(function TakeRow({ row, waveWidth, compact }: { row: Sample
           <IconButton
             label={`Save to ${savedIn(row)} (${modKey}S)`}
             size="sm"
+            disabled={saving}
             onClick={(e) => {
               e.stopPropagation()
               void r().save(row.id)
             }}
           >
-            <Download strokeWidth={1.75} />
+            {saving ? <Spinner /> : <Download strokeWidth={1.75} />}
           </IconButton>
         )}
         {!compact && (
@@ -285,6 +289,7 @@ function RenameField({ row }: { row: SampleRow }) {
  */
 export function TakeList({ compact, slicer, className }: { compact?: boolean; slicer?: boolean; className?: string }) {
   const takes = useVisibleTakes(slicer)
+  const read = useRecord((s) => s.takesRead)
   const selectedId = useRecord((s) => s.selectedId)
   const landed = useRecord((s) => s.landed)
   const parent = useRef<HTMLDivElement>(null)
@@ -350,7 +355,9 @@ export function TakeList({ compact, slicer, className }: { compact?: boolean; sl
       className={cx('min-h-0 flex-1 overflow-y-auto outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]', className)}
     >
       <div ref={measure} className="w-full" />
-      {takes.length === 0 ? (
+      {takes.length === 0 && !read ? (
+        <Loading>Loading your takes…</Loading>
+      ) : takes.length === 0 ? (
         <p className="m-0 px-6 py-8 text-center text-body leading-snug text-pretty text-text3">
           {slicer
             ? 'Render the pattern or record a take, and it lands here.'

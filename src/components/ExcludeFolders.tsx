@@ -4,7 +4,7 @@ import type { SourceInfo, Subfolder } from '../lib/types'
 import { useLibrary } from '../store/library'
 import { FolderChecklist, keyOf, offIn } from './FolderChecklist'
 import { afterExcluded } from './Sidebar'
-import { Button, Modal, ModalFooter, ModalHeader } from './ui'
+import { Button, Loading, Modal, ModalFooter, ModalHeader } from './ui'
 
 /** Picks which folders inside a library folder Saga leaves out. Unticking takes their samples out of the library. */
 export function ExcludeFoldersDialog({ source, onClose }: { source: SourceInfo; onClose: () => void }) {
@@ -65,7 +65,9 @@ export function ExcludeFoldersDialog({ source, onClose }: { source: SourceInfo; 
       </ModalHeader>
       <div className="mt-4 -mx-1.5 flex min-h-[64px] flex-col overflow-y-auto">
         {subfolders == null ? (
-          <span className="px-1.5 text-body text-text3">Reading folders…</span>
+          <Loading variant="line" className="px-1.5">
+            Reading folders…
+          </Loading>
         ) : subfolders.length === 0 && source.excluded.length === 0 ? (
           <span className="px-1.5 text-body text-text3">There are no folders inside this one.</span>
         ) : (
@@ -88,7 +90,7 @@ export function ExcludeFoldersDialog({ source, onClose }: { source: SourceInfo; 
           Cancel
         </Button>
         <Button type="submit" variant="primary" disabled={!changed || saving}>
-          Save
+          {saving ? 'Saving…' : 'Save'}
         </Button>
       </ModalFooter>
     </Modal>

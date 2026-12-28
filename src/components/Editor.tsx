@@ -29,6 +29,7 @@ import {
   FavoriteButton,
   fieldClass,
   IconButton,
+  Loading,
   MetronomeIcon,
   Pill,
   PlayButton,
@@ -81,6 +82,7 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
   const status = usePlayer((s) => (s.id === row.id ? s.status : 'idle'))
   const pausedAt = usePausedAt(row.id)
   const [peaks, setPeaks] = useState<Uint8Array[] | null>(null)
+  const [unread, setUnread] = useState(false)
   const [height, setHeight] = useState(240)
   const beat = gridFor(processing)
   const span = Math.max(1e-6, view.end - view.start)
@@ -101,8 +103,16 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
     const t = window.setTimeout(() => {
       api
         .waveformDetail(row.id, view.start, view.end, Math.floor(width / 2))
-        .then((d) => live && setPeaks(d.channels.map(decodeBytes)))
-        .catch((e) => toast(errorMessage(e)))
+        .then((d) => {
+          if (!live) return
+          setPeaks(d.channels.map(decodeBytes))
+          setUnread(false)
+        })
+        .catch((e) => {
+          if (!live) return
+          setUnread(true)
+          toast(errorMessage(e))
+        })
     }, 40)
     return () => {
       live = false
@@ -377,6 +387,16 @@ function Stage({ row, processing }: { row: SampleRow; processing: Processing }) 
             className="absolute -top-5 left-1.5 rounded bg-panel px-1 font-mono text-micro whitespace-nowrap text-text2 ring-1 ring-line2"
           />
         </div>
+        {/* Without a length there's nothing to read yet. */}
+        {!peaks && duration > 0 && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            {unread ? (
+              <span className="text-body text-text3">Couldn't read the waveform</span>
+            ) : (
+              <Loading variant="floating">Reading the waveform…</Loading>
+            )}
+          </div>
+        )}
         {processing.params.reverse && <Pill className="pointer-events-none absolute top-2 right-2">Plays reversed</Pill>}
       </div>
     </div>
@@ -669,26 +689,29 @@ function ShapeCard({ row }: { row: SampleRow }) {
 
 function OutputCard({ row }: { row: SampleRow }) {
   const { state, processing, retry } = useRender(row)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'variation' | 'export' | null>(null)
   const exportFile = async () => {
     if (!processing) return
+    setBusy('export')
     try {
       const dest = await api.exportSample(row.id, processing.params, `${row.name}${processing.label ? ` (${processing.label})` : ''}.wav`)
       if (dest) toast('Exported', 'info')
     } catch (e) {
       toast(errorMessage(e))
+    } finally {
+      setBusy(null)
     }
   }
   const variation = async () => {
     if (!processing) return
-    setBusy(true)
+    setBusy('variation')
     try {
       await api.saveVariation(row.id, processing.params, processing.label || 'variation')
       toast('Saved to Variations in your library', 'info')
     } catch (e) {
       toast(errorMessage(e))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
   return (
@@ -696,14 +719,14 @@ function OutputCard({ row }: { row: SampleRow }) {
       <DragTile row={row} state={state} processing={processing} onRetry={retry} size="lg" />
       <div className="grid grid-cols-2 gap-2">
         <Button
-          disabled={busy || !processing?.processed}
+          disabled={busy != null || !processing?.processed}
           onClick={variation}
           title="Render into the Variations folder of your saved sounds (see Settings) and add it to your library"
         >
-          Save variation
+          {busy === 'variation' ? 'Saving…' : 'Save variation'}
         </Button>
-        <Button onClick={exportFile}>
-          <Download /> Export…
+        <Button disabled={busy != null} onClick={exportFile}>
+          <Download /> {busy === 'export' ? 'Exporting…' : 'Export…'}
         </Button>
       </div>
       <p className="m-0 text-small leading-snug text-text3">

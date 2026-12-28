@@ -66,6 +66,7 @@ import type {
   SampleRow,
   TempoChange
 } from './types'
+import { whenSlow } from './wait'
 
 // ---- dragging samples out to a DAW or Finder ----
 
@@ -82,9 +83,14 @@ export async function initDragIcon() {
 /**
  * True while one of our own files is being dragged, so drops back onto the window aren't mistaken
  * for new folders. `ids` are the samples behind it: a render's path isn't in the library, so a drop
- * on a collection adds these instead of looking the paths up.
+ * on a collection adds these instead of looking the paths up. `rendering`: several samples are being rendered before their
+ * drag can start.
  */
-export const useDragState = create<{ internal: boolean; ids: number[] }>(() => ({ internal: false, ids: [] }))
+export const useDragState = create<{ internal: boolean; ids: number[]; rendering: boolean }>(() => ({
+  internal: false,
+  ids: [],
+  rendering: false
+}))
 
 export function dragOut(paths: string[], ids: number[] = []) {
   if (!dragIconPath || paths.length === 0) return
@@ -128,7 +134,7 @@ export function dragSamples(rows: SampleRow[]) {
     const p = computeProcessing(row, project, editFor(row.id))
     return p.processed ? fileFor(row, p, true) : Promise.resolve(row.path)
   })
-  Promise.all(files)
+  whenSlow(Promise.all(files), (rendering) => useDragState.setState({ rendering }))
     .then((paths) =>
       dragOut(
         paths,
@@ -914,7 +920,9 @@ export async function askToTrashCopies() {
  *  files once the time for Undo is up. The kept ones take over what they were marked with. */
 export async function removeCopies(trash: boolean) {
   const choices = [...useDuplicates.getState().choices].map(([keep, gone]) => ({ keep, gone }))
-  if (!choices.length) return
+  if (!choices.length || useDuplicates.getState().removing) return
+  // Every file is checked before it goes, which takes a while for many of them on a slow drive.
+  useDuplicates.setState({ removing: true })
   try {
     const kept = await api.keepCopies(choices, trash)
     const { gone, stayed } = kept
@@ -942,6 +950,8 @@ export async function removeCopies(trash: boolean) {
     await showLibrary(gone)
   } catch (e) {
     toast(errorMessage(e))
+  } finally {
+    useDuplicates.setState({ removing: false })
   }
 }
 

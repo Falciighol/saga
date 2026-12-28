@@ -10,7 +10,7 @@ import { usePlayer } from '../store/player'
 import { usePrefs } from '../store/prefs'
 import { CopiesMark } from './CopiesMark'
 import { openContextMenu } from './Menu'
-import { Button, card, cx, EmptyState, FavoriteButton, GripIcon, PlayButton } from './ui'
+import { Button, card, cx, EmptyState, FavoriteButton, GripIcon, Loading, PlayButton } from './ui'
 import { ColumnCell, ListHeader, useKeyFit, useVisibleColumns, type CellContext, type KeyFit } from './ListColumns'
 
 const ROW_H = 44
@@ -208,6 +208,7 @@ function NoSamples() {
 
 export function SampleList() {
   const total = useBrowse((s) => s.total)
+  const error = useBrowse((s) => s.error)
   const queryKey = useBrowse((s) => s.queryKey)
   const version = useBrowse((s) => s.version)
   const pages = useBrowse((s) => s.pages)
@@ -274,7 +275,15 @@ export function SampleList() {
     // The scrollbar's room is kept even when the rows fit, so the measured width doesn't change as results load.
     <div ref={parentRef} className={cx(card, 'mx-4 mb-3 min-h-0 flex-1 overflow-auto pb-1 [scrollbar-gutter:stable]')} aria-label="Samples">
       <ListHeader columns={layout.columns} minWidth={layout.minWidth} overflowing={overflowing} />
-      {total === 0 ? (
+      {total == null ? (
+        error ? (
+          <EmptyState title="Couldn't load your samples" action={<Button onClick={() => useBrowse.getState().refresh()}>Try again</Button>}>
+            {error}
+          </EmptyState>
+        ) : (
+          <Loading>Loading samples…</Loading>
+        )
+      ) : total === 0 ? (
         <NoSamples />
       ) : (
         <div className="relative mt-1" style={{ height: virtualizer.getTotalSize(), minWidth: layout.minWidth }}>

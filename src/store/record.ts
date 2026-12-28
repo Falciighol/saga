@@ -39,12 +39,16 @@ interface RecordState {
   problem: RecordProblem | null
   /** Unsaved takes, then the ones saved this session, newest first. */
   takes: SampleRow[]
+  /** The takes have been listed, or couldn't be. Until then, none of them isn't the same as having none. */
+  takesRead: boolean
   /** Samples from this source are unsaved takes. */
   takesSourceId: number | null
   /** Space the unsaved takes take on disk. */
   bytes: number
   /** Takes saved this session: still listed, marked with the folder they went to. */
   saved: number[]
+  /** Takes on their way into the library. */
+  saving: number[]
   /** Takes on their way to the Trash, hidden while their Undo is offered. */
   deleting: number[]
   /** The take that just landed, for its entrance. */
@@ -195,9 +199,11 @@ export const useRecord = create<RecordState>((set, get) => ({
   status: null,
   problem: null,
   takes: [],
+  takesRead: false,
   takesSourceId: null,
   bytes: 0,
   saved: [],
+  saving: [],
   deleting: [],
   landed: null,
   selectedId: null,
@@ -246,6 +252,8 @@ export const useRecord = create<RecordState>((set, get) => ({
       })
     } catch (e) {
       toast(`Couldn't load your takes: ${errorMessage(e)}`)
+    } finally {
+      set({ takesRead: true })
     }
   },
 
@@ -303,6 +311,7 @@ export const useRecord = create<RecordState>((set, get) => ({
   },
 
   save: async (id, opts) => {
+    set((s) => ({ saving: [...s.saving, id] }))
     try {
       const row = await api.saveTake(id)
       if (!opts?.quiet) toast(`Saved “${row.name}” to ${savedIn(row)}`, 'info')
@@ -319,6 +328,8 @@ export const useRecord = create<RecordState>((set, get) => ({
     } catch (e) {
       toast(errorMessage(e))
       return null
+    } finally {
+      set((s) => ({ saving: s.saving.filter((t) => t !== id) }))
     }
   },
 
@@ -326,6 +337,8 @@ export const useRecord = create<RecordState>((set, get) => ({
     const { takes, takesSourceId, deleting } = get()
     const ids = takes.filter((t) => t.sourceId === takesSourceId && !deleting.includes(t.id)).map((t) => t.id)
     let saved = 0
+    // All of them are being saved from the start, though each waits for its turn.
+    set((s) => ({ saving: [...s.saving, ...ids] }))
     // One at a time: each save moves a file into the library and holds the rescans while it does.
     for (const id of ids) if (await get().save(id, { quiet: true })) saved++
     if (saved) toast(`Saved ${saved === 1 ? '1 take' : `${saved} takes`} to your library`, 'info')

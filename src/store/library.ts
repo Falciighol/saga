@@ -96,6 +96,8 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       set((s) => ({ dirs: { ...s.dirs, [dirKey(sourceId, dir)]: nodes } }))
     } catch (e) {
       toast(errorMessage(e))
+      // An open folder that couldn't be read shows as empty rather than loading forever. Opening it again tries again.
+      set((s) => ({ dirs: { [dirKey(sourceId, dir)]: [], ...s.dirs } }))
     }
   },
 
