@@ -44,10 +44,11 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
       data-tauri-drag-region
       className={cx('flex h-12 shrink-0 items-center gap-2 border-b border-line bg-chrome', isWindows ? 'pr-0' : 'pr-3')}
     >
-      <div data-tauri-drag-region className="flex w-58 shrink-0 items-center gap-2.5" style={{ paddingLeft: isMac ? 90 : 16 }}>
+      {/* Only as wide as the name, so search gets the rest. The padding on macOS clears the traffic lights. */}
+      <div data-tauri-drag-region className={cx('flex shrink-0 items-center gap-2.5 pr-2', isMac ? 'pl-22.5' : 'pl-4')}>
         <Logo size={22} />
-        <span data-tauri-drag-region className="accent-gradient-text text-title font-semibold tracking-[-0.01em]">
-          Saga
+        <span data-tauri-drag-region className="accent-gradient-text text-title font-bold tracking-[-0.01em]">
+          S A G A
         </span>
       </div>
       <SearchField
@@ -61,7 +62,7 @@ export const TitleBar = forwardRef<HTMLInputElement, { onOpenSettings: () => voi
           setText(typed)
         }}
         shortcut={`${modKey}K`}
-        className="max-w-[640px] min-w-0 flex-1"
+        className="max-w-160 min-w-0 flex-1"
       />
       <div data-tauri-drag-region className="h-full flex-1" />
       <ProjectControls />

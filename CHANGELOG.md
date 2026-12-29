@@ -27,6 +27,7 @@ Saga tells you when a slow drive is holding it up, and lets you move a library f
 - **Scroll to turn a knob**: in the Slicer, scroll over a knob to turn it in even steps: 5% at a time, a semitone for Tune, 2 dB for Output, and one note value for Grains. Drag it for anything in between.
 - **Play from the start**: the preview has a button next to Play that starts the sample over. It shows while a sample plays or is paused partway through. `Enter` does the same.
 - **Saga says when it's busy**: Duplicates, the Sound Map, searches, waveforms and folders on a slow drive used to look empty or stuck while they loaded. Now each says what it's doing, and so do saving, exporting, removing copies and dragging several samples at once.
+- **Wider search**: the search box now starts right next to the Saga name, so more of what you type fits.
 
 ### Fixed
 - Moving a whole library folder away while Saga was open could take its samples out of the library, with their favorites and tags. They now stay, shown as not connected, until the folder is back or you choose its new place.
