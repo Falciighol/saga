@@ -1,6 +1,7 @@
 // The Slicer's pattern: a sample cut into cells, and one step per cell that says which cell plays, which part of it, and
 // how often. Each time is a grain. Everything here is plain data and arithmetic; the sound is made in src-tauri/src/cells.rs.
 
+import { noEnvelope, type Envelope } from './envelope'
 import { fmtSeconds } from './format'
 
 /** Mirrors `MAX_CELLS` in src-tauri/src/cells.rs. */
@@ -43,6 +44,8 @@ export interface Step extends StepKnobs {
   reverse: boolean
   /** Taken out of the sequence, which gets shorter. */
   skip: boolean
+  /** What changes over the time it lasts, across all its grains. */
+  envelope: Envelope
 }
 
 /** The cells and what's played on them. Mirrors `Pattern` in src-tauri/src/cells.rs, without the tempo. */
@@ -278,7 +281,7 @@ export function parseKnob(key: KnobKey, text: string, units: KnobUnits): number 
 
 export function newStep(cell: number): Step {
   const knobs = Object.fromEntries(KNOBS.map((k) => [k.key, k.initial])) as unknown as StepKnobs
-  return { cell, ...knobs, mute: false, reverse: false, skip: false }
+  return { cell, ...knobs, mute: false, reverse: false, skip: false, envelope: noEnvelope() }
 }
 
 export const equalLines = (count: number) => Array.from({ length: count }, (_, i) => i / count)

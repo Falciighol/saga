@@ -1,8 +1,8 @@
-import { Link2, Link2Off } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { isSecondPress, trackDrag } from '../../lib/drag'
 import { altKey } from '../../lib/platform'
 import { cx } from './cx'
+import { LinkToggle } from './Toggles'
 
 /** Where the dial's centre sits in its 72 px square: a little low, to leave room for the marks above it. */
 const CX = 36
@@ -157,25 +157,12 @@ export function Knob({
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
-  const Link = linked ? Link2 : Link2Off
   return (
     <div onContextMenu={onContextMenu} className={cx('flex min-w-0 flex-col items-center', className)}>
       {/* The padding matches the link button, so the name stays centred over the dial. */}
       <div className="flex h-5.5 items-center gap-0.5 pl-6.5 text-body font-medium text-text">
         <span>{name}</span>
-        <button
-          type="button"
-          aria-label={`${name}: linked`}
-          aria-pressed={linked}
-          title={linkHint}
-          onClick={onLink}
-          className={cx(
-            'grid h-5.5 w-6 shrink-0 place-items-center rounded-md transition-colors',
-            linked ? 'bg-accent-soft text-accent-ink' : 'text-text4 hover:bg-raised hover:text-text'
-          )}
-        >
-          <Link size={14} />
-        </button>
+        <LinkToggle name={name} linked={linked} hint={linkHint} onClick={onLink} />
       </div>
       <div
         ref={dial}

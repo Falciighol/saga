@@ -146,6 +146,7 @@ src-tauri/src
   dsp.rs       shared processing: region, cuts, reverse, fades, gain, stretch, repitch, WAV writing
   cells.rs     the Slicer's sound: a sample cut into cells, and a pattern of steps that play them as grains
                (design/slicer/PLAN.md)
+  envelope.rs  a step's envelope in the Slicer: its curve over the step, and the filters it moves
   live_cells.rs  plays that pattern live: a thread makes the sound a moment ahead, the audio callback copies it
   slicer_takes.rs  samples made in the Slicer: rendering the pattern, and live takes of it as it's heard
   ambient.rs   the Slicer's reverb and flanger
@@ -179,9 +180,10 @@ src
   components/lab/  the Lab: scale list, pitch circle, keyboard, chords, progressions, key finder,
                tempo & tuning, side panels
   components/slicer/  the Slicer: the waveform with its cell lines, the threads, the pads and the selected
-               step's knobs, with its spectrum in plain WebGL2 (spectrumGl.ts). The pattern's own rules (cutting,
-               turning a knob, note lengths) are in lib/cells.ts. SlicerTakes.tsx has Record, Render and the
-               takes tray
+               step's knobs, with its spectrum in plain WebGL2 (spectrumGl.ts) or its envelope
+               (StepEnvelope.tsx). The pattern's own rules (cutting, turning a knob, note lengths) are in
+               lib/cells.ts, and an envelope's (its presets, moving points) in lib/envelope.ts. SlicerTakes.tsx
+               has Record, Render and the takes tray
   components/editor/  the editor's cut controls; the rest of the editor is in Editor.tsx
   components/record/  the Record panel, its live stage, controls and takes, and the mini player strip
   components/settings/  Settings sections in files of their own (Recording, MIDI out with following

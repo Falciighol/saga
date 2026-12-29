@@ -1,5 +1,16 @@
-import { ArrowLeftToLine, ClipboardPaste, Copy, CopyCheck, ListX, RotateCcw, Spline, VolumeX } from 'lucide-react'
+import { ArrowLeftToLine, ClipboardPaste, Copy, CopyCheck, ListX, RotateCcw, Save, Spline, Trash2, VolumeX, X } from 'lucide-react'
 import { GRAINS, knobTurn, lengthText, STEP_NOTES, type Fill, type KnobKey } from '../../lib/cells'
+import {
+  ENVELOPE_PRESETS,
+  isShaped,
+  movePoint,
+  noEnvelope,
+  pointsOf,
+  presetOf,
+  removePoint,
+  TARGETS,
+  type EnvelopePreset
+} from '../../lib/envelope'
 import { modKey } from '../../lib/platform'
 import {
   autoBeats,
@@ -9,8 +20,12 @@ import {
   enterKnob,
   pasteStep,
   playCell,
+  removeEnvelope,
   resetKnob,
+  saveEnvelope,
   selectStep,
+  setEnvelope,
+  setEnvelopeTarget,
   setPattern,
   setStepLength,
   toggleLinked,
@@ -19,7 +34,9 @@ import {
   type SlicedSound
 } from '../../store/slicer'
 import type { MenuItem } from '../Menu'
+import { usePrompt } from '../Prompt'
 import { ReverseIcon } from '../ui'
+import { ShapeIcon } from './ShapeIcon'
 
 /** The menu of a step's pad. Opening it selects the step. */
 export function stepMenu(step: number): MenuItem[] {
@@ -29,7 +46,7 @@ export function stepMenu(step: number): MenuItem[] {
   return [
     { label: 'Copy step', icon: <Copy size={14} />, hint: `${modKey}C`, onSelect: () => copyStep(step) },
     { label: 'Paste step', icon: <ClipboardPaste size={14} />, hint: `${modKey}V`, disabled: !copied, onSelect: () => pasteStep(step) },
-    { label: 'Use its knobs for every step', icon: <CopyCheck size={14} />, onSelect: () => copyToAll(step) },
+    { label: 'Use its knobs and envelope for every step', icon: <CopyCheck size={14} />, onSelect: () => copyToAll(step) },
     'separator',
     { label: 'Mute', icon: <VolumeX size={14} />, checked: mute, onSelect: () => toggleStep(step, 'mute') },
     { label: 'Reverse', icon: <ReverseIcon size={14} />, checked: reverse, onSelect: () => toggleStep(step, 'reverse') },
@@ -131,4 +148,78 @@ export function knobMenu(key: KnobKey): MenuItem[] {
       onSelect: () => resetKnob(key)
     }
   ]
+}
+
+/** The shapes an envelope can have, and what can be done with the one it has. `point` is the point that was right-clicked. */
+export function envelopeMenu(point?: number): MenuItem[] {
+  const { steps, selected, envelopes, linked } = useSlicer.getState()
+  const { envelope } = steps[selected]
+  const shaped = isShaped(envelope)
+  const chosen = presetOf<EnvelopePreset>(envelope, [...ENVELOPE_PRESETS, ...envelopes])
+  const shape = (preset: EnvelopePreset): MenuItem => ({
+    label: preset.name,
+    icon: <ShapeIcon points={preset.points} />,
+    radio: true,
+    checked: shaped && chosen === preset,
+    onSelect: () => setEnvelope(preset.points)
+  })
+  const points = pointsOf(envelope)
+  const without = point == null ? null : removePoint(points, point)
+  return [
+    ...(point == null
+      ? []
+      : ([
+          {
+            label: without ? 'Remove this point' : 'Reset this point',
+            icon: without ? <X size={14} /> : <RotateCcw size={14} />,
+            onSelect: () => setEnvelope(without ?? movePoint(points, point, 0, 1))
+          },
+          'separator'
+        ] satisfies MenuItem[])),
+    {
+      label: 'None',
+      icon: <ShapeIcon points={pointsOf(noEnvelope())} />,
+      radio: true,
+      checked: !shaped,
+      onSelect: () => setEnvelope([])
+    },
+    ...ENVELOPE_PRESETS.map(shape),
+    ...(envelopes.length ? (['separator', { label: 'Your presets', heading: true }, ...envelopes.map(shape)] satisfies MenuItem[]) : []),
+    'separator',
+    {
+      label: 'Save as preset…',
+      icon: <Save size={14} />,
+      disabled: !shaped,
+      onSelect: () =>
+        usePrompt
+          .getState()
+          .ask({ title: 'Save this envelope as a preset', placeholder: 'Preset name', confirm: 'Save preset', onSubmit: saveEnvelope })
+    },
+    ...(envelopes.length
+      ? [
+          {
+            label: 'Delete preset',
+            icon: <Trash2 size={14} />,
+            submenu: envelopes.map(({ id, name, points }) => ({
+              label: name,
+              icon: <ShapeIcon points={points} />,
+              onSelect: () => removeEnvelope(id)
+            }))
+          }
+        ]
+      : []),
+    'separator',
+    { label: 'Linked', checked: linked.envelope, onSelect: () => toggleLinked('envelope') }
+  ]
+}
+
+/** What the envelope changes, for a window too narrow to show the choices side by side. */
+export function targetMenu(): MenuItem[] {
+  const { steps, selected } = useSlicer.getState()
+  return TARGETS.map(({ target, name }) => ({
+    label: name,
+    radio: true,
+    checked: steps[selected].envelope.target === target,
+    onSelect: () => setEnvelopeTarget(target)
+  }))
 }

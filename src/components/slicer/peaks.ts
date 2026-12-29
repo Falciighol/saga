@@ -187,9 +187,12 @@ function loudest({ from, to, channels }: Peaks, channel: number, a: number, b: n
   return most / 255
 }
 
-/** Pixels from one bar of a waveform to the next. */
+/** Pixels from one bar of a waveform to the next, and how wide each is. */
 const BAR = 3
+const THICK = 1.75
 export const barsIn = (width: number) => Math.max(0, Math.floor(width / BAR))
+/** The height of a bar on one side of the line, with a gentle curve so quiet parts stay visible. */
+const tallOf = (loud: number, mid: number) => Math.max(0.5, Math.pow(loud, 0.85) * (mid - 3))
 
 /** Draws a part of the sample as bars, the left channel above the line and the right below it. `color` gets each bar's place. */
 export function drawPeaks(
@@ -210,8 +213,7 @@ export function drawPeaks(
   const each = (to - from) / Math.max(1, bars)
   const step = width / Math.max(1, bars)
   const paths = new Map<string, Path2D>()
-  const tall = (channel: number, a: number) =>
-    peaks ? Math.max(0.5, Math.pow(loudest(peaks, channel, a, a + each), 0.85) * (mid - 3)) : 0.5
+  const tall = (channel: number, a: number) => (peaks ? tallOf(loudest(peaks, channel, a, a + each), mid) : 0.5)
   for (let i = 0; i < bars; i++) {
     const a = from + i * each
     const x = (backwards ? bars - 1 - i : i) * step + step / 2
@@ -222,9 +224,63 @@ export function drawPeaks(
     path.lineTo(x, mid + tall(1, a))
   }
   ctx.lineCap = 'round'
-  ctx.lineWidth = 1.75
+  ctx.lineWidth = THICK
   paths.forEach((path, c) => {
     ctx.strokeStyle = c
     ctx.stroke(path)
   })
+}
+
+/**
+ * Draws a step in time as bars like those of `drawPeaks`: what it reads of the sample at each moment, turned down by `level` in front
+ * of what it would be without.
+ */
+export function drawInTime(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  {
+    peaks,
+    reads,
+    each,
+    level,
+    color,
+    behind
+  }: {
+    peaks: Peaks | null
+    /** The place in the sample that's read so far (0–1) into the step, or null when nothing is. */
+    reads: (at: number) => number | null
+    /** How much of the sample is read in the whole step. */
+    each: number
+    /** 0–1. */
+    level: (at: number) => number
+    color: string
+    behind: string
+  }
+) {
+  ctx.clearRect(0, 0, width, height)
+  const mid = height / 2
+  const bars = barsIn(width)
+  const [front, back] = [new Path2D(), new Path2D()]
+  for (let i = 0; i < bars; i++) {
+    const at = (i + 0.5) / bars
+    const x = at * width
+    const place = reads(at)
+    const half = each / bars / 2
+    const tall = (channel: number, by: number) =>
+      peaks && place != null ? tallOf(by * loudest(peaks, channel, place - half, place + half), mid) : 0.5
+    for (const [path, by] of [
+      [back, 1],
+      [front, level(at)]
+    ] as const) {
+      path.moveTo(x, mid - tall(0, by))
+      path.lineTo(x, mid + tall(1, by))
+    }
+  }
+  ctx.lineCap = 'round'
+  ctx.lineWidth = THICK
+  ctx.strokeStyle = behind
+  ctx.stroke(back)
+  ctx.strokeStyle = color
+  ctx.stroke(front)
 }

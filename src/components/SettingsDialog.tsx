@@ -471,7 +471,7 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
       [[`${altKey} ← →`], 'Give the step the previous or next cell'],
       [['1 – 8'], 'Play a step on this page'],
       [['⌫'], 'Take the step out, or put it back'],
-      [[`${modKey} C`, `${modKey} V`], "Copy or paste a step's knobs"],
+      [[`${modKey} C`, `${modKey} V`], "Copy or paste a step's knobs and envelope"],
       [[`${modKey} Z`, `${modKey} ⇧ Z`], 'Undo or redo'],
       [['R'], 'Record a live take, or stop and keep it']
     ]

@@ -17,9 +17,10 @@ Write for producers, not developers: say what changed for them, not which file c
 # Changelog
 
 ## Unreleased
-Saga tells you when a slow drive is holding it up, and lets you move a library folder without losing favorites or tags.
+Steps in the Slicer get envelopes, so they can pluck, swell, pump or open up a filter as they play. Saga also tells you when a slow drive is holding it up, and lets you move a library folder without losing favorites or tags.
 
 ### New
+- **Step envelopes**: in the Slicer, switch the selected step from Sound to Envelope to shape it over time. An envelope moves the volume, a low-pass or high-pass filter, or how much Ambient the step gets. Start from Pluck, Fade out, Swell, Pump, Breathe, Staccato, Gate or Echo, then drag the points, bend the lines, and double-click to add or remove a point. Shape every step at once or one at a time, and save your own shapes as presets. Patterns you already made sound the same.
 - **Slow drives**: when a scan takes long because your samples are on a slow drive, Saga says which drive it is and explains how to move them to a faster one. It only suggests: your files stay where they are until you move them.
 - **Change location…**: moved or copied a library folder? Right-click it, or use Settings › Library folders, and choose where it is now. Favorites, tags, collections, and any tempo or key you set come along, and nothing is analyzed again. If some samples aren't in the new place, Saga asks first.
 

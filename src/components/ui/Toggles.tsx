@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Link2, Link2Off } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { cx, segmentClass, segmentTrack } from './cx'
 
@@ -117,6 +117,26 @@ export function Segmented<T extends string | number>({
         )
       })}
     </div>
+  )
+}
+
+/** Whether a control turns everything together or only what's selected (the Slicer's knobs and envelope). */
+export function LinkToggle({ name, linked, hint, onClick }: { name: string; linked: boolean; hint: string; onClick: () => void }) {
+  const Icon = linked ? Link2 : Link2Off
+  return (
+    <button
+      type="button"
+      aria-label={`${name}: linked`}
+      aria-pressed={linked}
+      title={hint}
+      onClick={onClick}
+      className={cx(
+        'grid h-5.5 w-6 shrink-0 place-items-center rounded-md transition-colors',
+        linked ? 'bg-accent-soft text-accent-ink' : 'text-text4 hover:bg-raised hover:text-text'
+      )}
+    >
+      <Icon size={14} />
+    </button>
   )
 }
 

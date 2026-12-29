@@ -4,6 +4,7 @@
 import { emit } from '@tauri-apps/api/event'
 import type { LiveTakeEvent, PatternEvent, PlayedPattern } from '../lib/api'
 import { playedPart, stepSeconds, stepStarts } from '../lib/cells'
+import { levelAt, pointsOf } from '../lib/envelope'
 import type { SampleRow } from '../lib/types'
 import { newTakeId, TAKES, TAKES_SOURCE } from './mockRecord'
 
@@ -124,7 +125,10 @@ function land(source: SampleRow, pattern: PlayedPattern, seconds: number, length
     const { start, end } = playedPart(pattern.lines, s)
     const grain = (s.grains * 60) / pattern.bpm
     const place = start + ((at - starts[step]) % grain) / seconds
-    return place < end ? env[Math.floor(place * env.length)] : 0
+    const { target, points } = s.envelope
+    // Only a Volume envelope shows in how tall a waveform is.
+    const level = target === 'volume' ? levelAt(pointsOf({ target, points }), (at - starts[step]) / (starts[step + 1] - starts[step])) : 1
+    return place < end ? env[Math.floor(place * env.length)] * level : 0
   })
   const base = `${source.name} (${label})`
   let name = base

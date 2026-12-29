@@ -104,8 +104,28 @@ The step keeps its knobs when its cell changes. The word "linked" is kept for th
   differences survive. A linked reset resets every step.
 - "Time stretch on" is Saga's existing **Stretch / Repitch**. With Stretch, Tune changes only the pitch.
 
+**Envelopes** (2026-12-28). *Sound / Envelope* in the step's title row switches its display from the cell to the step in time, with a
+curve over it. One toggle says what the curve moves:
+
+| Toggle | At 100% | At 0% |
+| --- | --- | --- |
+| Volume | full level | silence |
+| Low-pass | open | only the lows are left (60 Hz) |
+| High-pass | open | only the highs are left (8 kHz) |
+| Ambient | what the Ambient knob says | none |
+
+- **Up always lets more through,** and 100% is the step without an envelope. So one shape works for all four, and a preset never
+  changes the toggle. It also means a high-pass cutoff goes down as the curve goes up.
+- **It covers the whole step,** across all its grains. Volume and the filters come before Ambient, so the reverb rings on after a
+  gate closes. The filters take 12 dB an octave.
+- **Presets:** Pluck, Fade out, Swell, Pump, Breathe, Staccato, Gate and Echo, and any you save. A changed shape is called Custom.
+- **Drawing:** drag a point, or a line to bend it. A level line goes up and down, and a vertical one left and right. Double-click adds
+  a point or removes one. `⇧` is fine, `⌘`/`Ctrl` lands on grain starts, eighths and quarter levels, and `⌥`-click removes a point or
+  straightens a line. `Tab` reaches the points, for the arrow keys.
+- **Linked** gives every step the *same* envelope, unlike a knob's, which keeps the differences.
+
 **Pads:** click selects and plays the step once. While the pattern plays it only selects, so nothing interrupts. Right-click: copy, paste, mute, reverse, take out of the sequence, play
-another cell, or use its settings for every step. Paste copies the knobs and leaves the step on its cell. *Muted* keeps its
+another cell, or use its settings for every step. Paste copies the knobs and the envelope, and leaves the step on its cell. *Muted* keeps its
 time and is silent. *Taken out* is skipped, so the pattern gets shorter.
 
 **The step display** is the selected step's cell, wide, above the knobs. The part that plays is lit, and its edges can be
@@ -143,7 +163,7 @@ violet and high ones lighter. The strip under it is the step in time: a block fo
 | `1`–`8` | play a pad on this page once. While the pattern plays, only selects it |
 | `⌫` | take the step out of the sequence, or put it back |
 | `⌘Z`, `⇧⌘Z` | undo and redo, for everything in the pattern |
-| `⌘C`, `⌘V` | copy and paste a step's knobs |
+| `⌘C`, `⌘V` | copy and paste a step's knobs and envelope |
 | `R` | record a live take here, instead of opening the Record panel |
 
 ## States to build
@@ -159,6 +179,7 @@ violet and high ones lighter. The strip under it is the step in time: a block fo
 - **Recording:** the red button and a timer. Anything that stops the pattern, leaving the view and quitting included, ends the take
   and keeps it, so there's nothing to warn about.
 - **Small window (1,000 × 620):** the step display shrinks first, then the waveform and pads. All seven knobs stay reachable.
+  An envelope keeps more height than the cell does, which the waveform gives up.
 - **Mini player:** no Slicer there, the same as the Lab.
 - **Reduced motion:** the playhead still moves. The display jumps to its new shape instead of moving there.
 - **No WebGL:** the step display falls back to a plain waveform with the part that plays lit.
@@ -189,6 +210,8 @@ you hear is what you drag. Four things follow from the project's rules:
   Anything that fits is untouched.
 - The busiest patterns, stretched and with everything on, render over 450 times faster than real time on an Apple silicon Mac
   in a release build.
+- *A step with an envelope is added up on a bus of its own* before its envelope, so a filter runs through its grains instead of starting
+  again at each. Steps without one take the path they always did, to the bit. Vertical edges take 2 to 5 ms, so a gate doesn't click.
 - *Tuning far up is not filtered.* Highs that would end up above what the file can hold fold back down as harshness, the way
   Repitch does in the preview.
 
@@ -215,7 +238,8 @@ you hear is what you drag. Four things follow from the project's rules:
   dependency and nothing visible. It stops drawing when nothing moves, to stay out of the DAW's way.
 - *A cell's spectrum,* worked out in Rust when a cell is first shown and kept in memory.
 - *`store/slicer.ts`,* saved as `saga-slicer` with a `version` from day one, so a pattern survives a restart. Version 2 turned
-  grains per second into note values: patterns from before start at 1/16. Version 3 put every pattern on Auto steps.
+  grains per second into note values: patterns from before start at 1/16. Version 3 put every pattern on Auto steps, and
+  version 4 gave steps an envelope that does nothing yet.
 
 **Order**
 
@@ -235,10 +259,13 @@ you hear is what you drag. Four things follow from the project's rules:
    what was heard, so it's the same to the bit. The waveform's zoom moved to the end of its ruler to make room in the footer.
    **Still to check in the real app:** the sound of a take, dragging one into a DAW, and quitting while one records.
 5. **Done.** The offer to cut a new sample equally, the switch (`SLICER_READY` is gone), README, CHANGELOG and the shortcut lists.
+6. **Done.** Step envelopes: `envelope.rs`, `lib/envelope.ts` and `StepEnvelope.tsx`. **Still to check in the real app:** how the presets and
+   filters sound.
 
 ## Not in this version
 
-Keys mode and MIDI note input, automation lanes, swing, chance per step, several patterns at once, and slicing to a DAW
+A pitch envelope (it would change how fast a step reads its cell, and so the playheads and Repitch), more than one envelope on a step, keys
+mode and MIDI note input, automation lanes, swing, chance per step, several patterns at once, and slicing to a DAW
 drum rack. The Step header leaves room for a Step / Keys switch.
 
 ## To judge by ear
@@ -254,4 +281,5 @@ They stay out of the repository, and were made before Grains became note values.
 - Whether fast grains on drums should be turned down to match, since every hit plays again.
 - Whether a short Size should leave a gap, as it does now, or repeat.
 - How far Ambient can go before it hides the rhythm.
+- Whether the filters close far enough, and steeply enough, at 60 Hz and 8 kHz.
 - Whether Tune above +12 on bright drums sounds pleasantly rough or just harsh.

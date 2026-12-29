@@ -239,6 +239,10 @@ pattern, in time with your project, each step with its own part of a cell and it
   plays it again at any note value from two bars to 1/32T, and Tune, Space (stereo spread), Ambient
   (reverb and flanger) and Output do the rest. Each knob turns every step together or only the
   selected one. Scroll over a knob to go from mark to mark, or drag it for anything in between.
+- **Give steps an envelope** that moves their volume, a low-pass or high-pass filter, or Ambient while they
+  play. Start from one of eight presets (Pluck, Fade out, Swell, Pump, Breathe, Staccato, Gate, Echo), then
+  drag its points and bend its lines. Double-click to add or remove a point, and save the shapes you like as
+  your own presets.
 - **Keep the pattern, change the sample**: `↑ ↓` steps through your list while the pattern plays on, so
   one idea can be tried on fifty breaks.
 - **Set the time**: play at the project's tempo, the sample's or one of its own, with steps from two bars
@@ -421,7 +425,7 @@ On Windows, use Ctrl where these say ⌘, and Alt where they say ⌥.
 | `⌥←` / `⌥→` | Give the step the previous / next cell |
 | `1`–`8` | Play a step on this page |
 | `⌫` | Take the step out of the pattern, or put it back |
-| `⌘C` / `⌘V` | Copy / paste a step's knobs |
+| `⌘C` / `⌘V` | Copy / paste a step's knobs and envelope |
 | `⌘Z` / `⌘⇧Z` | Undo / redo |
 | `R` | Record a live take, or stop and keep it |
 

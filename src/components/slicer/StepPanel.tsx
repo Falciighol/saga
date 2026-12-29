@@ -23,11 +23,12 @@ import {
   type SlicedSound
 } from '../../store/slicer'
 import { openContextMenu } from '../Menu'
-import { Button, Chip, cx, IconButton, Knob, ReverseIcon } from '../ui'
+import { Button, Chip, cx, IconButton, Knob, ReverseIcon, Segmented } from '../ui'
 import { knobMenu } from './menus'
 import { barsIn, drawPeaks, useDetail, useSpectrum, type Peaks } from './peaks'
 import { placeLine, playheadClass, usePlayhead, type Heard } from './playhead'
 import { Spectrum } from './Spectrum'
+import { EnvelopeControls, StepEnvelope } from './StepEnvelope'
 
 const FINE = 0.15
 /** A display shorter than this draws its waveform below the title row, which would cover it; a taller one has room for both. */
@@ -85,9 +86,47 @@ function StepKnob({ knob: { key, name, hint, leads } }: { knob: (typeof KNOBS)[n
   )
 }
 
-/** The step's cell, wide. The lit part is what plays: its left edge is Position and its right edge is Size. */
+/** The selected step: its cell, or its envelope in time. */
 function StepDisplay({ sound, overview, hits }: { sound: SlicedSound; overview: Peaks | null; hits: number[] }) {
-  const [box, { width, height: whole }] = useElementSize<HTMLDivElement>()
+  const [box, { width, height }] = useElementSize<HTMLDivElement>()
+  const display = useSlicer((s) => s.display)
+  return (
+    <div
+      ref={box}
+      className={cx(
+        'relative mt-2 overflow-hidden rounded-t-xl border border-line2 border-b-line bg-bg',
+        // What the envelope takes here in a short window, `CellWave` gives.
+        display === 'envelope' ? 'min-h-28' : 'min-h-20'
+      )}
+      style={{ flex: '206 1 0' }}
+    >
+      <StepHeader sound={sound} />
+      {display === 'envelope' ? (
+        // Points can be all the way up, so this one is always below the title row.
+        <div className="absolute inset-x-0 bottom-0" style={{ top: TITLE }}>
+          <StepEnvelope sound={sound} overview={overview} width={width} height={height - TITLE} />
+        </div>
+      ) : (
+        <StepCell sound={sound} overview={overview} hits={hits} width={width} whole={height} />
+      )}
+    </div>
+  )
+}
+
+/** The step's cell, wide. The lit part is what plays: its left edge is Position and its right edge is Size. */
+function StepCell({
+  sound,
+  overview,
+  hits,
+  width,
+  whole
+}: {
+  sound: SlicedSound
+  overview: Peaks | null
+  hits: number[]
+  width: number
+  whole: number
+}) {
   const top = whole < SHORT ? TITLE : 0
   const height = whole - top - LANE
   const lines = useSlicer((s) => s.lines)
@@ -124,11 +163,7 @@ function StepDisplay({ sound, overview, hits }: { sound: SlicedSound; overview: 
 
   const percent = (at: number) => `${((at - start) / (end - start)) * 100}%`
   return (
-    <div
-      ref={box}
-      className="relative mt-2 min-h-20 overflow-hidden rounded-t-xl border border-line2 border-b-line bg-bg"
-      style={{ flex: '206 1 0' }}
-    >
+    <>
       <div className="absolute inset-x-0" style={{ top, bottom: LANE }}>
         {plain ? (
           <PlainStep sound={sound} overview={overview} width={width} height={height} />
@@ -147,8 +182,7 @@ function StepDisplay({ sound, overview, hits }: { sound: SlicedSound; overview: 
         <StepPlayhead sound={sound} step={selected} start={start} end={end} />
       </div>
       <GrainLane sound={sound} />
-      <StepHeader sound={sound} seconds={{ part: (to - from) * sound.seconds, cell: (end - start) * sound.seconds }} />
-    </div>
+    </>
   )
 }
 
@@ -245,40 +279,48 @@ function Edge({ label, left, onMouseDown }: { label: string; left: string; onMou
   )
 }
 
-/** Which step it is, the cell it plays, and what can be done to it. */
-function StepHeader({ sound, seconds }: { sound: SlicedSound; seconds: { part: number; cell: number } }) {
+/** Which step it is, what its display shows, and what can be done to it. */
+function StepHeader({ sound }: { sound: SlicedSound }) {
   const selected = useSlicer((s) => s.selected)
   const { cell, reverse, mute, skip } = useSlicer((s) => s.steps[s.selected])
   const picking = useSlicer((s) => s.picking)
-  const [part, whole] = [fmtSeconds(seconds.part), fmtSeconds(seconds.cell)]
-  const lines = useSlicer((s) => s.lines)
-  const steps = useSlicer((s) => s.steps)
-  const { count } = grainsOf({ lines, steps }, selected, useTiming(sound))
+  const display = useSlicer((s) => s.display)
+  const inTime = display === 'envelope'
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-2 flex items-center gap-2.5 bg-gradient-to-b from-bg from-45% to-transparent py-2 pr-2.5 pl-3.5 pb-3.5 [&>*]:pointer-events-auto">
+    <div
+      className={cx(
+        'pointer-events-none absolute inset-x-0 top-0 z-2 flex items-center gap-2.5 py-2 pr-2.5 pl-3.5 pb-3.5 [&>*]:pointer-events-auto',
+        // The cell can reach behind the title row. An envelope never does, and its highest points would only look faint.
+        !inTime && 'bg-gradient-to-b from-bg from-45% to-transparent'
+      )}
+    >
       <h2 className="m-0 text-title font-semibold whitespace-nowrap">Step {selected + 1}</h2>
-      <Chip
-        on={picking}
-        title={`Choose the cell this step plays (${altKey}← ${altKey}→)`}
-        onClick={() => useSlicer.setState({ picking: !picking, pointing: null })}
-      >
-        <Spline />
-        {picking ? 'Click a cell above' : `Plays cell ${cell + 1}`}
-      </Chip>
-      {cell !== selected && !picking && (
+      <Segmented
+        size="sm"
+        label="What the step shows"
+        value={display}
+        onChange={(display) => useSlicer.setState({ display })}
+        options={[
+          { value: 'sound', label: 'Sound', title: 'The cell the step plays' },
+          { value: 'envelope', label: 'Envelope', title: 'How the step changes while it lasts' }
+        ]}
+      />
+      {(picking || !inTime) && (
+        <Chip
+          on={picking}
+          title={`Choose the cell this step plays (${altKey}← ${altKey}→)`}
+          onClick={() => useSlicer.setState({ picking: !picking, pointing: null })}
+        >
+          <Spline />
+          {picking ? 'Click a cell above' : `Plays cell ${cell + 1}`}
+        </Chip>
+      )}
+      {cell !== selected && !picking && !inTime && (
         <Button variant="subtle" size="sm" onClick={() => playCell(selected, selected)}>
           Back to cell {selected + 1}
         </Button>
       )}
-      <span className="font-mono text-small whitespace-nowrap text-text3 tabular">
-        {part !== whole && (
-          <>
-            <span className="text-text">{part}</span> <span className="font-sans">of</span>{' '}
-          </>
-        )}
-        {whole}
-        {count > 1 && <span className="ml-2.5 font-sans">{count} grains</span>}
-      </span>
+      {inTime ? <EnvelopeControls /> : <Lengths sound={sound} />}
       <span className="flex-1" />
       <IconButton label="Reverse" size="sm" active={reverse} aria-pressed={reverse} onClick={() => toggleStep(selected, 'reverse')}>
         <ReverseIcon />
@@ -296,5 +338,26 @@ function StepHeader({ sound, seconds }: { sound: SlicedSound; seconds: { part: n
         <ListX />
       </IconButton>
     </div>
+  )
+}
+
+/** How much of its cell the step plays, and in how many grains. */
+function Lengths({ sound }: { sound: SlicedSound }) {
+  const lines = useSlicer((s) => s.lines)
+  const steps = useSlicer((s) => s.steps)
+  const selected = useSlicer((s) => s.selected)
+  const { start, end, from, to } = playedPart(lines, steps[selected])
+  const [part, whole] = [fmtSeconds((to - from) * sound.seconds), fmtSeconds((end - start) * sound.seconds)]
+  const { count } = grainsOf({ lines, steps }, selected, useTiming(sound))
+  return (
+    <span className="font-mono text-small whitespace-nowrap text-text3 tabular">
+      {part !== whole && (
+        <>
+          <span className="text-text">{part}</span> <span className="font-sans">of</span>{' '}
+        </>
+      )}
+      {whole}
+      {count > 1 && <span className="ml-2.5 font-sans">{count} grains</span>}
+    </span>
   )
 }

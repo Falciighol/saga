@@ -98,6 +98,7 @@ export function CellWave({
   const selected = useSlicer((s) => s.selected)
   const view = useSlicer((s) => s.view)
   const picking = useSlicer((s) => s.picking)
+  const shaping = useSlicer((s) => s.display === 'envelope')
   const pointing = useSlicer((s) => s.pointing)
   const timing = useTiming(sound)
   const [from, to] = view
@@ -179,7 +180,8 @@ export function CellWave({
       ref={box}
       role="group"
       aria-label={picking ? `Click the cell step ${selected + 1} should play` : 'The sample, cut into cells'}
-      className={cx('relative mt-5.5 min-h-18', picking && 'cursor-pointer')}
+      // In a short window an envelope needs the height more, to be drawn by hand.
+      className={cx('relative mt-5.5', shaping ? 'min-h-10' : 'min-h-18', picking && 'cursor-pointer')}
       style={{ flex: '146 1 0' }}
       onMouseDown={(e) => {
         if (e.button === 0 && !picking && isSecondPress(e)) addCell(place(e.clientX))

@@ -213,8 +213,8 @@ such as System / Dark / Light and for views such as list / map / Lab; parts of o
 **Knob** (`Knob`): 72px, only for a row of values that are turned by ear while listening (the Slicer). The arc is accent on
 `raised2`, from the bottom left or, for values that go both ways, from the top. A `line-3` arc is a part that can't be
 reached, and small `text-4` marks, always there, show the stops that
-scrolling goes between. Dragging also reaches what's between them. The value under it is mono and can be typed, and a link button beside
-the name says whether it turns everything. The mouse never leaves the arrow keys on a knob; `Tab` does. Settings and the editor keep their sliders and fields.
+scrolling goes between. Dragging also reaches what's between them. The value under it is mono and can be typed, and a link button (`LinkToggle`,
+which a step's envelope has too) beside the name says whether it turns everything. The mouse never leaves the arrow keys on a knob; `Tab` does. Settings and the editor keep their sliders and fields.
 
 **Chips** (`Chip`): 26px, 6px radius, Small. When on, they get an accent border, accent tint and accent ink. Mono chips are for
 values (keys, Camelot codes, pitch steps). Active filters show as removable pills (`FilterPill`: `BPM 120–128 ×`). Tags are `Tag` (neutral, removable,
@@ -318,7 +318,10 @@ spinner turning after a failure: say what went wrong in an `EmptyState`, with Tr
   `text` ring on the strip and a 2px `text` playhead. The step display is the cell's own spectrum: `accent-wave` lows to lighter
   `accent-ink` highs, `wave-2` where it isn't heard. Under it a 6px `raised-2` strip is the step in time, with an accent block
   for each grain (`wave-2` when the step is silent). It moves only when a knob does or while its step plays, and has no tint
-  behind it. Play is the Lab's: one primary button that becomes Stop, with the Record panel's round button beside it. Render is
+  behind it. Switched to Envelope, the display is the step in time: a 2px accent line over an `accent-soft` fill, with 10px accent
+  points that are ringed in `bg` and can be pressed 24px wide. Behind it the waveform is `accent-wave`, turned down by a Volume envelope in front of what
+  it would be in `wave`. The line and points are `text-3` while they do nothing or the step is silent. `ShapeIcon` draws a shape on pads,
+  in the preset menu and on its button. Play is the Lab's: one primary button that becomes Stop, with the Record panel's round button beside it. Render is
   `soft`, so the footer has one primary. Takes open in a `passive` popover above their button, by themselves when one lands.
 - **Rename:** token chips, then a before and after list. Added text gets a success tint. Removed text gets a danger tint
   and a strikethrough.

@@ -1,11 +1,12 @@
 //! The Slicer's sound: a sample cut into cells, and a pattern of steps that play them as grains. A grain is
 //! the part of the cell a step has chosen, played from its start, and a step plays one at every note value it's
-//! set to. There's one renderer for hearing a pattern and for writing it to a file, so both sound the same. It
+//! set to. A step's envelope moves all of its grains together. There's one renderer for hearing a pattern and for writing it to a file, so both sound the same. It
 //! takes the audio after `dsp::shape` and the tempo and key shift from `ProcessParams`, and hands out blocks of
 //! any size. All buffers are stereo, interleaved.
 
 use crate::ambient::Ambient;
 use crate::dsp::{hermite, Mode, ProcessParams, Shaped, CUT_FADE_IN, CUT_FADE_OUT};
+use crate::envelope::{Envelope, Filter, Shape, Target};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
@@ -51,6 +52,8 @@ pub struct Step {
     pub reverse: bool,
     /// Taken out of the sequence, which gets shorter.
     pub skip: bool,
+    /// What changes over the time it lasts, across all its grains.
+    pub envelope: Envelope,
 }
 
 impl Default for Step {
@@ -67,6 +70,7 @@ impl Default for Step {
             mute: false,
             reverse: false,
             skip: false,
+            envelope: Envelope::default(),
         }
     }
 }
@@ -119,6 +123,7 @@ impl Pattern {
                 space: within(s.space, 0.0, 1.0, 0.0),
                 ambient: within(s.ambient, 0.0, 1.0, 0.0),
                 level: within(s.level, SILENT_DB, 24.0, 0.0),
+                envelope: s.envelope.cleaned(),
                 ..s
             }
         });
@@ -149,6 +154,8 @@ const LEAST_GRAIN: f64 = 0.2;
 const MIN_PART: f64 = 0.002;
 /// Most pieces sounding at once; the oldest is dropped past this. Two or three do in practice.
 const MAX_PIECES: usize = 32;
+/// The same for steps with an envelope, counting those whose filter still rings.
+const MAX_BUSES: usize = 16;
 /// Ambient turned all the way up: what's left of the dry sound, and how much goes through the effects.
 const DRY_AT_FULL: f64 = 0.45;
 const WET_AT_FULL: f64 = 0.8;
@@ -225,6 +232,8 @@ struct Piece {
     sides: [[f32; 2]; 2],
     dry: f32,
     wet: f32,
+    /// The bus it goes through, when its step has an envelope. Its dry and wet are up to that.
+    bus: Option<u32>,
 }
 
 impl Piece {
@@ -252,6 +261,54 @@ impl Piece {
             w *= fade(1.0 - (t - self.stop) / self.stop_fade);
         }
         w as f32
+    }
+}
+
+/// How much of a step is heard dry, and how much goes through the effects.
+fn split(ambient: f64) -> (f64, f64) {
+    (1.0 - ambient * (1.0 - DRY_AT_FULL), ambient * WET_AT_FULL)
+}
+
+/// Everything that sounds of a step with an envelope, added up before the envelope is put on it. A filter has to hear the
+/// step as a whole: one for each grain would start from nothing every time, and dip there.
+struct Bus {
+    id: u32,
+    shape: Shape,
+    /// When the step began, in frames of the player's clock.
+    began: f64,
+    ambient: f64,
+    filter: Option<Filter>,
+    /// This frame's sum of its pieces, and whether there were any.
+    sum: [f32; 2],
+    fed: bool,
+    /// The step has changed, so it only plays out: what comes next goes through another.
+    closed: bool,
+}
+
+impl Bus {
+    /// This frame of the step, dry and for the effects.
+    fn next(&mut self, t: f64) -> [(f32, f32); 2] {
+        let level = self.shape.level(t - self.began);
+        let mut ambient = self.ambient;
+        let mut out = self.sum.map(|s| s as f64);
+        match self.shape.target {
+            Target::Volume => out = out.map(|s| s * level),
+            Target::Ambient => ambient *= level,
+            Target::Lowpass | Target::Highpass => {
+                if let Some(filter) = &mut self.filter {
+                    filter.set(level);
+                    out = [filter.next(0, out[0]), filter.next(1, out[1])];
+                }
+            }
+        }
+        self.sum = [0.0; 2];
+        let (dry, wet) = split(ambient);
+        out.map(|s| ((s * dry) as f32, (s * wet) as f32))
+    }
+
+    /// Nothing sounds on it any more. A step that's between two grains gets another when it goes on, which is the same.
+    fn is_over(&self) -> bool {
+        !self.fed && self.filter.as_ref().is_none_or(Filter::is_quiet)
     }
 }
 
@@ -335,6 +392,9 @@ pub struct Player {
     /// The one step to play, once, instead of the whole pattern.
     only: Option<usize>,
     pieces: Vec<Piece>,
+    buses: Vec<Bus>,
+    /// How many buses there have been, to tell them apart.
+    bus_count: u32,
     ambient: Ambient,
     ceiling: Ceiling,
 }
@@ -382,6 +442,8 @@ impl Player {
             pass: 0.0,
             only: None,
             pieces: Vec::with_capacity(MAX_PIECES),
+            buses: Vec::new(),
+            bus_count: 0,
             src,
         };
         player.now = (!player.order.is_empty()).then(|| player.starting(0, 0.0));
@@ -450,6 +512,7 @@ impl Player {
     fn hush(&mut self, t: f64) -> f64 {
         let fade = CUT_FADE_OUT * self.src.rate as f64;
         self.pieces.iter_mut().for_each(|p| p.cut(t, fade));
+        self.buses.iter_mut().for_each(|b| b.closed = true);
         fade
     }
 
@@ -512,7 +575,7 @@ impl Player {
 
     /// True once nothing is left to hear.
     pub fn finished(&self) -> bool {
-        self.now.is_none() && self.pieces.is_empty() && self.ambient.is_silent()
+        self.now.is_none() && self.pieces.is_empty() && self.buses.is_empty() && self.ambient.is_silent()
     }
 
     /// How long it is from one of a step's grains to the next, in frames heard.
@@ -562,14 +625,33 @@ impl Player {
                 let w = p.loudness(t);
                 let read = |channel| hermite(&p.src.data, p.src.frames, p.at, channel, true) * w;
                 let (l, r) = (read(0), read(1));
-                for (side, row) in p.sides.iter().enumerate() {
-                    let s = l * row[0] + r * row[1];
-                    dry[side] += s * p.dry;
-                    wet[side] += s * p.wet;
+                let sides = p.sides.map(|row| l * row[0] + r * row[1]);
+                match p.bus {
+                    None => {
+                        for (side, s) in sides.into_iter().enumerate() {
+                            dry[side] += s * p.dry;
+                            wet[side] += s * p.wet;
+                        }
+                    }
+                    Some(id) => {
+                        if let Some(bus) = self.buses.iter_mut().find(|b| b.id == id) {
+                            bus.sum = [bus.sum[0] + sides[0], bus.sum[1] + sides[1]];
+                            bus.fed = true;
+                        }
+                    }
                 }
                 p.at += p.speed;
                 i += 1;
             }
+            self.buses.retain_mut(|bus| {
+                for (side, (d, w)) in bus.next(t).into_iter().enumerate() {
+                    dry[side] += d;
+                    wet[side] += w;
+                }
+                let over = bus.is_over();
+                bus.fed = false;
+                !over
+            });
             let wash = self.ambient.next(wet);
             frame[0] = dry[0] + wash[0];
             frame[1] = dry[1] + wash[1];
@@ -678,6 +760,25 @@ impl Player {
         evened(panned(spot * s.space), self.cells[s.cell].2)
     }
 
+    /// The bus for the step that's playing, or `None` when it has no envelope.
+    fn bus(&mut self, now: &Playing) -> Option<u32> {
+        if let Some(bus) = self.buses.iter().find(|b| !b.closed && b.began == now.began) {
+            return Some(bus.id);
+        }
+        let step = self.order[now.place];
+        let s = &self.pattern.steps[step];
+        let rate = self.src.rate as f64;
+        let shape = Shape::new(&s.envelope, self.step_frames(step), rate)?;
+        if self.buses.len() >= MAX_BUSES {
+            self.buses.remove(0);
+        }
+        self.bus_count = self.bus_count.wrapping_add(1);
+        let filter = Filter::new(shape.target, rate);
+        let bus = Bus { id: self.bus_count, shape, began: now.began, ambient: s.ambient, filter, sum: [0.0; 2], fed: false, closed: false };
+        self.buses.push(bus);
+        Some(self.bus_count)
+    }
+
     /// Starts the grain that's playing, or the next piece of it.
     fn start_piece(&mut self, now: &Playing, part: &Part, t: f64) {
         let step = self.order[now.place];
@@ -709,7 +810,8 @@ impl Player {
         let into = into.clamp(0.0, (room - needs).max(0.0));
         let at = if s.reverse { part.to - 1.0 - into } else { part.from + into };
         let gain = 10f64.powf((s.level + self.pattern.gain_db) / 20.0);
-        let piece = Piece {
+        let (dry, wet) = split(s.ambient);
+        let mut piece = Piece {
             src: self.src.clone(),
             // Played at its own pitch, the sample comes through untouched rather than interpolated.
             at: if part.pitch == 1.0 { at.round() } else { at },
@@ -720,9 +822,11 @@ impl Player {
             stop,
             stop_fade,
             sides: self.sides(step, now.grain).map(|row| row.map(|g| (g * gain) as f32)),
-            dry: (1.0 - s.ambient * (1.0 - DRY_AT_FULL)) as f32,
-            wet: (s.ambient * WET_AT_FULL) as f32,
+            dry: dry as f32,
+            wet: wet as f32,
+            bus: None,
         };
+        piece.bus = self.bus(now);
         if self.pieces.len() >= MAX_PIECES {
             self.pieces.remove(0);
         }
@@ -876,13 +980,18 @@ mod tests {
         let p: Pattern = serde_json::from_str(
             r#"{"lines":[0,0.5],"steps":[
                 {"cell":1,"position":0.12,"size":0.64,"grains":0.75,"tune":-5,"space":0.55,"ambient":0.18,"level":-3,
-                 "mute":false,"reverse":true,"skip":false},
-                {"cell":0}],
+                 "mute":false,"reverse":true,"skip":false,
+                 "envelope":{"target":"lowpass","points":[{"at":0,"level":1,"bend":-0.6},{"at":1,"level":0,"bend":0}]}},
+                {"cell":0},{"envelope":{"target":"ambient","points":[]}}],
               "bpm":170,"stepBeats":0.25,"fill":"repeat","gainDb":6}"#,
         )
         .unwrap();
         assert_eq!((p.steps[0].cell, p.steps[0].size, p.steps[0].grains, p.steps[0].reverse), (1, 0.64, 0.75, true));
+        let envelope = &p.steps[0].envelope;
+        assert_eq!((envelope.target, envelope.points.len(), envelope.points[0].bend), (Target::Lowpass, 2, -0.6));
+        // Patterns from before there were envelopes, and steps without one.
         assert_eq!(p.steps[1], Step::default());
+        assert_eq!(p.steps[2].envelope, Envelope { target: Target::Ambient, points: vec![] });
         assert_eq!((p.step_beats, p.fill, p.gain_db), (Some(0.25), Fill::Repeat, 6.0));
         let none: Pattern = serde_json::from_str(r#"{"stepBeats":null}"#).unwrap();
         assert_eq!(none.step_beats, None);
@@ -1227,7 +1336,9 @@ mod tests {
     fn patterns_that_make_no_sense_still_play() {
         let nan = f64::NAN;
         let odd = Step { cell: 99, position: nan, size: -3.0, grains: nan, tune: 1e9, space: nan, ambient: 7.0, ..Step::default() };
-        let odd = Step { level: nan, ..odd };
+        let points = [(nan, 0.5, 0.0), (2.0, -4.0, nan), (0.5, 0.5, 99.0), (0.1, 3.0, 0.0)].map(|(at, level, bend)| crate::envelope::Point { at, level, bend });
+        let envelope = Envelope { target: Target::Lowpass, points: points.repeat(20) };
+        let odd = Step { level: nan, envelope, ..odd };
         let p = Pattern {
             lines: vec![nan, 0.9, -1.0, 0.9, 0.2, f64::INFINITY],
             steps: vec![odd; 2],
@@ -1439,5 +1550,225 @@ mod tests {
         }
         // A step that isn't there.
         assert!(Player::new_step(src, &ProcessParams::default(), &p, 99).finished());
+    }
+
+    // ---- envelopes ----
+
+    use crate::envelope::Point;
+
+    fn envelope(target: Target, points: &[(f64, f64)]) -> Envelope {
+        Envelope { target, points: points.iter().map(|&(at, level)| Point { at, level, bend: 0.0 }).collect() }
+    }
+
+    fn enveloped(p: Pattern, target: Target, points: &[(f64, f64)]) -> Pattern {
+        each(p, |s| s.envelope = envelope(target, points))
+    }
+
+    const TARGETS: [Target; 4] = [Target::Volume, Target::Lowpass, Target::Highpass, Target::Ambient];
+    const FADE: [(f64, f64); 2] = [(0.0, 1.0), (1.0, 0.0)];
+    /// Open, shut, open, shut: every edge straight up or down.
+    const GATE: [(f64, f64); 8] = [(0.0, 1.0), (0.25, 1.0), (0.25, 0.0), (0.5, 0.0), (0.5, 1.0), (0.75, 1.0), (0.75, 0.0), (1.0, 0.0)];
+
+    fn furthest(a: &[f32], b: &[f32]) -> f32 {
+        a.iter().zip(b).fold(0f32, |m, (x, y)| m.max((x - y).abs()))
+    }
+
+    /// The most a sound moves from one frame to the next.
+    fn steepest(d: &[f32]) -> f32 {
+        d.chunks_exact(2).zip(d.chunks_exact(2).skip(1)).fold(0f32, |a, (x, y)| a.max((x[0] - y[0]).abs()))
+    }
+
+    #[test]
+    fn an_envelope_that_does_nothing_isnt_heard() {
+        let src = shaped(&drums());
+        let p = each(fresh(16), |s| (s.size, s.ambient, s.tune) = (0.6, 0.4, 3.0));
+        let without = render(&src, &p);
+        for target in TARGETS {
+            for points in [&[][..], &[(0.0, 1.0), (0.4, 1.0), (1.0, 1.0)][..]] {
+                assert!(render(&src, &enveloped(p.clone(), target, points)) == without, "{target:?} {points:?}");
+            }
+        }
+        // One on a step that's silent anyway doesn't reach the others.
+        let mut muted = p.clone();
+        muted.steps[3].mute = true;
+        let quiet = render(&src, &muted);
+        muted.steps[3].envelope = envelope(Target::Lowpass, &FADE);
+        assert!(render(&src, &muted) == quiet);
+    }
+
+    #[test]
+    fn a_volume_envelope_runs_across_all_the_grains_of_a_step() {
+        let src = shaped(&stereo(RATE as usize * 2, |_| 0.5));
+        let points = [(0.0, 0.2), (0.5, 1.0), (1.0, 0.4)];
+        let wanted = |x: f64| if x < 0.5 { 0.2 + 1.6 * x } else { 1.0 - 1.2 * (x - 0.5) };
+        for fill in [Fill::Stop, Fill::Repeat, Fill::Stretch] {
+            for (grains, rate) in [(64.0, 1.0), (0.25, 1.0), (1.0 / 6.0, 1.3), (0.5, 0.8)] {
+                for step_beats in [None, Some(0.75)] {
+                    let p = Pattern { fill, step_beats, ..enveloped(each(plain(4), |s| s.grains = grains), Target::Volume, &points) };
+                    let params = ProcessParams { rate, ..Default::default() };
+                    let out = render_loop(src.clone(), &params, &p, 1).unwrap();
+                    let step = out.len() / 2 / 4;
+                    for i in 0..4 {
+                        // Anywhere but where one grain hands over to the next.
+                        for x in [0.1, 0.37, 0.47, 0.56, 0.63, 0.95] {
+                            let heard = out[(i * step + (x * step as f64) as usize) * 2] as f64;
+                            assert!((heard - 0.5 * wanted(x)).abs() < 0.03, "{fill:?} {grains} x{rate} {step_beats:?} at {x}: {heard}");
+                        }
+                    }
+                }
+            }
+        }
+        // Played by itself, a step has it too.
+        let p = enveloped(plain(4), Target::Volume, &points);
+        let mut out = vec![0f32; RATE as usize * 2];
+        Player::new_step(src, &ProcessParams::default(), &p, 2).render(&mut out);
+        assert!((out[RATE as usize / 4 * 2] - 0.5).abs() < 0.01 && (out[2205 * 2] - 0.18).abs() < 0.01, "{} {}", out[RATE as usize / 4 * 2], out[2205 * 2]);
+    }
+
+    #[test]
+    fn filters_follow_the_envelope() {
+        let n = RATE as usize * 2;
+        let (low, high) = (shaped(&sine(110.0, n)), shaped(&sine(6000.0, n)));
+        let opening = [(0.0, 0.0), (1.0, 1.0)];
+        // How loud the start and end of a step are, against the tone.
+        let ends = |src: &Arc<Shaped>, target| {
+            let out = render(src, &enveloped(plain(1), target, &opening));
+            let tenth = out.len() / 10;
+            (db(rms(&out[2000..tenth]), 0.3536), db(rms(&out[out.len() - tenth..out.len() - 2000]), 0.3536))
+        };
+        let (from, to) = ends(&high, Target::Lowpass);
+        assert!(from < -40.0 && to > -1.0, "highs through a low-pass: {from} to {to}");
+        let (from, to) = ends(&low, Target::Highpass);
+        assert!(from < -40.0 && to > -1.0, "lows through a high-pass: {from} to {to}");
+        assert!(ends(&low, Target::Lowpass).1.abs() < 0.1 && ends(&high, Target::Highpass).1.abs() < 0.1);
+        // And the other end of the sound was there all along.
+        assert!(ends(&low, Target::Lowpass).0 > -13.0 && ends(&high, Target::Highpass).0 > -8.0);
+    }
+
+    #[test]
+    fn a_filter_runs_through_grains_pieces_and_steps() {
+        // A low tone through a low-pass that's part of the way closed: it would dip wherever the filter started afresh.
+        let tone = sine(100.0, RATE as usize * 2);
+        let src = shaped(&tone);
+        for level in [0.25, 0.5, 0.75] {
+            let p = |cells, grains, tune| enveloped(each(plain(cells), |s| (s.grains, s.tune) = (grains, tune)), Target::Lowpass, &[(0.0, level), (1.0, level)]);
+            let whole = render(&src, &p(1, 64.0, 0.0));
+            let split = render(&src, &p(16, 64.0, 0.0));
+            // Past the first moments, which the one step only has once.
+            let off = furthest(&whole[8000..], &split[8000..]);
+            assert!(off < 1e-3, "sixteen steps at {level} differ from one by {off}");
+            // Constant sound, so grains that start over still meet at the same level.
+            let flat = shaped(&stereo(RATE as usize, |_| 0.5));
+            for (grains, tune) in [(0.25, 0.0), (1.0 / 12.0, 0.0), (0.25, 7.0), (0.25, -12.0)] {
+                let out = render(&flat, &p(1, grains, tune));
+                let (lo, hi) = out[8000..out.len() - 8000].iter().fold((f32::MAX, 0f32), |a, &s| (a.0.min(s), a.1.max(s)));
+                assert!(lo > 0.45 && hi < 0.55, "{level}, {grains} beats, {tune} st: {lo} to {hi}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_ambient_envelope_goes_up_to_the_knob() {
+        let src = shaped(&drums());
+        let with = |ambient, level| render(&src, &enveloped(each(fresh(16), |s| s.ambient = ambient), Target::Ambient, &[(0.0, level), (1.0, level)]));
+        assert!(furthest(&with(0.8, 0.0), &render(&src, &each(fresh(16), |s| s.ambient = 0.0))) < 1e-5, "none of it");
+        assert!(furthest(&with(0.8, 0.5), &render(&src, &each(fresh(16), |s| s.ambient = 0.4))) < 1e-4, "half of it");
+        // A gate that closes leaves the wash of what came through.
+        let mut one = enveloped(fresh(16), Target::Volume, &[(0.0, 1.0), (0.5, 1.0), (0.5, 0.0), (1.0, 0.0)]);
+        one.steps.iter_mut().skip(1).for_each(|s| s.mute = true);
+        let step = src.frames / 16;
+        let closed = |ambient| {
+            let mut p = one.clone();
+            p.steps[0].ambient = ambient;
+            rms(&render(&src, &p)[(step * 6 / 10) * 2..step * 2])
+        };
+        assert!(closed(0.0) < 1e-6 && closed(1.0) > 1e-3, "{} {}", closed(0.0), closed(1.0));
+    }
+
+    #[test]
+    fn envelopes_dont_click() {
+        let src = shaped(&sine(110.0, 88_200));
+        for cells in [4, 16, 64] {
+            for step_beats in [None, Some(1.0 / 12.0)] {
+                // Each step on another target than the ones beside it, and some with none.
+                let mut p = Pattern { step_beats, ..each(fresh(cells), |s| s.ambient = 0.3) };
+                for (i, s) in p.steps.iter_mut().enumerate().filter(|(i, _)| i % 5 != 4) {
+                    s.envelope = envelope(TARGETS[i % 5], if i % 2 == 0 { &GATE } else { &FADE });
+                }
+                // Half scale over the time an edge takes, which is a few times faster for what's heard of a filter's.
+                let step = step_beats.map_or(88_200.0 / cells as f64, |beats| beats * RATE as f64 / 2.0);
+                let edge = |fade: f64| (0.5 / (fade * RATE as f64).min(step / (2 * GATE.len()) as f64)) as f32;
+                let (bare, mixed) = (steepest(&render(&src, &each(p.clone(), |s| s.envelope = Envelope::default()))), steepest(&render(&src, &p)));
+                assert!(mixed < bare + edge(CUT_FADE_OUT) * 5.0, "{cells} cells, {step_beats:?}, mixed: {mixed} against {bare}");
+                for target in TARGETS {
+                    let most = bare + if Filter::new(target, 1.0).is_some() { edge(CUT_FADE_OUT) * 5.0 } else { edge(CUT_FADE_IN) * 1.2 };
+                    for points in [&GATE[..], &FADE[..]] {
+                        let heard = steepest(&render(&src, &enveloped(p.clone(), target, points)));
+                        assert!(heard < most, "{cells} cells, {step_beats:?}, {target:?} {points:?}: {heard} against {bare}");
+                    }
+                }
+            }
+        }
+        // It's shut by the edge: a hit that starts there isn't heard.
+        let hits = shaped(&stereo(RATE as usize, |i| if i < RATE as usize / 2 { 0.0 } else { 0.5 }));
+        let out = render(&hits, &enveloped(plain(1), Target::Volume, &[(0.0, 1.0), (0.5, 1.0), (0.5, 0.0), (1.0, 0.0)]));
+        assert_eq!(out.iter().fold(0f32, |a, s| a.max(s.abs())), 0.0);
+    }
+
+    #[test]
+    fn an_envelope_changed_in_the_middle_goes_on_as_if_it_had_always_been_so() {
+        let src = shaped(&noise(RATE as usize * 2, true));
+        let half = [(0.0, 0.3), (0.5, 0.8), (1.0, 0.4)];
+        for (from, to) in [(Target::Volume, Target::Volume), (Target::Volume, Target::Lowpass), (Target::Lowpass, Target::Highpass), (Target::Highpass, Target::Ambient)] {
+            let base = |ambient| each(fresh(4), |s| (s.ambient, s.grains) = (ambient, 0.25));
+            let before = enveloped(base(0.0), from, &FADE);
+            let after = enveloped(base(0.0), to, &half);
+            let (out, player) = changed(&src, &before, 0.83, |p| {
+                let place = p.place();
+                same(p, &src, &after);
+                assert_eq!(p.place(), place, "still in the same step");
+            });
+            let mut always = vec![0f32; out.len()];
+            Player::new(src.clone(), &ProcessParams::default(), &after).render(&mut always);
+            // The hand-over takes 5 ms, and a high-pass that's nearly open a while longer to forget what came before.
+            let tail = (0.93 * RATE as f64) as usize * 2;
+            let off = furthest(&out[tail..], &always[tail..]);
+            assert!(off < 2e-3, "{from:?} to {to:?}: off by {off}");
+            assert!(player.buses.len() <= 4, "{}", player.buses.len());
+            // It's never louder than either on the way.
+            let around = &out[(0.82 * RATE as f64) as usize * 2..tail];
+            assert!(around.iter().all(|s| s.abs() < 0.75), "{from:?} to {to:?}");
+        }
+    }
+
+    #[test]
+    fn enveloped_patterns_repeat_exactly_and_end() {
+        let src = shaped(&drums());
+        let mut p = each(fresh(16), |s| (s.size, s.tune) = (0.7, 2.0));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.envelope = envelope(TARGETS[i % 4], if i % 3 == 0 { &GATE } else { &FADE });
+        }
+        let play = |block: usize| {
+            let mut player = Player::new(src.clone(), &ProcessParams::default(), &p);
+            let mut out = vec![0f32; 200_000];
+            out.chunks_mut(block * 2).for_each(|b| player.render(b));
+            out
+        };
+        let whole = play(100_000);
+        assert!(whole == play(64) && whole == play(777));
+        let out = render_loop(src.clone(), &ProcessParams::default(), &p, 2).unwrap();
+        assert_eq!(out.len(), src.data.len() * 2);
+        let (one, two) = out.split_at(out.len() / 2);
+        assert!(furthest(one, two) < 1e-3, "passes differ by {}", furthest(one, two));
+        // Stopped, its filters ring out too.
+        let mut player = Player::new_step(src.clone(), &ProcessParams::default(), &p, 2);
+        player.render(&mut vec![0f32; RATE as usize * 2]);
+        assert!(player.finished() && player.buses.is_empty());
+        // However short the steps, no more than so many at once.
+        let tiny = Pattern { step_beats: Some(1.0 / 64.0), bpm: 999.0, ..enveloped(plain(64), Target::Highpass, &GATE) };
+        let mut player = Player::new(src, &ProcessParams::default(), &tiny);
+        let mut out = vec![0f32; 100_000];
+        player.render(&mut out);
+        assert!(player.buses.len() <= MAX_BUSES && out.iter().all(|s| s.is_finite()));
     }
 }

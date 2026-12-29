@@ -15,6 +15,7 @@ mod decode;
 mod detect;
 mod drives;
 mod dsp;
+mod envelope;
 mod features;
 mod fonts;
 mod indexer;
@@ -927,8 +928,10 @@ mod ipc_tests {
         let pattern = json!({
             "lines": [0, 0.5],
             "steps": [
-                { "cell": 1, "position": 0.12, "size": 0.64, "grains": 0.75, "tune": -5, "space": 0.55, "ambient": 0.18, "level": -3, "mute": false, "reverse": true, "skip": false },
-                { "cell": 0, "position": 0, "size": 1, "grains": 0.25, "tune": 0, "space": 0.2, "ambient": 0, "level": 0, "mute": false, "reverse": false, "skip": false }
+                { "cell": 1, "position": 0.12, "size": 0.64, "grains": 0.75, "tune": -5, "space": 0.55, "ambient": 0.18, "level": -3, "mute": false, "reverse": true, "skip": false,
+                  "envelope": { "target": "highpass", "points": [{ "at": 0, "level": 1, "bend": -0.6 }, { "at": 1, "level": 0, "bend": 0 }] } },
+                { "cell": 0, "position": 0, "size": 1, "grains": 0.25, "tune": 0, "space": 0.2, "ambient": 0, "level": 0, "mute": false, "reverse": false, "skip": false,
+                  "envelope": { "target": "volume", "points": [] } }
             ],
             "stepBeats": null, "fill": "repeat", "gainDb": 6, "bpm": 174
         });

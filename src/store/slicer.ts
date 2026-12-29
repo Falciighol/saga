@@ -28,6 +28,7 @@ import {
   type Timing
 } from '../lib/cells'
 import { spansLength, type Cut, type Span } from '../lib/cuts'
+import { ENVELOPE_PRESETS, noEnvelope, type Envelope, type EnvelopePoint, type EnvelopeTarget, type SavedEnvelope } from '../lib/envelope'
 import { fmtBpm, hasTempo } from '../lib/format'
 import { computeProcessing, keyLabel, type Edit, type ProcessParams, type Project, type StretchMode } from '../lib/processing'
 import type { SampleRow } from '../lib/types'
@@ -37,6 +38,9 @@ import { toast } from './toasts'
 
 /** Whose tempo the pattern plays at: the project's, the sample's own, or one of its own. */
 export type TempoFrom = 'project' | 'sample' | 'custom'
+
+/** What can turn every step together: each knob, and the envelope. */
+export type Linkable = KnobKey | 'envelope'
 
 /** What undo steps back through: everything about the pattern, and the step that was selected. */
 interface Snapshot extends Pattern {
@@ -49,8 +53,8 @@ interface Snapshot extends Pattern {
   ownBpm: number | null
   /** Cut into equal parts, or where you put the lines. */
   cut: 'equal' | 'manual'
-  /** Knobs that turn every step together. */
-  linked: Record<KnobKey, boolean>
+  /** Knobs that turn every step together, and whether the envelope is the same for every step. */
+  linked: Record<Linkable, boolean>
   selected: number
 }
 
@@ -59,6 +63,10 @@ interface SlicerValues extends Snapshot {
   page: number
   /** The pads turn to the page of the step that's playing. */
   follow: boolean
+  /** What the step display shows: the step's cell, or its envelope in time. */
+  display: 'sound' | 'envelope'
+  /** The envelope shapes you saved, in the order you did. */
+  envelopes: SavedEnvelope[]
   /** Tune is turned and shown in cents. It only changes how the value looks, so undo leaves it alone. */
   cents: boolean
   /** How many times Render writes the pattern. */
@@ -78,7 +86,7 @@ interface SlicerState extends SlicerValues {
   pointing: { step: number; cell: number } | null
   undo: Snapshot[]
   redo: Snapshot[]
-  copied: (StepKnobs & Pick<Step, 'reverse'>) | null
+  copied: (StepKnobs & Pick<Step, 'reverse' | 'envelope'>) | null
 }
 
 const FIRST_COUNT = 16
@@ -103,10 +111,12 @@ export const useSlicer = create<SlicerState>()(
       fill: 'stop',
       gainDb: 0,
       cut: 'equal',
-      linked: { position: false, size: true, grains: true, tune: true, space: true, ambient: true, level: true },
+      linked: { position: false, size: true, grains: true, tune: true, space: true, ambient: true, level: true, envelope: true },
       selected: 0,
       page: 0,
       follow: false,
+      display: 'sound',
+      envelopes: [],
       cents: false,
       passes: 2,
       cutOn: null,
@@ -120,15 +130,18 @@ export const useSlicer = create<SlicerState>()(
     }),
     {
       name: 'saga-slicer',
-      version: 3,
+      version: 4,
       migrate: (saved, version) => {
         const noted = version < 2 ? grainsAsNotes(saved as SlicerValues & { inTime?: boolean }) : (saved as SlicerValues)
-        return (version < 3 ? stepsByThemselves(noted) : noted) as SlicerState
+        const timed = version < 3 ? stepsByThemselves(noted) : noted
+        return (version < 4 ? stepsWithEnvelopes(timed) : timed) as SlicerState
       },
       partialize: (s): SlicerValues => ({
         ...snapshot(s),
         page: s.page,
         follow: s.follow,
+        display: s.display,
+        envelopes: s.envelopes,
         cents: s.cents,
         passes: s.passes,
         cutOn: s.cutOn
@@ -145,10 +158,15 @@ function grainsAsNotes({ inTime, ...saved }: SlicerValues & { inTime?: boolean }
 
 /**
  * Before version 3 steps lasted as long as their cells unless they had a note value, and the count they were cut into wasn't kept.
- * These two have to be function declarations: the store reads what was saved while it's being made, before any `const` below it.
+ * These three have to be function declarations: the store reads what was saved while it's being made, before any `const` below it.
  */
 function stepsByThemselves(saved: SlicerValues): SlicerValues {
   return { ...saved, byCell: false, parts: nearest(CELL_COUNTS, saved.steps.length) }
+}
+
+/** Before version 4 steps had no envelope. */
+function stepsWithEnvelopes(saved: SlicerValues): SlicerValues {
+  return { ...saved, steps: saved.steps.map((s) => ({ ...s, envelope: noEnvelope() })), linked: { ...saved.linked, envelope: true } }
 }
 
 // A MIDI file has no sound to cut, so selecting one leaves the last sample in place.
@@ -414,20 +432,21 @@ const knobsOf = (step: Step) => Object.fromEntries(KNOBS.map(({ key }) => [key, 
 
 export function copyStep(step: number) {
   const s = useSlicer.getState().steps[step]
-  useSlicer.setState({ copied: { ...knobsOf(s), reverse: s.reverse } })
+  useSlicer.setState({ copied: { ...knobsOf(s), reverse: s.reverse, envelope: s.envelope } })
 }
 
-/** Gives a step the copied one's knobs. It goes on playing its own cell. */
+/** Gives a step the copied one's knobs and envelope. It goes on playing its own cell. */
 export function pasteStep(step: number) {
   const { copied, steps } = useSlicer.getState()
   if (copied) change({ steps: patchStep(steps, step, copied) })
 }
 
-/** Gives every step this one's knobs. */
+/** Gives every step this one's knobs and envelope. */
 export function copyToAll(step: number) {
   const { steps } = useSlicer.getState()
+  const { envelope } = steps[step]
   const knobs = knobsOf(steps[step])
-  change({ steps: steps.map((s) => ({ ...s, ...knobs })) })
+  change({ steps: steps.map((s) => ({ ...s, ...knobs, envelope })) })
 }
 
 // ---- knobs ----
@@ -493,10 +512,58 @@ export function resetKnob(key: KnobKey) {
   if (differs(next, steps, key)) change({ steps: next })
 }
 
-export function toggleLinked(key: KnobKey) {
+export function toggleLinked(key: Linkable) {
   const { linked } = useSlicer.getState()
   change({ linked: { ...linked, [key]: !linked[key] } })
 }
+
+// ---- envelopes ----
+
+/** The steps with the selected one's envelope changed. Linked, every step gets the same one. */
+function enveloped(patch: Partial<Envelope>): Step[] {
+  const { steps, selected, linked } = useSlicer.getState()
+  const envelope = { ...steps[selected].envelope, ...patch }
+  return steps.map((s, i) => (linked.envelope || i === selected ? { ...s, envelope } : s))
+}
+
+/** Gives the selected step's envelope another shape. It goes on moving what it moved. */
+export const setEnvelope = (points: EnvelopePoint[]) => change({ steps: enveloped({ points }) })
+
+/** What the envelope moves. Its shape stays, to hear it on something else. */
+export function setEnvelopeTarget(target: EnvelopeTarget) {
+  const { steps, selected } = useSlicer.getState()
+  if (steps[selected].envelope.target !== target) change({ steps: enveloped({ target }) })
+}
+
+/** Starts dragging a part of the envelope. Returns what to call with its shape. */
+export function grabEnvelope() {
+  const move = dragChange()
+  return (points: EnvelopePoint[]) => move({ steps: enveloped({ points }) })
+}
+
+/** Keeps the selected step's shape under a name. One that's taken gets a number, so nothing is written over. */
+export function saveEnvelope(wanted: string) {
+  const { steps, selected, envelopes } = useSlicer.getState()
+  const taken = (name: string) => [...ENVELOPE_PRESETS, ...envelopes].some((e) => e.name.toLowerCase() === name.toLowerCase())
+  let name = wanted
+  for (let n = 2; taken(name); n++) name = `${wanted} ${n}`
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  useSlicer.setState({ envelopes: [...envelopes, { id, name, points: steps[selected].envelope.points }] })
+  toast(`Saved “${name}” with the envelope presets`, 'info')
+}
+
+/** Forgets a saved shape. Steps that have it keep it. */
+export function removeEnvelope(id: string) {
+  const { envelopes } = useSlicer.getState()
+  const at = envelopes.findIndex((e) => e.id === id)
+  if (at < 0) return
+  const gone = envelopes[at]
+  useSlicer.setState({ envelopes: envelopes.filter((e) => e.id !== id) })
+  const undo = () => useSlicer.setState((s) => ({ envelopes: [...s.envelopes.slice(0, at), gone, ...s.envelopes.slice(at)] }))
+  toast(`Deleted “${gone.name}”`, 'info', { label: 'Undo', run: undo })
+}
+
+// ---- the whole pattern ----
 
 /** Plays the pattern at the project's tempo, the sample's, or its own, which begins as the one that's heard. */
 export function setTempoFrom(tempoFrom: TempoFrom) {

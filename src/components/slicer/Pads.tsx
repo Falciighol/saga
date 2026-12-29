@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useElementSize } from '../../hooks/useElementSize'
 import { usePalette } from '../../hooks/useTheme'
 import { grainsOf, lengthText, PAGE, playedPart, type Grains, type Step } from '../../lib/cells'
+import { isShaped, targetName } from '../../lib/envelope'
 import { usePixelRatio } from '../../lib/scale'
 import { setupCanvas } from '../../lib/waveform'
 import { selectStep, turnPage, useSlicer, useTiming, type SlicedSound } from '../../store/slicer'
@@ -12,6 +13,7 @@ import { Chip, cx, ReverseIcon } from '../ui'
 import { stepMenu } from './menus'
 import { drawPeaks, type Peaks } from './peaks'
 import { useLiveStep, usePlayhead, type Heard } from './playhead'
+import { ShapeIcon } from './ShapeIcon'
 
 /** The width of the arrows beside the pads and the space between pads, in pixels. `Threads` finds the pads by them. */
 export const ARROW = 28
@@ -85,10 +87,16 @@ function Pad({ index, step, sound, overview }: { index: number; step: Step; soun
   const timing = useTiming(sound)
   const grains = grainsOf({ lines, steps }, index, timing)
   const live = useLiveStep() === index
-  const { cell, mute, reverse, skip } = step
+  const { cell, mute, reverse, skip, envelope } = step
+  const shaped = isShaped(envelope)
   const quiet = mute || skip
   const moved = cell !== index
-  const states = [mute && 'muted', reverse && 'reversed', skip && 'out of the sequence'].filter(Boolean)
+  const states = [
+    shaped && `${targetName(envelope.target).toLowerCase()} envelope`,
+    mute && 'muted',
+    reverse && 'reversed',
+    skip && 'out of the sequence'
+  ].filter(Boolean)
   return (
     <button
       type="button"
@@ -114,6 +122,12 @@ function Pad({ index, step, sound, overview }: { index: number; step: Step; soun
         >
           {index + 1}
         </span>
+        {shaped && (
+          // A narrow pad has no room for all three, and these two say more.
+          <span className={cx('shrink-0', (reverse || mute) && '@max-[900px]:hidden')}>
+            <ShapeIcon points={envelope.points} />
+          </span>
+        )}
         {reverse && <ReverseIcon size={14} />}
         {mute && <VolumeX size={14} />}
       </span>

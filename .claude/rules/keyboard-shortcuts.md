@@ -100,7 +100,7 @@ Listed in the README's "In the Slicer" table and the Settings list's group of th
 | `1`–`8` | `selectStep` for that pad on the page, and `playStep` to hear it once (only selects while the pattern plays) |
 | `⌫` / `Del` | `toggleStep(…, "skip")` |
 | `Mod Z`, `Mod ⇧ Z` | `undoSlice` |
-| `Mod C`, `Mod V` | `copyStep`, `pasteStep` |
+| `Mod C`, `Mod V` | `copyStep`, `pasteStep`: the knobs, Reverse and the envelope |
 | `R` | `toggleTake`: records a live take from the next bar (starting the pattern if it's stopped), or ends it and keeps it. The global shortcut still opens the Record panel |
 | `Esc` | stops choosing a cell for a step, then ends a live take (kept) or its wait for the bar; otherwise as everywhere |
 | `Space` | `togglePattern`: plays from the first step, or stops |
@@ -121,6 +121,8 @@ Listed in the README's "In the Slicer" table and the Settings list's group of th
   global `←` waits until the waveform loses focus; `↑ ↓` still browse.
 - `Knob` (the Slicer's), when focused with `Tab` (turning one with the mouse leaves the arrows to the screen): `↑ ↓` and `← →` turn it (`⇧` for big steps), `Enter` types a value, `Esc` leaves it so
   the arrows go back to the steps. They stop propagation.
+- An envelope's points (`StepEnvelope` in the Slicer), when focused with `Tab`: the arrows move one by 1% (`⇧` by 10%), `⌫`/`Del` removes it (or puts
+  the first or last back up), `Esc` leaves it. They stop propagation, so `⌫` doesn't also take the step out.
 - Drag tile and mini player Drag button after a failed render: `Enter`/`Space` try again.
 - The takes list (`TakeList` in record/Takes.tsx, a focusable listbox): `↑ ↓` move and preview, `Space` plays,
   `Enter` plays from the start, `⌫`/`Del` move to the Trash (Undo toast), `Mod S` saves to the library, `F2` renames.
@@ -150,7 +152,8 @@ arrow's `title`, the README Browsing table and the Settings list). `⇧`-drag on
 `Alt`-drag or middle-drag pans. `Ctrl`/`⌘` + wheel zooms the Editor, the Slicer and the map, which is how
 trackpad pinch arrives. `⇧`-click a chord in Scales puts it in the progression's selected bar.
 In the Slicer, `⇧` makes any drag finer, `Mod` makes a dragged line or edge land on a hit, and `Alt`-click resets a knob, as
-a double-click does.
+a double-click does. On an envelope, `Mod` lands a point on grain starts, eighths of the step and quarter levels, and `Alt`-click removes a
+point or straightens a line.
 
 ## Notes
 - `Mod F` is a deliberate alias for search. It's mentioned in the README but left off the Settings

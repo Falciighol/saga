@@ -103,12 +103,12 @@ timeline position to a region start; go through `sourceTime` / `heardTime` (lib/
 The Slicer's pattern goes on top of this path and never around it:
 
 ```
-useSlicer (cells, steps, knobs, tempo)  +  slicedSound(): computeProcessing(row, project at that tempo, edit)   = played() in store/slicerPlay.ts
+useSlicer (cells, steps, knobs, envelopes, tempo)  +  slicedSound(): computeProcessing(row, project at that tempo, edit)   = played() in store/slicerPlay.ts
    ├─ playPattern / playStep → api.playPattern(id, params, pattern, step | null)
    ├─ startPatternSync(): pattern, sample, project or edit changes → api.changePattern (at most every 25 ms, not debounced)
    ├─ toggleTake → api.recordPattern(…, label) / finishPatternTake
    └─ renderPattern → api.renderPattern(…, passes, label)
-Rust: dsp::shape(params) → cells::Player (grains) → live_cells.rs ring → the mixer in audio.rs
+Rust: dsp::shape(params) → cells::Player (grains, then each step's envelope) → live_cells.rs ring → the mixer in audio.rs
                                                      └─ slicer_takes::LiveTake (what was heard, read back from the ring)
       dsp::shape(params) → cells::render_loop → slicer_takes::render
       both → Takes/Slicer → take-landed
@@ -217,6 +217,7 @@ whether an action in the list applies to the picked set or the selected row. A k
 | `processing.ts` `ProcessParams` | `dsp.rs` `ProcessParams` | the processing contract |
 | `lib/cuts.ts` `Cut`, `keptSpans`, `sourceTime`, `heardTime` | `dsp.rs` `Cut`, `kept_ranges`, `Shaped::original_time`, `Shaped::frame_for` | what's left of a sample with cuts, and where the playhead is in the file |
 | `lib/cells.ts` `MAX_CELLS`, `SILENT_DB`, `Fill`, `Step`, `Pattern` | `cells.rs` | the Slicer's pattern and what its values mean |
+| `lib/envelope.ts` `EnvelopeTarget`, `EnvelopePoint`, `Envelope`, `MAX_POINTS`, `SHARPEST`, `CUTOFFS`, `levelAt` | `envelope.rs` `Target`, `Point`, `Envelope`, `MAX_POINTS`, `SHARPEST`, `LOWPASS`, `HIGHPASS`, `Shape::level` | a step's envelope: what it moves, its curve, and the cutoffs its levels stand for. Only Rust takes a moment over vertical edges, so they don't click |
 | `lib/cells.ts` `grainsOf`, `readingAt`, `LEAST_GRAIN` | `cells.rs` `Player::grain_at`, `Player::part`, `LEAST_GRAIN` | when a step's grains start, how much of the part they play and the place they read, for the lit parts and the playheads |
 | `api.ts` `PlayedPattern`, `PatternEvent`, `LiveTakeEvent` | `cells.rs` `Pattern`, `live_cells.rs` `PatternEvent`, `slicer_takes.rs` `LiveTakeEvent` | the pattern with its tempo, where it is, and its live take |
 | `store/record.ts` `fromSlicer`, `savedIn` | `slicer_takes.rs` `SLICER_DIR`, `takes.rs` `Takes::home` | which takes are the Slicer's, and where one is saved |
@@ -250,7 +251,7 @@ Each pair carries a `Mirrors …` comment. Add one to any new pair, and list it 
 | `CHANGELOG.md` | repo root, bundled with `?raw` (`lib/changelog.ts`) | What's new in the app and the GitHub release (`release-notes.mjs`); `set-version` dates it, `version.mjs --check` requires the version's notes |
 | `saga-project` | localStorage (`store/project.ts`) | project tempo/key/sync |
 | `saga-lab` | localStorage (`store/lab.ts`, `partialize` whitelist) | Lab tool, scale, sketch, ideas |
-| `saga-slicer` | localStorage (`store/slicer.ts`, `partialize` whitelist, `version` 3: 2 made grains beats, 3 put steps on Auto and added `parts`) | the Slicer's pattern, tempo, cutting, linked knobs and how many passes Render writes. Its undo steps are memory only |
+| `saga-slicer` | localStorage (`store/slicer.ts`, `partialize` whitelist, `version` 4: 2 made grains beats, 3 put steps on Auto and added `parts`, 4 gave steps an envelope) | the Slicer's pattern, tempo, cutting, linked knobs, how many passes Render writes, what the step display shows and the envelope presets you saved. Its undo steps are memory only |
 | per-sample edits | memory only (`useEdits`) | gone on restart, by design |
 | `library.db` | `app_data_dir` (SQLite + FTS5, `db.rs`) | schema in `SCHEMA`, new `samples` columns in `ADDED_COLUMNS` |
 | DB `settings` table | `output_device`, `saved_sounds_dir` (`SAVED_SOUNDS_SETTING`), `excluded_folder_names` (`EXCLUDED_NAMES_SETTING`, JSON), `take_format`, `takes_retention`, `record_shortcut` (`capture.rs` constants), `midi_kit` (`kit::MIDI_KIT_SETTING`, JSON drum sound → sample id), `midi_output` (`midi_out::MIDI_OUTPUT_SETTING`, JSON `MidiOutput`; read at startup to make Saga's port), `midi_clock` (`midi_clock::MIDI_CLOCK_SETTING`, JSON `MidiClock`; read at startup to listen again) | backend-owned settings |
