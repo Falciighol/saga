@@ -21,8 +21,9 @@ npm run tauri:build
 
 Working on the UI without the Rust side: `npm run dev` and open http://localhost:1420 in a
 browser. A mock backend with fake samples (`src/dev/mockBackend.ts`) kicks in automatically
-outside Tauri. The screenshots in the README are taken from it. Commands that return data need a
-case there too.
+outside Tauri. Commands that return data need a case there too. The README's screenshots are taken
+from it: with `npm run dev` running, `node docs/screenshots/take.mjs` takes them all again, or only
+the ones you name (`take.mjs slicer hero`).
 
 `npm run typecheck` checks the frontend (`npm run build` runs it first as well). There's no
 frontend test runner yet. Linting and formatting are covered under "Lint and format" below.
@@ -331,3 +332,16 @@ characters, so the assets are 1280px copies of `docs/screenshots`. Re-encode the
 build says it's over. Elements marked `data-gumroad-field` are filled with the product's live name
 and price, and `data-gumroad-action="buy"` opens checkout. Keep at least one, or the product can't
 be bought. `gumroad products page clear qihzlk --yes` restores Gumroad's default page.
+
+## Manual
+
+`docs/manual/Saga Manual.pdf` is the user's manual. Its text is in `docs/manual/pages*.mjs`, and its pictures come from the mock
+backend. With `npm run dev` running:
+
+```sh
+node docs/manual/shots.mjs          # every picture again, or name groups: shots.mjs slicer map
+node docs/manual/build.mjs          # writes the PDF, and fails on a dead link or a page that's too full
+```
+
+Both use the Edge or Chrome that's installed. Page numbers, the contents and the index are worked out from the order of the pages, and the
+callouts find their buttons again with every new picture.

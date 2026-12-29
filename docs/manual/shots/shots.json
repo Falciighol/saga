@@ -1,0 +1,1730 @@
+{
+ "add-folder": {
+  "w": 520,
+  "h": 328,
+  "scale": 2,
+  "marks": {}
+ },
+ "card-cut": {
+  "w": 248,
+  "h": 262,
+  "scale": 2,
+  "marks": {}
+ },
+ "card-output": {
+  "w": 248,
+  "h": 262,
+  "scale": 2,
+  "marks": {}
+ },
+ "card-pitch": {
+  "w": 248,
+  "h": 262,
+  "scale": 2,
+  "marks": {}
+ },
+ "card-region": {
+  "w": 248,
+  "h": 262,
+  "scale": 2,
+  "marks": {}
+ },
+ "card-shape": {
+  "w": 248,
+  "h": 262,
+  "scale": 2,
+  "marks": {}
+ },
+ "card-tempo": {
+  "w": 248,
+  "h": 262,
+  "scale": 2,
+  "marks": {}
+ },
+ "collection-menu": {
+  "w": 364,
+  "h": 221,
+  "scale": 2,
+  "marks": {}
+ },
+ "columns-menu": {
+  "w": 180,
+  "h": 570,
+  "scale": 2,
+  "marks": {}
+ },
+ "drag-tile": {
+  "w": 142,
+  "h": 64,
+  "scale": 2,
+  "marks": {}
+ },
+ "duplicates": {
+  "w": 1128,
+  "h": 782,
+  "scale": 2,
+  "marks": {}
+ },
+ "editor": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "back": [
+    0.0235,
+    0.0843,
+    0.066,
+    0.0386
+   ],
+   "ruler": [
+    0.0235,
+    0.159,
+    0.9529,
+    0.0217
+   ],
+   "region": [
+    0.2618,
+    0.2169,
+    0.2382,
+    0.3566
+   ],
+   "cut": [
+    0.5,
+    0.2169,
+    0.2382,
+    0.3566
+   ],
+   "tempo": [
+    0.0235,
+    0.5928,
+    0.1824,
+    0.3157
+   ],
+   "pitch": [
+    0.2162,
+    0.5928,
+    0.1824,
+    0.3157
+   ],
+   "loop": [
+    0.4088,
+    0.5928,
+    0.1824,
+    0.3157
+   ],
+   "shape": [
+    0.6015,
+    0.5928,
+    0.1824,
+    0.3157
+   ],
+   "output": [
+    0.7941,
+    0.5928,
+    0.1824,
+    0.3157
+   ],
+   "transport": [
+    0.0235,
+    0.9458,
+    0.1559,
+    0.0434
+   ],
+   "zoom": [
+    0.8824,
+    0.9482,
+    0.0941,
+    0.0386
+   ],
+   "revert": [
+    0.8896,
+    0.0819,
+    0.0869,
+    0.0386
+   ]
+  }
+ },
+ "envelope": {
+  "w": 1294,
+  "h": 182,
+  "scale": 1.5,
+  "marks": {
+   "show": [
+    0.0532,
+    0.0454,
+    0.0929,
+    0.1538
+   ],
+   "preset": [
+    0.1763,
+    0.0784,
+    0.0258,
+    0.0879
+   ],
+   "target": [
+    0.2322,
+    0.0454,
+    0.2034,
+    0.1538
+   ]
+  }
+ },
+ "envelope-presets": {
+  "w": 181,
+  "h": 358,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "filter-chips": {
+  "w": 1128,
+  "h": 48,
+  "scale": 2,
+  "marks": {}
+ },
+ "filters": {
+  "w": 832,
+  "h": 748,
+  "scale": 2,
+  "marks": {
+   "tempo": [
+    0.03,
+    0.0307,
+    0.0522,
+    0.0187
+   ],
+   "presets": [
+    0.03,
+    0.2072,
+    0.4567,
+    0.0749
+   ],
+   "length": [
+    0.03,
+    0.3543,
+    0.0583,
+    0.0187
+   ],
+   "audio": [
+    0.03,
+    0.5495,
+    0.4567,
+    0.0187
+   ],
+   "key": [
+    0.5349,
+    0.0321,
+    0.0293,
+    0.0187
+   ],
+   "compatible": [
+    0.5349,
+    0.4051,
+    0.3942,
+    0.0241
+   ],
+   "tags": [
+    0.5349,
+    0.5575,
+    0.4351,
+    0.0187
+   ],
+   "date": [
+    0.5349,
+    0.7914,
+    0.1087,
+    0.0187
+   ],
+   "search": [
+    0.03,
+    0.9579,
+    0.0954,
+    0.0187
+   ]
+  }
+ },
+ "find-by-recording": {
+  "w": 320,
+  "h": 56,
+  "scale": 2,
+  "marks": {}
+ },
+ "finder": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "source": [
+    0.1824,
+    0.0651,
+    0.1676,
+    0.0386
+   ],
+   "profile": [
+    0.1853,
+    0.2145,
+    0.5794,
+    0.1952
+   ],
+   "along": [
+    0.1853,
+    0.4337,
+    0.5794,
+    0.1711
+   ],
+   "likely": [
+    0.7919,
+    0.1277,
+    0.1963,
+    0.1904
+   ],
+   "scales": [
+    0.7919,
+    0.3422,
+    0.1963,
+    0.2289
+   ],
+   "use": [
+    0.7919,
+    0.6916,
+    0.1963,
+    0.0723
+   ],
+   "project": [
+    0.7919,
+    0.7831,
+    0.1963,
+    0.1157
+   ]
+  }
+ },
+ "finder-notes": {
+  "w": 1124,
+  "h": 432,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "folder-menu": {
+  "w": 180,
+  "h": 169,
+  "scale": 2,
+  "marks": {}
+ },
+ "icons": {
+  "added": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"></path></svg>",
+  "all": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 10v3\"></path><path d=\"M6 6v11\"></path><path d=\"M10 3v18\"></path><path d=\"M14 8v7\"></path><path d=\"M18 5v13\"></path><path d=\"M22 10v3\"></path></svg>",
+  "audition": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3\"></path></svg>",
+  "click": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 3h6l4 18H5z\"></path><path d=\"m12 16 5-9\"></path></svg>",
+  "collect": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 10v6\"></path><path d=\"M9 13h6\"></path><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"></path></svg>",
+  "columns": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M9 3v18\"></path><path d=\"M15 3v18\"></path></svg>",
+  "duplicates": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\"></path><path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\"></path><path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\"></path></svg>",
+  "edit": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 5H3\"></path><path d=\"M12 19H3\"></path><path d=\"M14 3v4\"></path><path d=\"M16 17v4\"></path><path d=\"M21 12h-9\"></path><path d=\"M21 19h-5\"></path><path d=\"M21 5h-7\"></path><path d=\"M8 10v4\"></path><path d=\"M8 12H3\"></path></svg>",
+  "favorites": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\"></path></svg>",
+  "fit": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 7V5a2 2 0 0 1 2-2h2\"></path><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"></path><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"></path><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"></path></svg>",
+  "folder": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"></path></svg>",
+  "full": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 3h6v6\"></path><path d=\"m21 3-7 7\"></path><path d=\"m3 21 7-7\"></path><path d=\"M9 21H3v-6\"></path></svg>",
+  "grip": "<svg viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"6\" r=\"1.6\"></circle><circle cx=\"15\" cy=\"6\" r=\"1.6\"></circle><circle cx=\"9\" cy=\"12\" r=\"1.6\"></circle><circle cx=\"15\" cy=\"12\" r=\"1.6\"></circle><circle cx=\"9\" cy=\"18\" r=\"1.6\"></circle><circle cx=\"15\" cy=\"18\" r=\"1.6\"></circle></svg>",
+  "lab": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"></circle><path d=\"M12 3.5v3M20.5 12h-3M12 20.5v-3M3.5 12h3\"></path><path d=\"m8.5 9 3.5 3 3-1.5\"></path></svg>",
+  "lasso": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.704 14.467a10 8 0 1 1 3.115 2.375\"></path><path d=\"M7 22a5 5 0 0 1-2-3.994\"></path><circle cx=\"5\" cy=\"16\" r=\"2\"></circle></svg>",
+  "linked": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 17H7A5 5 0 0 1 7 7h2\"></path><path d=\"M15 7h2a5 5 0 1 1 0 10h-2\"></path><line x1=\"8\" x2=\"16\" y1=\"12\" y2=\"12\"></line></svg>",
+  "list": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 5h.01\"></path><path d=\"M3 12h.01\"></path><path d=\"M3 19h.01\"></path><path d=\"M8 5h13\"></path><path d=\"M8 12h13\"></path><path d=\"M8 19h13\"></path></svg>",
+  "loop": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m17 2 4 4-4 4\"></path><path d=\"M3 11v-1a4 4 0 0 1 4-4h14\"></path><path d=\"m7 22-4-4 4-4\"></path><path d=\"M21 13v1a4 4 0 0 1-4 4H3\"></path></svg>",
+  "map": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"6\" cy=\"7\" r=\"2\"></circle><circle cx=\"17\" cy=\"6\" r=\"2.5\"></circle><circle cx=\"9\" cy=\"17\" r=\"2.5\"></circle><circle cx=\"18\" cy=\"16\" r=\"1.5\"></circle></svg>",
+  "mini": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4\"></path><rect width=\"10\" height=\"7\" x=\"12\" y=\"13\" rx=\"2\"></rect></svg>",
+  "mute": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z\"></path><path d=\"m16.5 14.5 5-5\"></path><path d=\"m16.5 9.5 5 5\"></path></svg>",
+  "next": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 5H3\"></path><path d=\"M16 12H3\"></path><path d=\"M9 19H3\"></path><path d=\"m16 16-3 3 3 3\"></path><path d=\"M21 5v12a2 2 0 0 1-2 2h-6\"></path></svg>",
+  "ontop": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5\"></path><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"></path></svg>",
+  "own": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 17H7A5 5 0 0 1 7 7\"></path><path d=\"M15 7h2a5 5 0 0 1 4 8\"></path><line x1=\"8\" x2=\"12\" y1=\"12\" y2=\"12\"></line><line x1=\"2\" x2=\"22\" y1=\"2\" y2=\"22\"></line></svg>",
+  "play": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"0\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"></path></svg>",
+  "played": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M12 6v6l4 2\"></path></svg>",
+  "redo": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 14 5-5-5-5\"></path><path d=\"M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13\"></path></svg>",
+  "reveal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1\"></path><path d=\"m21 21-1.9-1.9\"></path><circle cx=\"17\" cy=\"17\" r=\"3\"></circle></svg>",
+  "reverse": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4\"></path></svg>",
+  "search": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m21 21-4.34-4.34\"></path><circle cx=\"11\" cy=\"11\" r=\"8\"></circle></svg>",
+  "settings": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 17H5\"></path><path d=\"M19 7h-9\"></path><circle cx=\"17\" cy=\"17\" r=\"3\"></circle><circle cx=\"7\" cy=\"7\" r=\"3\"></circle></svg>",
+  "shuffle": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m18 14 4 4-4 4\"></path><path d=\"m18 2 4 4-4 4\"></path><path d=\"M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22\"></path><path d=\"M2 6h1.972a4 4 0 0 1 3.6 2.2\"></path><path d=\"M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45\"></path></svg>",
+  "similar": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><circle cx=\"9\" cy=\"12\" r=\"6\"></circle><circle cx=\"15\" cy=\"12\" r=\"6\"></circle></svg>",
+  "slicer": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2v20\"></path><path d=\"M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3\"></path><path d=\"M8 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3\"></path></svg>",
+  "star": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\"></path></svg>",
+  "takeout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 5H3\"></path><path d=\"M11 12H3\"></path><path d=\"M16 19H3\"></path><path d=\"m15.5 9.5 5 5\"></path><path d=\"m20.5 9.5-5 5\"></path></svg>",
+  "undo": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 14 4 9l5-5\"></path><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"></path></svg>",
+  "volume": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"></path><path d=\"M16 9a5 5 0 0 1 0 6\"></path><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"></path></svg>"
+ },
+ "key-column": {
+  "w": 790,
+  "h": 264,
+  "scale": 2,
+  "marks": {}
+ },
+ "key-menu": {
+  "w": 379,
+  "h": 427,
+  "scale": 2,
+  "marks": {}
+ },
+ "key-popover": {
+  "w": 275,
+  "h": 511,
+  "scale": 2,
+  "marks": {
+   "wheel": [
+    0.062,
+    0.1204,
+    0.8727,
+    0.4697
+   ],
+   "lock": [
+    0.062,
+    0.6194,
+    0.7491,
+    0.0352
+   ],
+   "midi": [
+    0.1748,
+    0.7578,
+    0.6,
+    0.0646
+   ],
+   "related": [
+    0.062,
+    0.8508,
+    0.7491,
+    0.0352
+   ],
+   "none": [
+    0.062,
+    0.9154,
+    0.4291,
+    0.0509
+   ]
+  }
+ },
+ "list": {
+  "w": 1094,
+  "h": 352,
+  "scale": 2,
+  "marks": {
+   "play": [
+    0.0146,
+    0.1193,
+    0.0293,
+    0.0909
+   ],
+   "star": [
+    0.0475,
+    0.125,
+    0.0256,
+    0.0795
+   ],
+   "name": [
+    0.0804,
+    0.1136,
+    0.1371,
+    0.0511
+   ],
+   "copies": [
+    0.2208,
+    0.1733,
+    0.0607,
+    0.0398
+   ],
+   "wave": [
+    0.2962,
+    0.125,
+    0.0878,
+    0.0795
+   ],
+   "bpm": [
+    0.4918,
+    0.0213,
+    0.0548,
+    0.0455
+   ],
+   "key": [
+    0.5715,
+    0.2699,
+    0.0362,
+    0.0398
+   ],
+   "created": [
+    0.7331,
+    0.0213,
+    0.0768,
+    0.0455
+   ],
+   "tags": [
+    0.8227,
+    0.1307,
+    0.0768,
+    0.0625
+   ],
+   "columns": [
+    0.9616,
+    0.0071,
+    0.0238,
+    0.0739
+   ],
+   "drag": [
+    0.9634,
+    0.2443,
+    0.0256,
+    0.0909
+   ]
+  }
+ },
+ "map": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "color": [
+    0.3685,
+    0.0651,
+    0.1924,
+    0.0386
+   ],
+   "arrange": [
+    0.5697,
+    0.0651,
+    0.1571,
+    0.0386
+   ],
+   "legend": [
+    0.1824,
+    0.9518,
+    0.2426,
+    0.0289
+   ],
+   "mode": [
+    0.7279,
+    0.788,
+    0.025,
+    0.0747
+   ],
+   "zoom": [
+    0.7309,
+    0.8771,
+    0.0191,
+    0.0988
+   ],
+   "panel": [
+    0.7647,
+    0.112,
+    0.2353,
+    0.888
+   ]
+  }
+ },
+ "midi": {
+  "w": 1128,
+  "h": 782,
+  "scale": 1.5,
+  "marks": {
+   "tab": [
+    0.22,
+    0,
+    0.0572,
+    0.0563
+   ],
+   "categories": [
+    0.3029,
+    0.0058,
+    0.2665,
+    0.0435
+   ],
+   "rolls": [
+    0.3023,
+    0.1752,
+    0.0851,
+    0.3734
+   ],
+   "roll": [
+    0.0293,
+    0.7225,
+    0.9415,
+    0.1228
+   ],
+   "sound": [
+    0.6951,
+    0.8657,
+    0.2227,
+    0.0358
+   ],
+   "daw": [
+    0.8583,
+    0.867,
+    0.0595,
+    0.0332
+   ],
+   "drag": [
+    0.8562,
+    0.6087,
+    0.1145,
+    0.0614
+   ]
+  }
+ },
+ "midi-kit": {
+  "w": 291,
+  "h": 261,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "mini": {
+  "w": 400,
+  "h": 600,
+  "scale": 2,
+  "marks": {
+   "ontop": [
+    0.3397,
+    0.0175,
+    0.1903,
+    0.0433
+   ],
+   "full": [
+    0.545,
+    0.0175,
+    0.065,
+    0.0433
+   ],
+   "search": [
+    0.03,
+    0.1,
+    0.94,
+    0.0533
+   ],
+   "project": [
+    0.03,
+    0.17,
+    0.6275,
+    0.0533
+   ],
+   "types": [
+    0.03,
+    0.24,
+    0.3452,
+    0.0467
+   ],
+   "list": [
+    0.015,
+    0.31,
+    0.97,
+    0.4267
+   ],
+   "wave": [
+    0.035,
+    0.82,
+    0.93,
+    0.0867
+   ],
+   "drag": [
+    0.796,
+    0.9233,
+    0.169,
+    0.0533
+   ]
+  }
+ },
+ "mini-record": {
+  "w": 400,
+  "h": 600,
+  "scale": 2,
+  "marks": {}
+ },
+ "move": {
+  "w": 520,
+  "h": 528,
+  "scale": 2,
+  "marks": {}
+ },
+ "pad-menu": {
+  "w": 297,
+  "h": 268,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "picked": {
+  "w": 1128,
+  "h": 414,
+  "scale": 2,
+  "marks": {}
+ },
+ "picked-bar": {
+  "w": 598,
+  "h": 42,
+  "scale": 2,
+  "marks": {
+   "count": [
+    0.026,
+    0.2857,
+    0.0957,
+    0.4286
+   ],
+   "key": [
+    0.1368,
+    0.119,
+    0.1146,
+    0.7619
+   ],
+   "tempo": [
+    0.2581,
+    0.119,
+    0.1476,
+    0.7619
+   ],
+   "rename": [
+    0.4692,
+    0.2857,
+    0.0977,
+    0.4286
+   ],
+   "star": [
+    0.6021,
+    0.119,
+    0.0535,
+    0.7619
+   ],
+   "collect": [
+    0.6623,
+    0.119,
+    0.0535,
+    0.7619
+   ],
+   "more": [
+    0.7225,
+    0.119,
+    0.0535,
+    0.7619
+   ],
+   "drag": [
+    0.7894,
+    0.119,
+    0.1411,
+    0.7619
+   ],
+   "clear": [
+    0.9372,
+    0.119,
+    0.0535,
+    0.7619
+   ]
+  }
+ },
+ "pitch-menu": {
+  "w": 243,
+  "h": 102,
+  "scale": 2,
+  "marks": {}
+ },
+ "playbar": {
+  "w": 800,
+  "h": 52,
+  "scale": 2,
+  "marks": {}
+ },
+ "preview": {
+  "w": 1096,
+  "h": 265,
+  "scale": 2,
+  "marks": {
+   "name": [
+    0.0155,
+    0.0792,
+    0.2424,
+    0.0755
+   ],
+   "tag": [
+    0.4145,
+    0.0755,
+    0.0467,
+    0.083
+   ],
+   "similar": [
+    0.5519,
+    0.0943,
+    0.1072,
+    0.1208
+   ],
+   "edit": [
+    0.6664,
+    0.0943,
+    0.0657,
+    0.1208
+   ],
+   "collect": [
+    0.7395,
+    0.0943,
+    0.0833,
+    0.1208
+   ],
+   "folder": [
+    0.8301,
+    0.0943,
+    0.0292,
+    0.1208
+   ],
+   "drag": [
+    0.8666,
+    0.0642,
+    0.1179,
+    0.1811
+   ],
+   "ruler": [
+    0.0155,
+    0.2906,
+    0.969,
+    0.0906
+   ],
+   "wave": [
+    0.0155,
+    0.4,
+    0.969,
+    0.3623
+   ],
+   "play": [
+    0.0155,
+    0.8075,
+    0.0328,
+    0.1358
+   ],
+   "loop": [
+    0.0922,
+    0.8151,
+    0.0292,
+    0.1208
+   ],
+   "next": [
+    0.125,
+    0.8151,
+    0.0292,
+    0.1208
+   ],
+   "reverse": [
+    0.1578,
+    0.8151,
+    0.0292,
+    0.1208
+   ],
+   "tempo": [
+    0.255,
+    0.8226,
+    0.1216,
+    0.1057
+   ],
+   "pitch": [
+    0.4653,
+    0.8226,
+    0.0438,
+    0.1057
+   ],
+   "key": [
+    0.6586,
+    0.8453,
+    0.032,
+    0.0604
+   ],
+   "click": [
+    0.9553,
+    0.8151,
+    0.0292,
+    0.1208
+   ]
+  }
+ },
+ "progressions": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "key": [
+    0.1824,
+    0.0651,
+    0.0581,
+    0.0386
+   ],
+   "feel": [
+    0.5743,
+    0.0675,
+    0.2074,
+    0.0337
+   ],
+   "play": [
+    0.8228,
+    0.0651,
+    0.0618,
+    0.0386
+   ],
+   "bars": [
+    0.1853,
+    0.1687,
+    0.5941,
+    0.1253
+   ],
+   "roll": [
+    0.1853,
+    0.3145,
+    0.5941,
+    0.1566
+   ],
+   "next": [
+    0.1853,
+    0.4916,
+    0.2206,
+    0.1084
+   ],
+   "scale": [
+    0.1853,
+    0.6265,
+    0.5941,
+    0.1422
+   ],
+   "borrowed": [
+    0.1853,
+    0.788,
+    0.4235,
+    0.1349
+   ],
+   "drag": [
+    0.8066,
+    0.1301,
+    0.1816,
+    0.0771
+   ],
+   "save": [
+    0.8066,
+    0.2313,
+    0.1816,
+    0.0651
+   ],
+   "presets": [
+    0.8066,
+    0.3205,
+    0.1816,
+    0.3518
+   ],
+   "sound": [
+    0.0074,
+    0.3458,
+    0.1551,
+    0.1361
+   ]
+  }
+ },
+ "project-controls": {
+  "w": 364,
+  "h": 40,
+  "scale": 2,
+  "marks": {}
+ },
+ "record-apps": {
+  "w": 307,
+  "h": 461,
+  "scale": 2,
+  "marks": {}
+ },
+ "record-on": {
+  "w": 340,
+  "h": 372,
+  "scale": 2,
+  "marks": {}
+ },
+ "record-ready": {
+  "w": 340,
+  "h": 372,
+  "scale": 2,
+  "marks": {
+   "source": [
+    0.05,
+    0.1183,
+    0.9029,
+    0.129
+   ],
+   "stage": [
+    0.05,
+    0.2796,
+    0.9029,
+    0.3333
+   ],
+   "arm": [
+    0.05,
+    0.7366,
+    0.1412,
+    0.129
+   ],
+   "threshold": [
+    0.6462,
+    0.6505,
+    0.3068,
+    0.0753
+   ],
+   "start": [
+    0.2382,
+    0.7473,
+    0.6265,
+    0.043
+   ],
+   "stop": [
+    0.596,
+    0.8118,
+    0.3569,
+    0.0753
+   ],
+   "keep": [
+    0.2382,
+    0.9086,
+    0.6265,
+    0.043
+   ]
+  }
+ },
+ "record-source": {
+  "w": 340,
+  "h": 260,
+  "scale": 2,
+  "marks": {}
+ },
+ "rename": {
+  "w": 700,
+  "h": 678,
+  "scale": 2,
+  "marks": {
+   "name": [
+    0.0357,
+    0.149,
+    0.783,
+    0.0472
+   ],
+   "presets": [
+    0.8302,
+    0.149,
+    0.1341,
+    0.0472
+   ],
+   "insert": [
+    0.0357,
+    0.208,
+    0.9286,
+    0.0855
+   ],
+   "formats": [
+    0.0357,
+    0.3805,
+    0.0704,
+    0.0265
+   ],
+   "preview": [
+    0.0357,
+    0.6018,
+    0.0793,
+    0.0206
+   ]
+  }
+ },
+ "sample-menu": {
+  "w": 195,
+  "h": 427,
+  "scale": 2,
+  "marks": {}
+ },
+ "scales": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "root": [
+    0.1824,
+    0.0669,
+    0.3029,
+    0.0337
+   ],
+   "list": [
+    0.1779,
+    0.1253,
+    0.1404,
+    0.8554
+   ],
+   "shape": [
+    0.3412,
+    0.2506,
+    0.1382,
+    0.2265
+   ],
+   "keys": [
+    0.4941,
+    0.2916,
+    0.2853,
+    0.1446
+   ],
+   "play": [
+    0.7005,
+    0.147,
+    0.0789,
+    0.0386
+   ],
+   "chords": [
+    0.3412,
+    0.5711,
+    0.4382,
+    0.2482
+   ],
+   "modes": [
+    0.3412,
+    0.8663,
+    0.3088,
+    0.0795
+   ],
+   "project": [
+    0.8066,
+    0.1301,
+    0.1816,
+    0.1133
+   ],
+   "library": [
+    0.8066,
+    0.2675,
+    0.1816,
+    0.3181
+   ],
+   "mix": [
+    0.8066,
+    0.6096,
+    0.1816,
+    0.2434
+   ]
+  }
+ },
+ "search": {
+  "w": 1360,
+  "h": 330,
+  "scale": 2,
+  "marks": {}
+ },
+ "search-syntax": {
+  "w": 265,
+  "h": 45,
+  "scale": 2,
+  "marks": {}
+ },
+ "settings": {
+  "w": 620,
+  "h": 732,
+  "scale": 2,
+  "marks": {}
+ },
+ "settings-library": {
+  "w": 598,
+  "h": 462,
+  "scale": 2,
+  "marks": {}
+ },
+ "settings-midi": {
+  "w": 598,
+  "h": 506,
+  "scale": 2,
+  "marks": {}
+ },
+ "settings-playback": {
+  "w": 598,
+  "h": 420,
+  "scale": 2,
+  "marks": {}
+ },
+ "settings-recording": {
+  "w": 598,
+  "h": 454,
+  "scale": 2,
+  "marks": {}
+ },
+ "settings-saved": {
+  "w": 598,
+  "h": 382,
+  "scale": 2,
+  "marks": {}
+ },
+ "sidebar": {
+  "w": 232,
+  "h": 782,
+  "scale": 2,
+  "marks": {
+   "library": [
+    0.0431,
+    0.0153,
+    0.9095,
+    0.2276
+   ],
+   "collections": [
+    0.0431,
+    0.2673,
+    0.9095,
+    0.1445
+   ],
+   "folders": [
+    0.0431,
+    0.4373,
+    0.9095,
+    0.3913
+   ],
+   "add": [
+    0.0431,
+    0.7903,
+    0.9095,
+    0.0384
+   ],
+   "status": [
+    0,
+    0.8811,
+    0.9957,
+    0.1189
+   ],
+   "edge": [
+    0.9828,
+    0,
+    0.0259,
+    1
+   ]
+  }
+ },
+ "similar": {
+  "w": 320,
+  "h": 737,
+  "scale": 2,
+  "marks": {
+   "source": [
+    0.1844,
+    0.057,
+    0.6594,
+    0.0244
+   ],
+   "compare": [
+    0.0531,
+    0.1981,
+    0.8969,
+    0.038
+   ],
+   "score": [
+    0.6937,
+    0.2809,
+    0.2813,
+    0.0271
+   ],
+   "find": [
+    0.0531,
+    0.9403,
+    0.5156,
+    0.0434
+   ],
+   "scope": [
+    0.6344,
+    0.9498,
+    0.2062,
+    0.0244
+   ]
+  }
+ },
+ "slicer": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "sample": [
+    0.0176,
+    0.0675,
+    0.3676,
+    0.0386
+   ],
+   "cells": [
+    0.4235,
+    0.0675,
+    0.1824,
+    0.0386
+   ],
+   "step": [
+    0.6206,
+    0.0675,
+    0.1051,
+    0.0386
+   ],
+   "time": [
+    0.7334,
+    0.0669,
+    0.1086,
+    0.0386
+   ],
+   "undo": [
+    0.8574,
+    0.0711,
+    0.0382,
+    0.0313
+   ],
+   "wave": [
+    0.0235,
+    0.1783,
+    0.9529,
+    0.1552
+   ],
+   "pads": [
+    0.05,
+    0.4,
+    0.9,
+    0.1108
+   ],
+   "strip": [
+    0.1206,
+    0.5169,
+    0.7779,
+    0.0169
+   ],
+   "panel": [
+    0.0243,
+    0.5518,
+    0.9515,
+    0.2012
+   ],
+   "knobs": [
+    0.0243,
+    0.7771,
+    0.9515,
+    0.1422
+   ],
+   "foot": [
+    0.0235,
+    0.9506,
+    0.4199,
+    0.0386
+   ],
+   "render": [
+    0.7853,
+    0.9506,
+    0.1912,
+    0.0386
+   ]
+  }
+ },
+ "slicer-bar": {
+  "w": 664,
+  "h": 48,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "slicer-cells": {
+  "w": 1320,
+  "h": 350,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "slicer-foot": {
+  "w": 1328,
+  "h": 51,
+  "scale": 1.5,
+  "marks": {
+   "play": [
+    0.012,
+    0.1863,
+    0.0633,
+    0.6275
+   ],
+   "take": [
+    0.0828,
+    0.1863,
+    0.0241,
+    0.6275
+   ],
+   "click": [
+    0.1145,
+    0.1863,
+    0.0241,
+    0.6275
+   ],
+   "tempo": [
+    0.1934,
+    0.1863,
+    0.1657,
+    0.6275
+   ],
+   "passes": [
+    0.7923,
+    0.1863,
+    0.0733,
+    0.6275
+   ],
+   "render": [
+    0.8731,
+    0.1863,
+    0.0617,
+    0.6275
+   ],
+   "takes": [
+    0.9424,
+    0.1863,
+    0.0456,
+    0.6275
+   ]
+  }
+ },
+ "slicer-knobs": {
+  "w": 1294,
+  "h": 125,
+  "scale": 1.5,
+  "marks": {
+   "position": [
+    0.0436,
+    0.248,
+    0.0556,
+    0.528
+   ],
+   "size": [
+    0.1864,
+    0.248,
+    0.0556,
+    0.528
+   ],
+   "grains": [
+    0.3297,
+    0.248,
+    0.0556,
+    0.528
+   ],
+   "tune": [
+    0.4722,
+    0.248,
+    0.0556,
+    0.528
+   ],
+   "space": [
+    0.6154,
+    0.248,
+    0.0556,
+    0.528
+   ],
+   "ambient": [
+    0.7579,
+    0.248,
+    0.0556,
+    0.528
+   ],
+   "output": [
+    0.9011,
+    0.248,
+    0.0556,
+    0.528
+   ]
+  }
+ },
+ "slicer-takes": {
+  "w": 428,
+  "h": 158,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "slow-drive": {
+  "w": 316,
+  "h": 172,
+  "scale": 2,
+  "marks": {}
+ },
+ "slow-drive-steps": {
+  "w": 480,
+  "h": 404,
+  "scale": 2,
+  "marks": {}
+ },
+ "sort-menu": {
+  "w": 244,
+  "h": 424,
+  "scale": 2,
+  "marks": {}
+ },
+ "stage-cuts": {
+  "w": 1320,
+  "h": 356,
+  "scale": 2,
+  "marks": {
+   "cut": [
+    0.2545,
+    0.1517,
+    0.2455,
+    0.8315
+   ],
+   "silence": [
+    0.7455,
+    0.1517,
+    0.1227,
+    0.8315
+   ]
+  }
+ },
+ "stage-region": {
+  "w": 1320,
+  "h": 356,
+  "scale": 2,
+  "marks": {}
+ },
+ "takes": {
+  "w": 340,
+  "h": 226,
+  "scale": 2,
+  "marks": {
+   "options": [
+    0.9,
+    0.0265,
+    0.0765,
+    0.115
+   ]
+  }
+ },
+ "takes-menu": {
+  "w": 258,
+  "h": 165,
+  "scale": 2,
+  "marks": {}
+ },
+ "tempo-menu": {
+  "w": 322,
+  "h": 238,
+  "scale": 2,
+  "marks": {}
+ },
+ "tempo-tuning": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "tempo": [
+    0.1853,
+    0.1301,
+    0.2206,
+    0.0675
+   ],
+   "lengths": [
+    0.1853,
+    0.2217,
+    0.5647,
+    0.2988
+   ],
+   "bars": [
+    0.1853,
+    0.5434,
+    0.4853,
+    0.0843
+   ],
+   "hz": [
+    0.7772,
+    0.1301,
+    0.211,
+    0.2434
+   ],
+   "tune": [
+    0.7772,
+    0.3976,
+    0.211,
+    0.241
+   ]
+  }
+ },
+ "titlebar": {
+  "w": 1360,
+  "h": 48,
+  "scale": 2,
+  "marks": {
+   "search": [
+    0.0844,
+    0.1563,
+    0.1848,
+    0.6667
+   ],
+   "tempo": [
+    0.454,
+    0.1563,
+    0.0737,
+    0.6667
+   ],
+   "tap": [
+    0.532,
+    0.1563,
+    0.0375,
+    0.6667
+   ],
+   "key": [
+    0.574,
+    0.1563,
+    0.0724,
+    0.6667
+   ],
+   "sync": [
+    0.6508,
+    0.1563,
+    0.0558,
+    0.6667
+   ],
+   "volume": [
+    0.7235,
+    0.25,
+    0.0779,
+    0.5
+   ],
+   "record": [
+    0.8103,
+    0.1563,
+    0.0235,
+    0.6667
+   ],
+   "mini": [
+    0.8397,
+    0.1563,
+    0.0235,
+    0.6667
+   ],
+   "settings": [
+    0.8691,
+    0.1563,
+    0.0235,
+    0.6667
+   ]
+  }
+ },
+ "trash": {
+  "w": 400,
+  "h": 156,
+  "scale": 2,
+  "marks": {}
+ },
+ "types": {
+  "w": 1128,
+  "h": 92,
+  "scale": 2,
+  "marks": {
+   "types": [
+    0.0142,
+    0,
+    0.2375,
+    0.4783
+   ],
+   "categories": [
+    0.2774,
+    0.0489,
+    0.6163,
+    0.3696
+   ],
+   "filters": [
+    0.0142,
+    0.5978,
+    0.0661,
+    0.2826
+   ],
+   "sort": [
+    0.7233,
+    0.5978,
+    0.1144,
+    0.2826
+   ],
+   "views": [
+    0.883,
+    0.587,
+    0.1028,
+    0.3043
+   ]
+  }
+ },
+ "views": {
+  "w": 136,
+  "h": 48,
+  "scale": 2,
+  "marks": {}
+ },
+ "welcome": {
+  "w": 592,
+  "h": 330,
+  "scale": 1.5,
+  "marks": {}
+ },
+ "window": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {
+   "search": [
+    0.0844,
+    0.009,
+    0.1848,
+    0.0386
+   ],
+   "project": [
+    0.4537,
+    0.0096,
+    0.2529,
+    0.0386
+   ],
+   "record": [
+    0.8103,
+    0.009,
+    0.0235,
+    0.0386
+   ],
+   "mini": [
+    0.8397,
+    0.009,
+    0.0235,
+    0.0386
+   ],
+   "settings": [
+    0.8691,
+    0.009,
+    0.0235,
+    0.0386
+   ],
+   "sidebar": [
+    0,
+    0.0723,
+    0.1699,
+    0.5663
+   ],
+   "types": [
+    0.1824,
+    0.0578,
+    0.2181,
+    0.053
+   ],
+   "filters": [
+    0.1824,
+    0.1241,
+    0.0548,
+    0.0313
+   ],
+   "views": [
+    0.9029,
+    0.1229,
+    0.0853,
+    0.0337
+   ],
+   "list": [
+    0.1824,
+    0.1687,
+    0.8059,
+    0.4783
+   ],
+   "preview": [
+    0.1824,
+    0.6614,
+    0.8059,
+    0.3193
+   ],
+   "drag": [
+    0.8807,
+    0.6819,
+    0.095,
+    0.0578
+   ],
+   "status": [
+    0,
+    0.888,
+    0.1699,
+    0.112
+   ]
+  }
+ },
+ "window-light": {
+  "w": 1360,
+  "h": 830,
+  "scale": 1.5,
+  "marks": {}
+ }
+}

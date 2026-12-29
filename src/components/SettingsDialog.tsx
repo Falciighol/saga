@@ -1,7 +1,7 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { FolderMinus, FolderOpen, FolderPen, FolderPlus, HardDrive, Heart, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { changeLocation, count, openLink, reveal, setFoldCopies, setMidiVoice, setPlayNext } from '../lib/actions'
+import { askToRemoveSource, changeLocation, count, openLink, reveal, setFoldCopies, setMidiVoice, setPlayNext } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { MONO_FONTS, MONO_ORDER, SANS_FONTS, SANS_ORDER } from '../lib/fonts'
 import { fmtBytes, fmtCount } from '../lib/format'
@@ -690,11 +690,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                     <IconButton label={`Rescan ${s.name}`} size="sm" onClick={() => void useLibrary.getState().rescan(s.id)}>
                       <RefreshCw />
                     </IconButton>
-                    <IconButton
-                      label={`Remove ${s.name} from library`}
-                      size="sm"
-                      onClick={() => void useLibrary.getState().removeSource(s.id)}
-                    >
+                    <IconButton label={`Remove ${s.name} from library…`} size="sm" onClick={() => askToRemoveSource(s)}>
                       <Trash2 />
                     </IconButton>
                   </div>

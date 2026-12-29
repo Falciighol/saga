@@ -29,12 +29,14 @@ Steps in the Slicer get envelopes, so they can pluck, swell, pump or open up a f
 - **Play from the start**: the preview has a button next to Play that starts the sample over. It shows while a sample plays or is paused partway through. `Enter` does the same.
 - **Saga says when it's busy**: Duplicates, the Sound Map, searches, waveforms and folders on a slow drive used to look empty or stuck while they loaded. Now each says what it's doing, and so do saving, exporting, removing copies and dragging several samples at once.
 - **Wider search**: the search box now starts right next to the Saga name, so more of what you type fits.
+- **Remove from library asks first**: before a folder leaves Saga, in the sidebar or in Settings, it says what goes with it: favorites, tags, places in collections, and any tempo or key you set. Your files stay where they are.
 
 ### Fixed
 - Moving a whole library folder away while Saga was open could take its samples out of the library, with their favorites and tags. They now stay, shown as not connected, until the folder is back or you choose its new place.
 - The marks around the Slicer's knobs came and went, and were unevenly spaced. They're now always there, and show where scrolling stops.
 - With a sample paused, `←` or a click on the waveform moved where it would play from, but the playhead and clock stayed put until you pressed play.
 - The playhead was half cut off at the very start of a sample, and hard to see.
+- Removing the folder you were looking at, from Settings, left you with an empty list. You now go back to all your samples.
 - When your samples or duplicates couldn't be loaded, the view just stayed empty, and the Sound Map kept its old arrangement without saying so. Now each says why, with a button to try again.
 
 ## 1.1.0 — 2026-12-24

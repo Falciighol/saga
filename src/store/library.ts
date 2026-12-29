@@ -31,7 +31,8 @@ interface LibraryState {
   addFolders: (paths: string[], exclude?: Record<string, string[]>) => Promise<number>
   /** Leaves a subfolder out of the library (its samples go), or lets it back in. */
   setExcluded: (sourceId: number, dir: string, excluded: boolean) => Promise<boolean>
-  removeSource: (id: number) => Promise<void>
+  /** Whether it left the library. Ask first, with `askToRemoveSource` (lib/actions). */
+  removeSource: (id: number) => Promise<boolean>
   rescan: (id: number) => Promise<void>
 }
 
@@ -129,8 +130,10 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     try {
       await api.removeSource(id)
       await get().refresh()
+      return true
     } catch (e) {
       toast(errorMessage(e))
+      return false
     }
   },
 

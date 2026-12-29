@@ -206,6 +206,31 @@ async function pointAt(source: SourceInfo, path: string, acceptMissing: boolean,
   }
 }
 
+/** Takes a library folder out of Saga, after saying what goes with it. There's no Undo: a folder that's added again starts from nothing. */
+export function askToRemoveSource(source: SourceInfo) {
+  const samples = source.count && `Its ${count(source.count, 'sample')} ${source.count === 1 ? 'leaves' : 'leave'}`
+  useConfirm.getState().ask({
+    title: `Remove “${source.name}” from your library?`,
+    body: (
+      <div className="flex flex-col gap-2">
+        <p>
+          {samples || 'It leaves'} your library, along with any favorites, tags, places in collections, and tempos or keys you set. Adding
+          the folder again won't bring those back.
+        </p>
+        <p>The files stay where they are. If you only moved the folder, use Change location… instead.</p>
+      </div>
+    ),
+    confirm: 'Remove',
+    danger: true,
+    onConfirm: async () => {
+      if (!(await useLibrary.getState().removeSource(source.id))) return
+      const { view, setView, refresh } = useBrowse.getState()
+      if (view.type === 'folder' && view.sourceId === source.id) setView({ type: 'all' })
+      else refresh()
+    }
+  })
+}
+
 /** "1 copy", "9 copies". */
 export const countCopies = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'copy' : 'copies'}`
 

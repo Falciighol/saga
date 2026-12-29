@@ -16,7 +16,7 @@ import {
   Star,
   Trash2
 } from 'lucide-react'
-import { changeLocation, newCollection, reveal } from '../lib/actions'
+import { askToRemoveSource, changeLocation, newCollection, reveal } from '../lib/actions'
 import { api, errorMessage } from '../lib/api'
 import { fmtCount, slowDriveTitle } from '../lib/format'
 import { altKey, revealLabel } from '../lib/platform'
@@ -389,14 +389,10 @@ export function Sidebar() {
         : []),
       'separator',
       {
-        label: 'Remove from library',
+        label: 'Remove from library…',
         danger: true,
         icon: <Trash2 size={14} />,
-        onSelect: async () => {
-          await useLibrary.getState().removeSource(s.id)
-          forget((v) => v.type === 'folder' && v.sourceId === s.id)
-          useBrowse.getState().refresh()
-        }
+        onSelect: () => askToRemoveSource(s)
       }
     ])
 

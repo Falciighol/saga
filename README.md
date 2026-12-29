@@ -37,6 +37,8 @@ new packs appear on their own. Unplug a drive and its favorites and tags wait un
 When a slow drive holds up a scan, Saga says which one and explains how to move your samples to a faster one.
 Saga never moves the folder itself: you copy it, then right-click it in Saga › **Change location…** and
 choose the new place. Favorites, tags, collections and everything Saga learned about your samples come along.
+**Remove from library…** takes a folder out of Saga and leaves its files alone. It asks first, since the favorites,
+tags, collections, tempos and keys you gave its samples don't come back.
 Untick the folders inside you'd rather leave out when you add one, or right-click a folder later
 and choose **Exclude from library**, or pick folders to leave out from Settings; excluded folders
 come back from the library folder's right-click menu or Settings. To leave out a kind of folder
