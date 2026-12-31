@@ -16,7 +16,7 @@ Write for producers, not developers: say what changed for them, not which file c
 
 # Changelog
 
-## Unreleased
+## 1.1.1 — 2026-12-31
 Steps in the Slicer get envelopes, so they can pluck, swell, pump or open up a filter as they play. Saga also tells you when a slow drive is holding it up, and lets you move a library folder without losing favorites or tags.
 
 ### New
